@@ -2,17 +2,18 @@ import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 import { MeshoptDecoder } from "../../vendor/meshopt_decoder.module.js";
 
+const BLOB_BASE="https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/maps/";
 const URLS=Object.freeze({
-  breakwater:new URL("../../assets/openfire/maps/compound.glb",import.meta.url).href,
-  arena:new URL("../../assets/openfire/maps/arena.glb",import.meta.url).href,
-  facility:new URL("../../assets/openfire/maps/facility.glb",import.meta.url).href,
-  highlands:new URL("../../assets/openfire/maps/highlands.glb",import.meta.url).href,
-  warehouse:new URL("../../assets/openfire/maps/warehouse.glb",import.meta.url).href,
-  ruins:new URL("../../assets/openfire/maps/ruins.glb",import.meta.url).href,
-  wasteland:new URL("../../assets/openfire/maps/wasteland.glb",import.meta.url).href,
-  meridian:new URL("../../assets/ionfall/maps/station.glb",import.meta.url).href,
-  spire:new URL("../../assets/ionfall/maps/spire.glb",import.meta.url).href,
-  foundry:new URL("../../assets/ionfall/maps/foundry.glb",import.meta.url).href,
+  breakwater:BLOB_BASE+"compound.glb",
+  arena:BLOB_BASE+"arena.glb",
+  facility:BLOB_BASE+"facility.glb",
+  highlands:BLOB_BASE+"highlands.glb",
+  warehouse:BLOB_BASE+"warehouse.glb",
+  ruins:BLOB_BASE+"ruins.glb",
+  wasteland:BLOB_BASE+"wasteland.glb",
+  meridian:BLOB_BASE+"station.glb",
+  spire:BLOB_BASE+"spire.glb",
+  foundry:BLOB_BASE+"foundry.glb",
 });
 const OPENFIRE=new Set(["breakwater","arena","facility","highlands","warehouse","ruins","wasteland"]);
 const loader=new GLTFLoader();

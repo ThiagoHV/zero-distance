@@ -1,0 +1,105 @@
+name: Zero Distance exact map release staging
+
+on:
+  push:
+    branches:
+      - mapfix-v3.1.1
+
+permissions:
+  contents: write
+
+jobs:
+  stage:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@11bd71901bbe5b163ceea73d27597364c9af683
+        with:
+          ref: mapfix-v3.1.1
+          fetch-depth: 1
+
+      - name: Apply tested code snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' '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...[truncated]' | base64 -d > /tmp/zd-textpatch.tar.gz
+          echo 'bcd305af6f6e6d33096bb7b472c8b5d22fe3c91d24bd868fed8787206574f983  /tmp/zd-textpatch.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/zd-textpatch.tar.gz
+
+      - name: Download exact verified map assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/assets/exact/maps
+          base='https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/exact-v3.1'
+          for f in compound arena facility highlands warehouse ruins wasteland station spire foundry resoforge simantiras; do
+            curl --fail --silent --show-error --location --retry 3 "$base/$f.glb" -o "src/assets/exact/maps/$f.glb"
+          done
+          curl --fail --silent --show-error --location --retry 3 "$base/sketchfab-colors.json" -o src/assets/exact/maps/sketchfab-colors.json
+          cat > /tmp/maps.sha256 <<'EOF'
+35f4d4443988d04db348420624a9ae55618eb0a41f060d89e411d01726526c02  src/assets/exact/maps/arena.glb
+495c1995969651013524daaef6da650c5ee5a4dc319750a977b19fa004c7494b  src/assets/exact/maps/compound.glb
+65fa781258f5c36efae03e02d73ad04d8a9582ece44126f18c28b9819a2aa776  src/assets/exact/maps/facility.glb
+37608288dc8ebeb4ff80b4033e00b38fa3802a4a670a15a4b808fd02f955f6f3  src/assets/exact/maps/foundry.glb
+d914208bc4d4464c2383ecc648fa18f75de7cddfccd9f1e89d43b059788b6561  src/assets/exact/maps/highlands.glb
+bd2b16c7342a9d521791e3ec9f0aa35288094baff7659427921de74c23a44afb  src/assets/exact/maps/resoforge.glb
+6a7238b5c8a9662e88de034018f69a95fb60b41fff786e4ec64b98b9722dc62c  src/assets/exact/maps/ruins.glb
+0183396e8314a7aae9808845881fa08bc576c9e2aafe28eadaf8dd50f2ed8736  src/assets/exact/maps/simantiras.glb
+3f2d55a2405cbc939368bd8eef84893f40b65f3294f756494e273633788da4f8  src/assets/exact/maps/sketchfab-colors.json
+ee727c02be5191c639669ca269bd1731cd53bf8c6bd4e454e69bf19f7ebde1a1  src/assets/exact/maps/spire.glb
+4773ff6ef3ddc9124a2f8f055bc710a1143c57140dd459284212fe0e7c998720  src/assets/exact/maps/station.glb
+be9b83236bc9095e31e40008511a975c13c81d991e4760df49cf92cc50b7e812  src/assets/exact/maps/warehouse.glb
+76a11828f84def44b02019cb4eae157d576355c93f57ee1d26e17e6f09294326  src/assets/exact/maps/wasteland.glb
+EOF
+          sha256sum -c /tmp/maps.sha256
+
+      - name: Validate exact tested tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          find src/js -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --check src/sw.js
+          git diff --check
+          if grep -Rni 'public.blob.vercel-storage.com' src/index.html src/sw.js src/js; then
+            echo 'Remote runtime map dependency still present' >&2
+            exit 1
+          fi
+          cat > /tmp/git-blobs <<'EOF'
+0cdd68e9782eaf56d19fc41e85b1720b531a7d7b README.md
+38a5263fc84349dfbe8896e22e0f86db54ebb4d2 src/index.html
+81247183d6477f75dc62321a424366c295b85b34 src/js/core/Game.js
+be13c36b09102e39fdfdcded71acd0d809a007da src/js/world/ExactMapAssets.js
+bc92914617781308e5240e8aafd1093423da8c82 src/js/world/OpenFireMaps.js
+75d6b9cb7df175de1323a126aae17ea4cc1deaca src/js/world/MapCatalog.js
+5dbd7b6486f9f4aeb9d4cc304d1e2e193d3c8168 src/package.json
+2f74c26553e02992501f7c2eeffbd88ae8dc6b50 src/sw.js
+e3335c5c4c5c6cc2a29e8bb6b26fea0796403adb src/assets/exact/maps/compound.glb
+3af7df852f838e955466a6f8bd6345ba39f47d1e src/assets/exact/maps/arena.glb
+6c13b462d5c3f74a29756a70fa30de78329acc5e src/assets/exact/maps/facility.glb
+b72757f610a2032d3193d17bbf988dddfbe46e16 src/assets/exact/maps/highlands.glb
+d37709f30b9d3739b0b0d24208cce0831bde20e9 src/assets/exact/maps/warehouse.glb
+a19c398c620498d8208d1aff0dba4d22a9012d11 src/assets/exact/maps/ruins.glb
+c49360b35f08a8f6a00c5367f1ba3e631c42c29f src/assets/exact/maps/wasteland.glb
+9e0061486686d143bb6a56f7cd0f7ac50dfc5178 src/assets/exact/maps/station.glb
+751f2ac9b2901ef9327432378413d6ebe115f7d7 src/assets/exact/maps/spire.glb
+7d1fcf3558980478a894a30ecf95e24a96b979af src/assets/exact/maps/foundry.glb
+d55036e1c9bbae6e3b209fd043b9c85a35a0a98a src/assets/exact/maps/resoforge.glb
+e20041b39b628df28defdef9ca39d2de883edbe7 src/assets/exact/maps/simantiras.glb
+7afd56a315d6466969c1bd3a9feb86200e6e04e6 src/assets/exact/maps/sketchfab-colors.json
+EOF
+          while read -r expected file; do
+            actual="$(git hash-object "$file")"
+            test "$actual" = "$expected" || { echo "$file blob mismatch: $actual != $expected" >&2; exit 1; }
+          done < /tmp/git-blobs
+
+      - name: Commit verified staging tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .github/workflows/zero-distance-mapfix.yml
+          git add -A
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'fix: make exact maps local and restore source lighting'
+          git push origin HEAD:mapfix-v3.1.1

@@ -1,0 +1,134 @@
+name: Import ZERO DISTANCE v2.1.2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-zero-distance.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download production source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://zero-distance-pi.vercel.app"
+          mkdir -p src
+          paths=(
+            "assets/icons/mark.svg"
+            "css/game.css"
+            "index.html"
+            "js/ai/Bot.js"
+            "js/boot.js"
+            "js/config.js"
+            "js/core/Audio.js"
+            "js/core/Game.js"
+            "js/core/Input.js"
+            "js/core/Physics.js"
+            "js/effects/Effects.js"
+            "js/main.js"
+            "js/modes/MatchManager.js"
+            "js/patches/v21.js"
+            "js/player/Player.js"
+            "js/progression/PlayerProfile.js"
+            "js/ranking/RankSystem.js"
+            "js/systems/Flow.js"
+            "js/systems/Replay.js"
+            "js/systems/Rules.js"
+            "js/ui/Garage.js"
+            "js/ui/UI.js"
+            "js/weapons/Knife.js"
+            "js/weapons/Sniper.js"
+            "js/world/ArtDirection.js"
+            "js/world/Skybreak.js"
+            "js/world/Traversal.js"
+            "sw.js"
+            "vendor/THREE-LICENSE.txt"
+            "vendor/three.module.js"
+          )
+          for p in "${paths[@]}"; do
+            mkdir -p "src/$(dirname "$p")"
+            curl --fail --silent --show-error --location "$BASE/$p?github-snapshot=2.1.2" -o "src/$p"
+          done
+
+      - name: Restore deployment configuration
+        shell: bash
+        run: |
+          cat > src/package.json <<'EOF'
+          {
+            "name": "zero-distance",
+            "version": "2.0.0",
+            "private": true,
+            "type": "module",
+            "description": "FPS local de sniper sem dependências de rede em runtime",
+            "scripts": {
+              "test": "node --test tests/core.test.js"
+            }
+          }
+          EOF
+
+          cat > src/vercel.json <<'EOF'
+          {
+            "framework": null,
+            "buildCommand": "",
+            "installCommand": "",
+            "outputDirectory": ".",
+            "headers": [
+              {
+                "source": "/(.*)",
+                "headers": [
+                  {
+                    "key": "X-Content-Type-Options",
+                    "value": "nosniff"
+                  },
+                  {
+                    "key": "Referrer-Policy",
+                    "value": "strict-origin-when-cross-origin"
+                  }
+                ]
+              },
+              {
+                "source": "/sw.js",
+                "headers": [
+                  {
+                    "key": "Cache-Control",
+                    "value": "no-cache"
+                  }
+                ]
+              }
+            ]
+          }
+          EOF
+
+      - name: Validate snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find src -type f | wc -l)" -eq 32
+          test "$(wc -c < src/vendor/three.module.js)" -eq 691648
+          grep -q 'VERSION:"2.1.2"' src/js/config.js
+          grep -q '__ZD_PATCH="2.1.2"' src/js/patches/v21.js
+          grep -q 'zero-distance-2.1.2' src/sw.js
+
+      - name: Commit complete snapshot and remove importer
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .github/workflows/import-zero-distance.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          git config user.name "ThiagoHV"
+          git config user.email "258339022+ThiagoHV@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: import ZERO DISTANCE v2.1.2 snapshot"
+          git push origin HEAD:main

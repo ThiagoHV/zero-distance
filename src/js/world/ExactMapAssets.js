@@ -23,7 +23,10 @@ const loader=new GLTFLoader(),cache=new Map(),MAX_SCENE_CACHE=3;
 let sketchfabColorsCache=null,sketchfabColorsPromise=null;
 function loadSketchfabColors(){
   if(sketchfabColorsCache)return Promise.resolve(sketchfabColorsCache);
-  if(!sketchfabColorsPromise)sketchfabColorsPromise=fetch(BLOB_BASE+"sketchfab-colors.json").then(r=>{if(!r.ok)throw new Error("Falha ao carregar materiais Sketchfab: "+r.status);return r.json();}).then(v=>(sketchfabColorsCache=v));
+  if(!sketchfabColorsPromise)sketchfabColorsPromise=fetch(BLOB_BASE+"sketchfab-colors.json").then(r=>{if(!r.ok)throw new Error("Falha ao carregar materiais Sketchfab: "+r.status);return r.json();}).then(v=>{
+    for(const map of Object.values(v))for(const [name,rgb] of Object.entries({...map})){const clean=name.replaceAll(".","");if(!(clean in map))map[clean]=rgb;}
+    return sketchfabColorsCache=v;
+  });
   return sketchfabColorsPromise;
 }
 

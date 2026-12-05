@@ -1,5 +1,4 @@
 import * as T from "../../vendor/three.module.js";
-import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 
 const DENSITY=.5;
 const TEX={
@@ -10,13 +9,7 @@ const TEX={
   Green:new URL("../../assets/openfire/prototype/Green/texture_13.png",import.meta.url).href,
 };
 const FALLBACK={Dark:0x484a50,Orange:0xc87031,Light:0xd8d6d0,Purple:0x795a91,Green:0x62875c};
-const CRATES={
-  medium:new URL("../../assets/openfire/crates/crate-medium.glb",import.meta.url).href,
-  wide:new URL("../../assets/openfire/crates/crate-wide.glb",import.meta.url).href,
-  small:new URL("../../assets/openfire/crates/crate-small.glb",import.meta.url).href,
-};
 const textureLoader=new T.TextureLoader();
-const gltfLoader=new GLTFLoader();
 const baseTextures=new Map();
 
 function baseTexture(theme){
@@ -142,15 +135,6 @@ function addSlope(w,bottom,top,width=3,theme="Purple"){
   }
 }
 function addCover(w,pos){addBox(w,new T.Vector3(2,1.4,2),pos.clone().add(new T.Vector3(0,.7,0)),"Green");w.node(pos.x,.05,pos.z,"COVER");}
-function addCrate(w,file,pos,scale=1.6){
-  addCollider(w,new T.Vector3(.9*scale,.9*scale,.9*scale),pos.clone().add(new T.Vector3(0,.45*scale,0)));
-  gltfLoader.load(CRATES[file],gltf=>{
-    if(!w.root?.parent)return;
-    const inst=gltf.scene;inst.position.copy(pos);inst.scale.setScalar(scale);
-    inst.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;w.surfaces.push(o);}});
-    w.root.add(inst);
-  });
-}
 function addPadVisual(w,p){
   const color=p.label.includes("EXPRESS")?0xffa85b:p.label.includes("CENTER")?0xc2a4ef:0x78f1df;
   const base=new T.Mesh(
@@ -182,7 +166,7 @@ export function buildCompound(w){
   w.compoundAnimated=[];w.detailTextures=[];w.detailGroup=new T.Group();w.root.add(w.detailGroup);
   w.aiBounds={x:31,z:31};w.spawnYaw=Math.PI*.75;w.courseYaw=-Math.PI/2;w.voidStartY=-2.5;w.voidSeconds=4;w.waterZones=[];
 
-  // OpenFire Compound — exact procedural dimensions.
+  // OpenFire Compound base dimensions; non-interactive crate props removed for ZERO DISTANCE.
   const s=64,h=7;
   addBox(w,new T.Vector3(s,1,s),new T.Vector3(0,-.5,0),"Dark");
   addBox(w,new T.Vector3(s,h,1),new T.Vector3(0,h*.5,-s*.5),"Orange");
@@ -198,9 +182,6 @@ export function buildCompound(w){
   addSlope(w,new T.Vector3(8.5,0,6),new T.Vector3(6.5,5.2,6),3,"Purple");
 
   for(const p of [new T.Vector3(0,0,-20),new T.Vector3(0,0,20),new T.Vector3(-20,0,0),new T.Vector3(20,0,0)])addCover(w,p);
-  addCrate(w,"medium",new T.Vector3(-8,0,-8),1.6);
-  addCrate(w,"wide",new T.Vector3(8,0,8),1.6);
-  addCrate(w,"small",new T.Vector3(-9,0,10),1.6);
 
   // Visual-only polish: plaza cross and rooftop corner marks. No collision/gameplay changes.
   const routeMat=new T.MeshBasicMaterial({color:0xdde7e8,transparent:true,opacity:.16,depthWrite:false});

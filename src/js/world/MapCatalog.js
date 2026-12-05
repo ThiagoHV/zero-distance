@@ -16,7 +16,7 @@ export const MAPS = Object.freeze({
     index: "02",
     name: "COMPOUND",
     subtitle: "OPENFIRE / COMPOUND",
-    description: "Planta original 64×64 do Compound: quatro prédios, edifício central, rampa, crates e 8 jump pads sem alterar a geometria-base.",
+    description: "Planta 64×64 do Compound: quatro prédios, edifício central, rampa e 8 jump pads, sem props inúteis atrapalhando as rotas.",
     tags: ["ORIGINAL LAYOUT", "8 JUMP PADS", "ROOFTOPS"],
     fog: 0xb3bdcc,
     skyTop: 0x526b99,

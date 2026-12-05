@@ -21,7 +21,17 @@ function courseRings(w,bounds,highs=[]){
 }
 function patrolGrid(w,bounds,step){
   const minX=-bounds[0]*.42,maxX=bounds[0]*.42,minZ=-bounds[1]*.42,maxZ=bounds[1]*.42;
+  const down=new T.Vector3(0,-1,0),dirs=[new T.Vector3(1,0,0),new T.Vector3(-1,0,0),new T.Vector3(0,0,1),new T.Vector3(0,0,-1)];
   for(let x=minX;x<=maxX;x+=step)for(let z=minZ;z<=maxZ;z+=step){
+    if(w.physics.triangleCollider){
+      const hit=w.physics.raycast(new T.Vector3(x,40,z),down,80);
+      if(!hit||hit.normal?.y<.45)continue;
+      const p=hit.point.clone();p.y+=.05;
+      let clear=true;
+      for(const d of dirs)if(w.physics.raycast(new T.Vector3(p.x,p.y+.9,p.z),d,.6)){clear=false;break;}
+      if(clear)w.node(p.x,p.y,p.z,"PATROL");
+      continue;
+    }
     const p=new T.Vector3(x,.05,z);let blocked=false;
     for(const b of w.physics.query(p,.5)){
       if(b.containsPoint(new T.Vector3(x,1,z))){blocked=true;break;}

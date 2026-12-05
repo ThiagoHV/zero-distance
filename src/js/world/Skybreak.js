@@ -50,11 +50,12 @@ export class Skybreak {
     if (this.id === "breakwater") animateBreakwater(this, time, settings);
     else animateArena(this, time, settings);
   }
-  pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD") {
+  pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {
     const p = new T.Vector3(x, y, z);
     p.velocity = new T.Vector3(vx, vy, vz);
     p.directional = Math.abs(vx) + Math.abs(vz) > 0.01;
     p.label = label;
+    p.target = target?.clone?.() || null;
     this.pads.push(p);
     this.node(x, y + 0.02, z, "JUMP_PAD");
     return p;
@@ -69,6 +70,22 @@ export class Skybreak {
           b.pos.clone().add(new T.Vector3(0, 1.6, 0)),
         )) { a.links.push(j); b.links.push(i); }
       }
+    const nearestRaw=(pos)=>{
+      let best=0,d=Infinity;
+      for(let i=0;i<this.nodes.length;i++){
+        const dist=this.nodes[i].pos.distanceToSquared(pos);
+        if(dist<d){d=dist;best=i;}
+      }
+      return best;
+    };
+    for(const pad of this.pads){
+      if(!pad.target)continue;
+      const a=nearestRaw(pad),b=nearestRaw(pad.target);
+      if(a!==b){
+        if(!this.nodes[a].links.includes(b))this.nodes[a].links.push(b);
+        if(!this.nodes[b].links.includes(a))this.nodes[b].links.push(a);
+      }
+    }
   }
   isWaterColumn(pos) {
     return this.waterZones.some(z => pos.x >= z.minX && pos.x <= z.maxX && pos.z >= z.minZ && pos.z <= z.maxZ);

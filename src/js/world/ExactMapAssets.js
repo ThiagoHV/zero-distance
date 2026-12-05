@@ -1,7 +1,6 @@
 import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
-import { SKETCHFAB_COLORS } from "./SketchfabMaterials.js";
 
 const BLOB_BASE="https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/exact-v3.1/";
 const DIRECT=Object.freeze({
@@ -21,6 +20,12 @@ const DIRECT=Object.freeze({
 const OPENFIRE=new Set(["breakwater","arena","facility","highlands","warehouse","ruins","wasteland"]);
 const EXTERNAL=new Set(["resoforge","simantiras"]);
 const loader=new GLTFLoader(),cache=new Map(),MAX_SCENE_CACHE=3;
+let sketchfabColorsCache=null,sketchfabColorsPromise=null;
+function loadSketchfabColors(){
+  if(sketchfabColorsCache)return Promise.resolve(sketchfabColorsCache);
+  if(!sketchfabColorsPromise)sketchfabColorsPromise=fetch(BLOB_BASE+"sketchfab-colors.json").then(r=>{if(!r.ok)throw new Error("Falha ao carregar materiais Sketchfab: "+r.status);return r.json();}).then(v=>(sketchfabColorsCache=v));
+  return sketchfabColorsPromise;
+}
 
 function sceneActive(scene){return !!scene?.parent?.parent;}
 function disposeSource(scene){
@@ -53,6 +58,7 @@ function sourceFor(id){
     if(!DIRECT[id])throw new Error("Exact map asset missing: "+id);
     const scene=(await loader.loadAsync(DIRECT[id])).scene;
     if(EXTERNAL.has(id)){
+      await loadSketchfabColors();
       scene.rotation.x=-Math.PI/2;
       scene.updateMatrixWorld(true);
       const b=new T.Box3().setFromObject(scene),c=b.getCenter(new T.Vector3());
@@ -93,9 +99,9 @@ function prepareVisual(id,root){
     o.frustumCulled=true;o.receiveShadow=true;
     o.castShadow=OPENFIRE.has(id)||id==="resoforge";
     if(EXTERNAL.has(id)){
-      const color=SKETCHFAB_COLORS[id]?.[o.name];
-      if(color!==undefined){
-        const recolor=m=>{const c=m?.clone?.()||new T.MeshStandardMaterial();c.color?.set?.(color);c.roughness=Math.max(.62,c.roughness??.8);c.metalness=Math.min(.08,c.metalness??0);return c;};
+      const rgb=sketchfabColorsCache?.[id]?.[o.name];
+      if(rgb){
+        const recolor=m=>{const c=m?.clone?.()||new T.MeshStandardMaterial();c.color?.setRGB?.(rgb[0],rgb[1],rgb[2],T.SRGBColorSpace);c.roughness=Math.max(.62,c.roughness??.8);c.metalness=Math.min(.08,c.metalness??0);return c;};
         o.material=Array.isArray(o.material)?o.material.map(recolor):recolor(o.material);
       }
     }

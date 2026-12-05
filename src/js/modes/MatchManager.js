@@ -1,0 +1,310 @@
+import { CHALLENGES, isCourse, isTargets } from "../systems/Rules.js";
+import {
+  ratingChange,
+  rank,
+  competitiveDifficulty,
+} from "../ranking/RankSystem.js";
+export class MatchManager {
+  constructor(game, options) {
+    this.g = game;
+    this.mode = options.mode;
+    this.options = { ...options };
+    this.limit = options.score;
+    this.duration = options.minutes * 60;
+    this.time = 0;
+    const hasWarmup = [
+      "casual",
+      "deathmatch",
+      "duel",
+      "competitive",
+      "survival",
+      "hunt",
+    ].includes(this.mode);
+    this.phase = hasWarmup ? "warmup" : "playing";
+    this.phaseLeft = hasWarmup ? 60 : 0;
+    this.wave = 1;
+    this.huntLeft = 35;
+    this.upgrades = { damage: 1, speed: 1, reload: 1 };
+    this.masteryKills = {};
+    this.rivals = new Map();
+    this.challengeProgress = 0;
+    this.ghostFrames = [];
+    this.ghostClock = 0;
+    this.success = false;
+    this.ended = false;
+    this.roundDelay = 0;
+    this.round = 1;
+    this.rounds = [0, 0];
+    this.stats = {
+      shots: 0,
+      hits: 0,
+      headshots: 0,
+      longestKill: 0,
+      airshots: 0,
+      noScopes: 0,
+      grappleKills: 0,
+      dashKills: 0,
+      streak: 0,
+      reactionSum: 0,
+      reactionCount: 0,
+    };
+    this.before = game.profile.data.mmr;
+    this.difficulty =
+      this.mode === "competitive"
+        ? competitiveDifficulty(this.before)
+        : options.difficulty;
+    this.lobby = this.mode === "competitive" ? this.difficulty * 520 + 260 : 0;
+    this.lastKill = -10;
+    this.chain = 0;
+    this.checkpoint = 0;
+    this.actions = new Set();
+    this.courseStarted = false;
+  }
+  update(dt) {
+    if (this.ended) return;
+    const g = this.g;
+    if (this.phase === "warmup" || this.phase === "countdown") {
+      this.phaseLeft -= dt;
+      if (this.phaseLeft <= 0) {
+        if (this.phase === "warmup") {
+          this.phase = "countdown"; this.phaseLeft = 3;
+          g.prepareRound();
+          g.toast("Prepare-se. Partida real em 3 segundos.");
+        } else this.beginLive();
+      }
+      return;
+    }
+    if (this.phase !== "playing") return;
+    this.time += dt;
+    if (isCourse(this) && this.ghostFrames.length < 6000) {
+      this.ghostClock += dt;
+      if (this.ghostClock >= 0.1) {
+        this.ghostClock = 0;
+        this.ghostFrames.push([this.time, ...g.player.pos.toArray(), g.player.yaw]);
+      }
+    }
+    if (this.mode === "hunt") {
+      this.huntLeft = Math.max(0, this.huntLeft - dt);
+      if (this.huntLeft <= 0) this.finish();
+      return;
+    }
+    if (this.mode === "survival") {
+      if (!g.player.alive) { this.finish(); return; }
+      if (g.bots.every(b => !b.alive)) {
+        this.phase = "upgrade"; g.pause(); g.ui.waveUpgrade();
+      }
+      return;
+    }
+    if (this.mode === "challenges" && this.time >= CHALLENGES[this.options.challenge].duration) { this.finish(); return; }
+    if (this.mode === "duel" && this.roundDelay > 0) {
+      this.roundDelay -= dt;
+      if (this.roundDelay <= 0) {
+        if (Math.max(...this.rounds) >= Math.ceil(this.limit / 2)) {
+          this.finish();
+          return;
+        }
+        this.round++;
+        g.respawn(g.player);
+        g.respawn(g.bots[0]);
+      }
+      return;
+    }
+    if (isCourse(this)) {
+      const c = g.world.checkpoints[this.checkpoint];
+      g.world.rings.forEach((r, i) => (r.visible = i === this.checkpoint));
+      if (
+        c &&
+        g.player.pos.distanceTo(c.p) < 2.6 &&
+        (c.action === "combo" || this.actions.has(c.action))
+      ) {
+        this.checkpoint++;
+        g.audio.play("head");
+        g.toast(c.label + " ✓");
+        this.challengeProgress = this.checkpoint;
+        if (this.checkpoint === g.world.checkpoints.length) { this.success = true; this.finish(); }
+      }
+      return;
+    }
+    if (!["sandbox", "training", "challenges"].includes(this.mode)) {
+      if (
+        this.time >= this.duration ||
+        (this.mode !== "duel" && g.actors.some((a) => a.kills >= this.limit))
+      )
+        this.finish();
+    } else if (this.mode === "training" && this.time >= this.duration)
+      this.finish();
+  }
+  beginLive() {
+    this.phase = "playing"; this.phaseLeft = 0; this.time = 0;
+    for (const key of Object.keys(this.stats)) this.stats[key] = 0;
+    this.chain = 0; this.lastKill = -10; this.actions.clear(); this.checkpoint = 0;
+    this.g.flow?.reset(); this.g.replay?.reset();
+    this.g.toast("VALENDO!"); this.g.audio.play("respawn");
+  }
+  upgrade(kind) {
+    if (this.phase !== "upgrade" || !["damage", "speed", "reload"].includes(kind)) return;
+    if (kind === "reload") this.upgrades.reload = Math.max(0.4, this.upgrades.reload * 0.9);
+    else this.upgrades[kind] = Math.min(2, this.upgrades[kind] + 0.1);
+    this.wave++; this.phase = "playing";
+    this.g.spawnWave();
+    this.g.player.hp = 100; this.g.weapon.reset();
+    this.g.resume();
+  }
+  onKill(victim, killer, zone, distance) {
+    const g = this.g;
+    if (this.phase !== "playing") return;
+    if (victim.isPlayer && killer) {
+      this.rivals.set(killer.name, (this.rivals.get(killer.name) || 0) + 1);
+      this.rival = [...this.rivals].sort((a,b) => b[1]-a[1])[0][0];
+    }
+    if (killer?.isPlayer) {
+      this.stats.longestKill = Math.max(this.stats.longestKill, distance);
+      let medals = [];
+      if (victim.name === this.rival) medals.push("RIVAL ABATIDO");
+      if (!g.weapon.melee) {
+        const id = g.profile.data.weapon;
+        this.masteryKills[id] = (this.masteryKills[id] || 0) + 1;
+      } else medals.push("LÂMINA LETAL");
+      if (this.mode === "hunt") this.huntLeft = Math.min(120, this.huntLeft + 4 + (zone === "head" ? 3 : 0) + (!g.player.grounded ? 2 : 0));
+      if (this.mode === "challenges") {
+        if (this.options.challenge === "precision" && zone === "head") this.challengeProgress++;
+        if (this.options.challenge === "aerial" && !g.player.grounded) this.challengeProgress++;
+      }
+      if (zone === "head") medals.push("HEADSHOT");
+      if (distance > 35) medals.push("LONGSHOT");
+      if (!g.player.grounded) {
+        medals.push("AIRSHOT");
+        this.stats.airshots++;
+      }
+      if (!g.player.ads) {
+        medals.push("NO SCOPE");
+        this.stats.noScopes++;
+      }
+      if (g.time - g.player.lastGrapple < 2) {
+        medals.push("GRAPPLE SHOT");
+        this.stats.grappleKills++;
+      }
+      if (g.time - g.player.lastDash < 1.5) {
+        medals.push("DASH SHOT");
+        this.stats.dashKills++;
+      }
+      this.chain = g.time - this.lastKill < 4 ? this.chain + 1 : 1;
+      this.lastKill = g.time;
+      if (this.chain === 2) medals.push("DOUBLE KILL");
+      if (this.chain >= 3) medals.push("TRIPLE KILL");
+      if (g.lastKiller === victim) {
+        medals.push("REVENGE");
+        g.lastKiller = null;
+      }
+      g.medal = medals.join(" / ") || "ELIMINAÇÃO";
+      g.medalAt = g.time;
+      g.audio.play("kill");
+      g.replay?.markKill(distance + (zone === "head" ? 50 : 0) + medals.length * 20, g.medal);
+      if (this.mode === "challenges" && this.challengeProgress >= CHALLENGES[this.options.challenge].goal) { this.success = true; this.finish(); }
+    }
+    if (this.mode === "duel") {
+      this.rounds[victim.isPlayer ? 1 : 0]++;
+      this.roundDelay = 2.5;
+    }
+  }
+  finish(aborted = false) {
+    if (this.ended) return;
+    if (this.phase === "warmup" || this.phase === "countdown") { this.ended = true; this.g.menu(); return; }
+    this.ended = true;
+    const g = this.g,
+      p = g.profile.data,
+      s = this.stats,
+      before = p.mmr;
+    const competitive = this.mode === "competitive";
+    let win =
+      this.mode === "duel"
+        ? this.rounds[0] > this.rounds[1]
+        : g.player.kills > Math.max(0, ...g.bots.map((b) => b.kills));
+    if (["training", "movement", "sandbox"].includes(this.mode)) win = true;
+    if (this.mode === "challenges") win = this.success;
+    if (aborted) win = false;
+    const margin = g.player.kills - Math.max(0, ...g.bots.map((b) => b.kills));
+    const delta = competitive
+      ? ratingChange(
+          before,
+          this.lobby,
+          win,
+          g.player.kills,
+          g.player.deaths,
+          margin,
+        )
+      : 0;
+    p.mmr = Math.max(0, before + delta);
+    p.highestMMR = Math.max(p.highestMMR, p.mmr);
+    const xp = Math.round(
+      25 +
+        g.player.kills * 35 +
+        s.headshots * 10 +
+        Math.min(300, this.time / 3) +
+        (win ? 100 : 0),
+    );
+    p.xp += xp;
+    for (const [id,count] of Object.entries(this.masteryKills)) p.mastery[id] = (p.mastery[id] || 0) + count;
+    const previousAccuracy = p.history.length ? p.history.slice(0,5).reduce((n,h) => n+h.accuracy,0)/Math.min(5,p.history.length) : null;
+    const st = p.stats;
+    st.matches++;
+    st.wins += win ? 1 : 0;
+    st.losses += win ? 0 : 1;
+    st.kills += g.player.kills;
+    st.deaths += g.player.deaths;
+    for (const k of [
+      "shots",
+      "hits",
+      "headshots",
+      "airshots",
+      "noScopes",
+      "grappleKills",
+      "dashKills",
+    ])
+      st[k] += s[k];
+    st.playtime += this.time;
+    st.longestKill = Math.max(st.longestKill, s.longestKill);
+    const accuracy = s.shots ? (s.hits / s.shots) * 100 : 0;
+    const result = ["training", "movement", "sandbox", "hunt", "survival"].includes(this.mode)
+      ? "COMPLETE"
+      : win
+        ? "WIN"
+        : "LOSS";
+    p.history.unshift({
+      date: Date.now(),
+      mode: this.mode,
+      result,
+      kills: g.player.kills,
+      deaths: g.player.deaths,
+      accuracy,
+      headshots: s.headshots,
+      before,
+      after: p.mmr,
+      rank: rank(p.mmr),
+    });
+    p.history = p.history.slice(0, 50);
+    if (this.mode === "movement" && this.checkpoint === 6 && this.options.modifier === "standard") {
+      if (!p.records.movement || this.time < p.records.movement) {
+        p.records.movement = this.time;
+        p.ghost = { time: this.time, frames: this.ghostFrames };
+      }
+    }
+    if (this.mode === "training")
+      p.records.training = Math.max(p.records.training, g.player.kills);
+    g.profile.save();
+    g.profile.flush();
+    g.result = {
+      result,
+      win,
+      xp,
+      before,
+      after: p.mmr,
+      delta: p.mmr - before,
+      accuracy,
+      previousAccuracy,
+      tip: accuracy < 35 ? "Espere a mira estabilizar e pratique tiros únicos antes de acelerar." : s.headshots < g.player.kills * 0.3 ? "Você já conecta tiros: mantenha a mira na altura da cabeça nas travessias." : g.player.deaths > g.player.kills ? "Seu tiro está funcionando. Troque de posição após cada disparo e use cobertura." : "Bom controle. Tente conectar grapple, dash e um acerto aéreo.",
+      aborted,
+    };
+    g.showResult();
+  }
+}

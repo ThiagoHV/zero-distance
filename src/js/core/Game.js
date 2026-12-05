@@ -1,0 +1,543 @@
+import { normalizeOptions, seededRandom, isCourse, isTargets } from "../systems/Rules.js";
+import { Flow } from "../systems/Flow.js";
+import { Replay } from "../systems/Replay.js";
+import * as T from "../../vendor/three.module.js";
+import { CONFIG, WEAPONS } from "../config.js";
+import { Input } from "./Input.js";
+import { AudioEngine } from "./Audio.js";
+import { Skybreak } from "../world/Skybreak.js";
+import { Player } from "../player/Player.js";
+import { Sniper } from "../weapons/Sniper.js";
+import { Bot } from "../ai/Bot.js";
+import { Effects } from "../effects/Effects.js";
+import { MatchManager } from "../modes/MatchManager.js";
+export class Game {
+  constructor(profile) {
+    this.profile = profile;
+    this.random = Math.random;
+    this.canvas = document.querySelector("#view");
+    this.scene = new T.Scene();
+    this.scene.background = new T.Color(0xa2b8b8);
+    this.scene.fog = new T.Fog(0xa2b8b8, 45, 180);
+    this.camera = new T.PerspectiveCamera(
+      90,
+      innerWidth / innerHeight,
+      0.08,
+      260,
+    );
+    this.scene.add(this.camera);
+    this.renderer = new T.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: false,
+      powerPreference: "high-performance",
+    });
+    this.renderer.outputColorSpace = T.SRGBColorSpace;
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.scene.add(new T.HemisphereLight(0xd9ecff, 0x293645, 2.2));
+    this.sun = new T.DirectionalLight(0xffd8a5, 2.8);
+    this.sun.position.set(25, 60, 20);
+    this.sun.shadow.camera.left = -55;
+    this.sun.shadow.camera.right = 55;
+    this.sun.shadow.camera.top = 55;
+    this.sun.shadow.camera.bottom = -55;
+    this.sun.shadow.camera.far = 150;
+    this.sun.shadow.bias = -0.001;
+    this.sun.shadow.normalBias = 0.08;
+    this.scene.add(this.sun);
+    this.input = new Input(this.canvas, profile);
+    this.audio = new AudioEngine(profile);
+    this.world = new Skybreak(this.scene);
+    this.effects = new Effects(this);
+    const sky = new T.Mesh(
+      new T.SphereGeometry(450, 16, 8),
+      new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        uniforms: {
+          top: { value: new T.Color(0x294e78) },
+          bottom: { value: new T.Color(0xd3c9ae) },
+        },
+        vertexShader:
+          "varying vec3 vPos; void main(){ vPos=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position=p.xyww; }",
+        fragmentShader:
+          "uniform vec3 top; uniform vec3 bottom; varying vec3 vPos; void main(){ float h=clamp(normalize(vPos).y*1.5,0.0,1.0); gl_FragColor=vec4(mix(bottom,top,h),1.0); \n#include <colorspace_fragment>\n }",
+      }),
+    );
+    sky.renderOrder = -1;
+    sky.frustumCulled = false;
+    this.scene.add(sky);
+    this.hitMeshes = [];
+    this.actors = [];
+    this.bots = [];
+    this.time = 0;
+    this.player = new Player(this);
+    this.weapon = new Sniper(this);
+    this.flow = new Flow(this);
+    this.replay = new Replay(this);
+    this.botGeometry = new T.BoxGeometry(1, 1, 1);
+    this.visorMaterial = new T.MeshLambertMaterial({ color: 0x203546 });
+    this.botGlow = new T.MeshBasicMaterial({ color: 0xa4f8ef });
+    this.running = false;
+    this.paused = false;
+    this.fx = [];
+    this.feed = [];
+    this.hitAt = -10;
+    this.flashAt = -10;
+    this.hurtAt = -10;
+    this.medalAt = -10;
+    this.lastKiller = null;
+    this.recentDeaths = [];
+    this.fps = 60;
+    this.frameMs = 0;
+    this.renderSamples = [];
+    for (let n = 0; n < 64; n++) {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute(
+        "position",
+        new T.BufferAttribute(new Float32Array(6), 3),
+      );
+      const line = new T.Line(
+        geo,
+        new T.LineBasicMaterial({ color: 0xdfff77, transparent: true }),
+      );
+      line.visible = false;
+      this.scene.add(line);
+      this.fx.push({ line, life: 0 });
+    }
+    this.fxIndex = 0;
+    const geo = new T.BufferGeometry();
+    geo.setAttribute(
+      "position",
+      new T.BufferAttribute(new Float32Array(51), 3),
+    );
+    this.rope = new T.Line(geo, new T.LineBasicMaterial({ color: 0xdfff77 }));
+    this.scene.add(this.rope);
+    this.rope.visible = false;
+    this.hook = new T.Mesh(
+      new T.IcosahedronGeometry(0.085, 0),
+      new T.MeshBasicMaterial({ color: 0x92f4ed }),
+    );
+    this.scene.add(this.hook);
+    this.hook.visible = false;
+    this.ropeStart = new T.Vector3();
+    this.ropeEnd = new T.Vector3();
+    this.applySettings();
+    window.addEventListener("resize", () => this.resize());
+    document.addEventListener("pointerlockchange", () => {
+      if (
+        !document.pointerLockElement &&
+        this.running &&
+        !this.paused &&
+        !this.match.ended
+      )
+        this.pause();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.running) this.pause();
+    });
+    window.addEventListener("beforeunload", () => this.profile.flush());
+    this.last = performance.now();
+    this.lastRender = 0;
+    this.accumulator = 0;
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+  }
+  resize() {
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(innerWidth, innerHeight);
+  }
+  applySettings() {
+    const s = this.profile.data.settings;
+    this.renderer.setPixelRatio(
+      Math.min(devicePixelRatio, 1.5, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
+        s.renderScale *
+        (s.antialias ? 1.15 : 1),
+    );
+    this.renderer.shadowMap.enabled = s.shadows !== "off";
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.sun.castShadow = s.shadows !== "off";
+    const size = s.shadows === "high" ? 2048 : 512;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      this.sun.shadow.mapSize.set(size, size);
+    }
+    this.camera.far = s.drawDistance;
+    this.scene.fog.far = s.drawDistance * 0.88;
+    this.scene.fog.near = s.drawDistance * 0.25;
+    this.world.stripes.visible = s.textures !== "low";
+    this.world.decor.forEach(
+      (m) =>
+        (m.count =
+          s.textures === "high" ? 36 : s.textures === "medium" ? 28 : 18),
+    );
+    this.camera.updateProjectionMatrix();
+    this.world.setDebug(s.debug);
+    document.body.classList.toggle("contrast", s.highContrast);
+    document.body.classList.toggle("motion-reduced", s.reduceMotion);
+    document.documentElement.style.setProperty("--ui-scale", s.uiScale);
+    document.documentElement.style.setProperty("--cross", s.crosshairColor);
+    document.documentElement.style.setProperty(
+      "--enemy",
+      s.colorblind === "none" ? "#f29a79" : "#ffbc36",
+    );
+    for (const b of this.bots)
+      b.mat.color.set(
+        b.training
+          ? 0xdfff77
+          : s.colorblind === "none"
+            ? 0xe98765
+            : s.colorblind === "tritanopia"
+              ? 0xff729f
+              : 0xffbc36,
+      );
+    this.resize();
+  }
+  async start(options) {
+    options = normalizeOptions({...options, weapon: options.weapon || this.profile.data.weapon});
+    this.profile.data.weapon = options.weapon;
+    this.random = seededRandom(options.seed);
+    this.replay.stop(false);
+    this.replay.reset(); this.flow.reset();
+    this.ui.garage?.dispose();
+    this.audio.start();
+    this.clearBots();
+    this.feed = [];
+    this.recentDeaths = [];
+    this.lastKiller = null;
+    this.time = 0;
+    this.effects.clear();
+    this.hitAt = this.hurtAt = this.flashAt = this.medalAt = -10;
+    for (const f of this.fx) {
+      f.life = 0;
+      f.line.visible = false;
+    }
+    this.player.kills = this.player.deaths = 0;
+    this.match = new MatchManager(this, options);
+    this.actors = [this.player];
+    this.player.reset(this.world.safeSpawn([]));
+    this.player.yaw = -0.6;
+    this.player.pitch = 0;
+    this.weapon.reset();
+    this.prepareRound();
+    this.running = true;
+    this.paused = false;
+    this.accumulator = 0;
+    this.applySettings();
+    this.ui.hide();
+    this.audio.environment(true);
+    const locked = await this.input.lock();
+    if (!locked) this.pause("Clique em CONTINUAR para capturar o mouse.");
+  }
+  prepareRound() {
+    const m=this.match;
+    this.clearBots(); this.actors=[this.player];
+    this.player.kills=this.player.deaths=0;
+    this.player.reset(this.world.safeSpawn([])); this.player.yaw=-0.6;this.player.pitch=0;
+    this.weapon.reset(); this.flow.reset(); this.feed=[]; this.lastKiller=null;
+    this.effects.clear(); this.hitAt=this.hurtAt=this.medalAt=-10;
+    let count=m.mode==="duel"?1:isCourse(m)?0:isTargets(m)?7:m.mode==="survival"?3:m.options.bots;
+    for(let i=0;i<count;i++)this.addBot(isTargets(m));
+    if(isTargets(m)){
+      this.player.reset(new T.Vector3(24,0.1,31));this.player.yaw=0;
+      this.bots.forEach((b,i)=>{b.basePos=new T.Vector3(12+i*4,0.1,i===4?-36:8-(i%2)*8);b.reset(b.basePos);});
+    }
+    if(isCourse(m)){this.player.reset(new T.Vector3(-44,0.1,-37));this.player.yaw=-Math.PI/2;}
+    this.world.rings.forEach(r=>r.visible=false);
+  }
+  spawnWave() {
+    this.clearBots();this.actors=[this.player];
+    this.match.difficulty=Math.min(5,this.match.options.difficulty+Math.floor((this.match.wave-1)/3));
+    for(let i=0;i<Math.min(12,2+this.match.wave);i++)this.addBot();
+    this.toast(`ONDA ${this.match.wave} · ${this.bots.length} INIMIGOS`);
+  }
+  addBot(training = false) {
+    if (this.bots.length >= CONFIG.BOT_LIMIT) return;
+    const b = new Bot(this, this.bots.length, this.match.difficulty, training);
+    this.bots.push(b);
+    this.actors.push(b);
+    return b;
+  }
+  removeBot() {
+    const b = this.bots.pop();
+    if (b) {
+      b.dispose();
+      this.actors = this.actors.filter((a) => a !== b);
+    }
+  }
+  clearBots() {
+    for (const b of this.bots) b.dispose();
+    this.bots = [];
+    this.actors = [];
+  }
+  respawn(a) {
+    if (a.training) {
+      a.reset(a.basePos);
+      return;
+    }
+    a.reset(
+      this.world.safeSpawn(
+        this.actors.filter((b) => b !== a),
+        this.recentDeaths,
+      ),
+    );
+    if (a.isPlayer) {
+      this.weapon.reset();
+      this.player.pitch = 0;
+      this.player.spawnAt = this.time;
+      this.audio.play("respawn", 0.6);
+    }
+  }
+  damage(target, amount, killer, zone, distance) {
+    if (this.match.phase === "countdown" || this.match.phase === "upgrade" || this.match.ended) return;
+    if (!target.alive || (target.spawnProtection > 0 && zone !== "fall"))
+      return;
+    target.hp -= amount;
+    if (target.isPlayer) {
+      this.hurtAt = this.time;
+      this.audio.play("hurt");
+      target.hurtKick = 0.07;
+      target.lastHurt = this.time;
+      if (killer) {
+        this.damageAngle =
+          Math.atan2(killer.pos.x - target.pos.x, killer.pos.z - target.pos.z) +
+          target.yaw +
+          Math.PI;
+      }
+    } else {
+      target.hitPulse = 1;
+      target.lastAttacker = killer;
+      target.thinkSoon = true;
+    }
+    if (target.hp > 0) return;
+    target.hp = 0;
+    target.alive = false;
+    target.deaths++;
+    if (killer && killer !== target) killer.kills++;
+    if (target.isPlayer) {
+      target.anchor = null;
+      target.grappleState = "idle";
+      target.deathTimer = CONFIG.RESPAWN_TIME;
+      this.lastKiller = killer;
+      target.deathAt = this.time;
+      target.deathFrom = this.camera.position.clone();
+      target.deathLook = killer
+        ? killer.pos.clone().add(new T.Vector3(0, 1.2, 0))
+        : target.pos
+            .clone()
+            .add(
+              this.camera.getWorldDirection(new T.Vector3()).multiplyScalar(8),
+            );
+      this.audio.play("death");
+      this.deathInfo = {
+        killer: killer?.name || "SKYBREAK",
+        weapon: killer ? WEAPONS[killer.weapon]?.name || "SNIPER" : "QUEDA",
+        distance,
+        zone,
+      };
+    } else {
+      target.deathZone = zone;
+      this.effects.eliminate(target.pos.clone().add(new T.Vector3(0,1,0)),zone === "head");
+      target.deathAt = this.time;
+      target.deathYaw = target.group.rotation.y;
+      target.deathDirection = killer
+        ? target.pos.clone().sub(killer.pos).setY(0).normalize()
+        : new T.Vector3(0, 0, 1);
+      target.windup = 0;
+      target.laser.visible = false;
+      this.effects.burst(
+        target.pos.clone().add(new T.Vector3(0, 1, 0)),
+        0x7ee4e0,
+        24,
+        5,
+        0.6,
+      );
+      target.respawnAt =
+        this.time + (target.training ? 0.7 : CONFIG.RESPAWN_TIME);
+    }
+    this.recentDeaths.push(target.pos.clone());
+    if (this.recentDeaths.length > 6) this.recentDeaths.shift();
+    this.feed.unshift({
+      text:
+        (killer?.name || "SKYBREAK") +
+        "  /  " +
+        (killer?.isPlayer
+          ? (this.weapon.melee ? this.weapon.knife.spec.name : this.weapon.spec.name)
+          : killer
+            ? WEAPONS[killer.weapon]?.name
+            : "QUEDA") +
+        "  /  " +
+        target.name +
+        (zone === "head" ? "  ◆ HEADSHOT" : ""),
+      at: this.time,
+    });
+    this.feed = this.feed.slice(0, 5);
+    this.match.onKill(target, killer, zone, distance);
+  }
+  effect(start, end, color) {
+    const s = this.profile.data.settings;
+    if (!s.effects || !s.particles) return;
+    const f = this.fx[this.fxIndex++ % Math.min(64, s.particles)];
+    f.life = 0.13;
+    f.line.visible = true;
+    f.line.material.color.set(color);
+    const arr = f.line.geometry.attributes.position;
+    arr.setXYZ(0, start.x, start.y, start.z);
+    arr.setXYZ(1, end.x, end.y, end.z);
+    arr.needsUpdate = true;
+    f.line.geometry.computeBoundingSphere();
+  }
+  action(name) {
+    if (!this.match) return;
+    this.match.actions.add(name);
+    this.flow.action(name);
+    if (this.match.actions.size >= 6 && !this.profile.data.tutorial) {
+      this.profile.data.tutorial = true;
+      this.profile.save();
+    }
+  }
+  pause(message = "") {
+    if (!this.running || this.match.ended) return;
+    this.paused = true;
+    this.input.clear();
+    document.exitPointerLock?.();
+    this.audio.environment(false);
+    this.ui.pause(message);
+  }
+  async resume() {
+    this.audio.start();
+    const locked = await this.input.lock();
+    if (locked) {
+      this.paused = false;
+      this.ui.hide();
+      this.audio.environment(true);
+    } else
+      this.ui.pause(
+        "O navegador não liberou o mouse. Clique em continuar ou use Chrome/Edge/Firefox em uma janela normal.",
+      );
+  }
+  menu() {
+    this.replay.stop(false); this.flow.reset(); this.weapon.knife.group.visible=false;
+    this.running = false;
+    this.paused = false;
+    this.audio.environment(false);
+    document.exitPointerLock?.();
+    this.rope.visible = false;
+    this.hook.visible = false;
+    this.effects.clear();
+    this.weapon.group.visible = false;
+    this.world.rings.forEach((r) => (r.visible = false));
+    this.clearBots();
+    this.ui.home();
+  }
+  showResult() {
+    this.replay.commit();
+    this.paused = true;
+    this.running = false;
+    document.exitPointerLock?.();
+    this.audio.environment(false);
+    this.ui.result();
+  }
+  toast(msg) {
+    const el = document.querySelector("#toast");
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove("on"), 3200);
+  }
+  loop(now) {
+    requestAnimationFrame(this.loop);
+    const dt = Math.min(0.08, (now - this.last) / 1000);
+    this.last = now;
+    if (this.replay.playing) {
+      this.replay.tick(dt);
+    } else if (this.running && !this.paused && !this.match.ended) {
+      if (this.input.tap("pause")) {
+        this.pause();
+        this.input.end();
+        return;
+      }
+      this.time += dt;
+      if (this.match.phase !== "countdown") {
+        this.player.update(dt);
+        this.weapon.update(dt);
+        for (const b of this.bots) b.update(dt);
+      }
+      this.match.update(dt);
+      this.flow.update(dt);
+      this.replay.update(dt);
+      this.effects.update(dt);
+      this.world.update(this.time, this.profile.data.settings);
+      this.rope.visible = this.hook.visible =
+        this.player.alive && this.player.grappleState !== "idle";
+      if (this.rope.visible) {
+        const p = this.player,
+          arr = this.rope.geometry.attributes.position,
+          age = this.time - p.grappleStarted;
+        this.ropeStart.copy(p.pos);
+        this.ropeStart.y += 1.25;
+        this.ropeStart.x -= Math.cos(p.yaw) * 0.2;
+        this.ropeStart.z += Math.sin(p.yaw) * 0.2;
+        this.ropeEnd.copy(p.hookPosition);
+        for (let k = 0; k <= 16; k++) {
+          const t = k / 16,
+            slack = Math.sin(Math.PI * t) * Math.max(0.01, 0.32 - age * 0.7);
+          arr.setXYZ(
+            k,
+            this.ropeStart.x + (this.ropeEnd.x - this.ropeStart.x) * t,
+            this.ropeStart.y + (this.ropeEnd.y - this.ropeStart.y) * t - slack,
+            this.ropeStart.z + (this.ropeEnd.z - this.ropeStart.z) * t,
+          );
+        }
+        arr.needsUpdate = true;
+        this.rope.geometry.computeBoundingSphere();
+        this.hook.position.copy(this.ropeEnd);
+        this.hook.rotation.y += dt * 8;
+      }
+      for (const f of this.fx)
+        if (f.life > 0) {
+          f.life -= dt;
+          f.line.visible = f.life > 0;
+          f.line.material.opacity = Math.max(0, f.life / 0.13);
+        }
+      if (!this.match.ended && !this.paused) this.ui.hud();
+      this.input.end();
+    } else if (!this.running) {
+      const t = now * 0.000035;
+      this.camera.position.set(Math.sin(t) * 53, 26, Math.cos(t) * 53);
+      this.camera.lookAt(0, 7, 0);
+      this.camera.fov = 65;
+      this.camera.updateProjectionMatrix();
+      this.weapon.group.visible = false;
+      this.weapon.knife.group.visible = false;
+      this.flow.ghost.visible = false;
+      this.world.update(now * 0.001, this.profile.data.settings);
+      this.input.end();
+    }
+    const cap = this.profile.data.settings.fpsCap;
+    if (now - this.lastRender >= 1000 / cap - 1) {
+      const start = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      this.frameMs = performance.now() - start;
+      this.fps =
+        this.fps * 0.93 +
+        Math.min(240, 1000 / Math.max(1, now - this.lastRender)) * 0.07;
+      this.lastRender = now;
+      if (this.renderSamples.length < 120)
+        this.renderSamples.push(this.frameMs);
+    }
+  }
+  benchmark() {
+    const mem = navigator.deviceMemory || 4,
+      max = this.renderer.capabilities.maxTextureSize;
+    const avg = this.renderSamples.length
+      ? this.renderSamples.reduce((a, b) => a + b) / this.renderSamples.length
+      : 20;
+    return mem <= 4 || max < 8192 || avg > 20
+      ? "LOW"
+      : mem >= 8 && avg < 9
+        ? "HIGH"
+        : "MEDIUM";
+  }
+}

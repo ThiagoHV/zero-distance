@@ -1,0 +1,387 @@
+import { addTraversal } from "./Traversal.js";
+import * as T from "../../vendor/three.module.js";
+import { dressArena, animateArena } from "./ArtDirection.js";
+import { Physics } from "../core/Physics.js";
+export class Skybreak {
+  constructor(scene) {
+    this.scene = scene;
+    this.root = new T.Group();
+    scene.add(this.root);
+    this.physics = new Physics();
+    this.surfaces = [];
+    this.pads = [];
+    this.nodes = [];
+    this.spawns = [];
+    this.decor = [];
+    this.sharedGeo = new T.BoxGeometry(1, 1, 1);
+    this.materials = new Map();
+    this.ray = new T.Raycaster();
+    this.tmp = new T.Vector3();
+    this.hits = [];
+    this.build();
+    addTraversal(this);
+    dressArena(this);
+    this.batchStatic();
+  }
+
+  update(time, settings) {
+    animateArena(this, time, settings);
+  }
+  nearestNode(pos) {
+    let best = 0,
+      d = Infinity;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i],
+        dist = n.pos.distanceToSquared(pos);
+      if (dist < d) {
+        d = dist;
+        best = i;
+      }
+    }
+    return best;
+  }
+  route(from, to) {
+    const start = this.nearestNode(from),
+      goal = this.nearestNode(to);
+    if (start === goal) return [this.nodes[goal]];
+    const cost = new Float32Array(this.nodes.length).fill(Infinity),
+      parent = new Int16Array(this.nodes.length).fill(-1),
+      open = new Set([start]);
+    cost[start] = 0;
+    while (open.size) {
+      let current = -1,
+        best = Infinity;
+      for (const n of open) {
+        const score =
+          cost[n] + this.nodes[n].pos.distanceTo(this.nodes[goal].pos);
+        if (score < best) {
+          best = score;
+          current = n;
+        }
+      }
+      if (current === goal) break;
+      open.delete(current);
+      for (const next of this.nodes[current].links) {
+        const step =
+          cost[current] +
+          this.nodes[current].pos.distanceTo(this.nodes[next].pos);
+        if (step < cost[next]) {
+          cost[next] = step;
+          parent[next] = current;
+          open.add(next);
+        }
+      }
+    }
+    if (parent[goal] < 0) return [];
+    const path = [];
+    for (let n = goal; n !== start; n = parent[n]) {
+      if (n < 0) return [];
+      path.push(this.nodes[n]);
+    }
+    return path.reverse();
+  }
+  batchStatic() {
+    const groups = new Map();
+    for (const m of [...this.root.children]) {
+      if (m.geometry !== this.sharedGeo || m.isInstancedMesh) continue;
+      if (!groups.has(m.material)) groups.set(m.material, []);
+      groups.get(m.material).push(m);
+      this.root.remove(m);
+    }
+    for (const [mat, meshes] of groups) {
+      const inst = new T.InstancedMesh(this.sharedGeo, mat, meshes.length);
+      meshes.forEach((m, i) => {
+        m.updateMatrix();
+        inst.setMatrixAt(i, m.matrix);
+      });
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      inst.computeBoundingSphere();
+      this.root.add(inst);
+    }
+  }
+  material(c) {
+    if (!this.materials.has(c))
+      this.materials.set(c, new T.MeshLambertMaterial({ color: c }));
+    return this.materials.get(c);
+  }
+  box(x, y, z, w, h, d, c = 0x324956, solid = true) {
+    const m = new T.Mesh(this.sharedGeo, this.material(c));
+    m.position.set(x, y, z);
+    m.scale.set(w, h, d);
+    m.castShadow = solid;
+    m.receiveShadow = true;
+    this.root.add(m);
+    if (solid) {
+      this.physics.add(m);
+      this.surfaces.push(m);
+    }
+    return m;
+  }
+  node(x, y, z, tag = "COVER") {
+    const n = { pos: new T.Vector3(x, y, z), tag, links: [] };
+    this.nodes.push(n);
+    return n;
+  }
+  platform(x, y, z, w, d, c = 0x3c5662) {
+    this.box(x, y - 0.4, z, w, 0.8, d, c);
+    this.box(x, y + 0.025, z, w, 0.05, 0.1, 0xa4bab4, false);
+    this.node(x, y + 0.02, z, "HIGH_GROUND");
+  }
+  build() {
+    this.box(0, -2, 0, 112, 4, 112, 0x526766);
+    // The underground passes beneath a raised industrial deck, with two open exits.
+    this.platform(-24, 5, 0, 24, 22);
+    for (const x of [-35, -13]) {
+      this.box(x, 2.5, 0, 1, 5, 22, 0x253843);
+    }
+    for (let i = 0; i < 14; i++) {
+      this.box(-24, 0.18 * i, -19 + i * 0.55, 7, 0.36 * (i + 1), 0.6, 0x40535a);
+      this.node(-24, 0.36 * (i + 1), -19 + i * 0.55, "FLANK");
+    }
+    this.box(0, 5, 0, 9, 10, 9, 0x243c4b);
+    this.platform(0, 10.2, 0, 14, 14);
+    this.box(0, 13, 0, 4, 5.5, 4, 0x293e49);
+    this.platform(0, 16, 0, 8, 8);
+    this.box(0, 20, 0, 0.7, 8, 0.7, 0x99b2ac);
+    this.box(0, 18.4, 0, 7, 0.3, 0.6, 0xdfff77, false);
+    for (let i = 0; i < 27; i++) {
+      const x = 9,
+        z = 15 - i * 0.72,
+        y = (i + 1) * 0.38;
+      this.box(x, y / 2, z, 3, y, 0.75, 0x405967);
+      this.node(x, y, z, "HIGH_GROUND");
+    }
+    this.platform(7, 10.26, -5, 5, 4);
+    // Interrupted bridge and skyline route.
+    for (const [x, y, z, w, d] of [
+      [0, 8, 15, 6, 9],
+      [0, 8, 28, 6, 9],
+      [0, 8, 40, 8, 9],
+      [18, 13, -16, 9, 7],
+      [30, 17, -20, 8, 8],
+      [20, 21, -32, 8, 8],
+      [-10, 13, -16, 8, 8],
+      [-23, 10, -23, 9, 8],
+    ])
+      this.platform(x, y, z, w, d);
+    for (const z of [12, 29, 40]) {
+      this.box(-2.8, 8.8, z, 0.2, 1.6, 4, 0x7b9694);
+      this.box(2.8, 8.8, z, 0.2, 1.6, 4, 0x7b9694);
+    }
+    for (const [x, z] of [
+      [-29, 5],
+      [-19, -5],
+      [-27, -5],
+    ]) {
+      this.box(x, 6.5, z, 5, 3, 4, 0x735e50);
+      this.box(x, 8.02, z, 5.2, 0.08, 4.2, 0xb19875, false);
+    }
+    // Canyon cliffs remain reachable by the ten-metre grapple.
+    for (let i = 0; i < 7; i++) {
+      const x = 41 + (i % 2) * 3,
+        z = -33 + i * 9,
+        h = 5 + (i % 3) * 3;
+      this.box(x, h / 2, z, 8, h, 7, 0x686d62);
+      this.node(x, h, z, "GRAPPLE");
+    }
+    for (const [x, z, w, d] of [
+      [-8, 24, 4, 3],
+      [20, 26, 4, 3],
+      [30, 12, 3, 5],
+      [-36, 26, 5, 4],
+      [18, -4, 3, 4],
+      [-8, -30, 4, 3],
+      [23, 40, 4, 4],
+      [-35, -33, 5, 3],
+      [-18, 32, 3, 3],
+      [30, -37, 4, 3],
+    ]) {
+      this.box(x, 1.5, z, w, 3, d, 0x344c55);
+      this.node(x + 4, 0, z, "COVER");
+    }
+    for (const [x, z] of [
+      [7, 16],
+      [-8, -10],
+      [32, -21],
+      [-25, -28],
+      [0, 41],
+    ]) {
+      this.box(x, 0.13, z, 2.6, 0.26, 2.6, 0xdfff77);
+      this.box(x, 0.28, z, 1.8, 0.03, 1.8, 0x182b33, false);
+      this.pads.push(new T.Vector3(x, 0, z));
+      this.node(x, 0, z, "JUMP_PAD");
+    }
+    this.regions = [
+      ["CENTRAL TOWER", 0, 10.3, 5],
+      ["BROKEN BRIDGE", 0, 8.1, 28],
+      ["INDUSTRIAL DISTRICT", -24, 5.1, 8],
+      ["CLIFFSIDE", 40, 5.1, -33],
+      ["OPEN VALLEY", 26, 0.1, 29],
+      ["UNDERGROUND", -24, 0.1, 0],
+      ["SKY PLATFORMS", 20, 21.1, -32],
+    ];
+    for (const [x, z] of [
+      [-42, 40],
+      [38, 40],
+      [-42, -40],
+      [30, -42],
+      [0, 46],
+      [45, 0],
+      [-43, 0],
+      [15, 15],
+      [-18, 24],
+      [-4, -23],
+    ]) {
+      this.spawns.push(new T.Vector3(x, 0.05, z));
+      this.node(x, 0.05, z, "FLANK");
+    }
+    for (let x = -40; x <= 40; x += 10)
+      for (let z = -40; z <= 40; z += 10) {
+        const pos = new T.Vector3(x, 0.1, z);
+        let obstructed = false;
+        for (const b of this.physics.query(pos, 1))
+          if (b.containsPoint(new T.Vector3(x, 1, z))) obstructed = true;
+        if (!obstructed) this.node(x, 0.02, z, "PATROL");
+      }
+    // Navigation edges are only linked through clear space. Special vertical links use jump/grapple.
+    for (let i = 0; i < this.nodes.length; i++)
+      for (let j = i + 1; j < this.nodes.length; j++) {
+        const a = this.nodes[i],
+          b = this.nodes[j],
+          dist = a.pos.distanceTo(b.pos),
+          dy = Math.abs(a.pos.y - b.pos.y);
+        if (
+          dist < 15 &&
+          dy < 4 &&
+          this.visible(
+            a.pos.clone().add(new T.Vector3(0, 1.6, 0)),
+            b.pos.clone().add(new T.Vector3(0, 1.6, 0)),
+          )
+        ) {
+          a.links.push(j);
+          b.links.push(i);
+        }
+      }
+    const mountainGeo = new T.ConeGeometry(1, 1, 5);
+    const mountains = new T.InstancedMesh(
+      mountainGeo,
+      this.material(0x718680),
+      36,
+    );
+    const dummy = new T.Object3D();
+    for (let i = 0; i < 36; i++) {
+      const angle = (i / 36) * Math.PI * 2,
+        rad = 88 + (i % 4) * 9;
+      dummy.position.set(Math.sin(angle) * rad, 4, Math.cos(angle) * rad);
+      dummy.scale.set(13 + (i % 5) * 4, 22 + (i % 7) * 8, 15 + (i % 3) * 5);
+      dummy.rotation.y = i;
+      dummy.updateMatrix();
+      mountains.setMatrixAt(i, dummy.matrix);
+    }
+    this.root.add(mountains);
+    this.decor.push(mountains);
+    const lineMat = new T.LineBasicMaterial({
+      color: 0xa4c4bc,
+      transparent: true,
+      opacity: 0.16,
+    });
+    const grid = new T.GridHelper(110, 22, 0x95c4b0, 0x95c4b0);
+    grid.position.y = 0.012;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.15;
+    this.root.add(grid);
+    // Repeated warning strips are instanced; material detail is adjustable.
+    const stripes = new T.InstancedMesh(
+      this.sharedGeo,
+      this.material(0xa9b77e),
+      36,
+    );
+    for (let i = 0; i < 36; i++) {
+      dummy.position.set(-12 + i * 0.7, 0.04, 34);
+      dummy.scale.set(0.28, 0.02, 1.2);
+      dummy.rotation.set(0, -0.4, 0);
+      dummy.updateMatrix();
+      stripes.setMatrixAt(i, dummy.matrix);
+    }
+    this.root.add(stripes);
+    this.stripes = stripes;
+    this.checkpoints = [
+      { p: new T.Vector3(-37, 1, -37), label: "SPRINT", action: "sprint" },
+      { p: new T.Vector3(-30, 2, -37), label: "PULO", action: "jump" },
+      { p: new T.Vector3(-18, 1, -37), label: "DASH", action: "dash" },
+      { p: new T.Vector3(-10, 12, -16), label: "GRAPPLE", action: "grapple" },
+      { p: new T.Vector3(0, 9, 15), label: "GLIDE", action: "glide" },
+      { p: new T.Vector3(0, 9, 40), label: "COMBO • CHEGADA", action: "combo" },
+    ];
+    this.rings = this.checkpoints.map((c) => {
+      const m = new T.Mesh(
+        new T.TorusGeometry(1.3, 0.09, 6, 24),
+        new T.MeshBasicMaterial({ color: 0xdfff77 }),
+      );
+      m.position.copy(c.p);
+      m.visible = false;
+      this.root.add(m);
+      return m;
+    });
+  }
+  visible(a, b) {
+    this.tmp.subVectors(b, a);
+    const d = this.tmp.length();
+    this.ray.set(a, this.tmp.normalize());
+    this.ray.far = Math.max(0, d - 0.2);
+    this.hits.length = 0;
+    this.ray.intersectObjects(this.surfaces, false, this.hits);
+    return !this.hits.length;
+  }
+  cast(origin, dir, max = 200) {
+    this.ray.set(origin, dir);
+    this.ray.far = max;
+    this.hits.length = 0;
+    this.ray.intersectObjects(this.surfaces, false, this.hits);
+    return this.hits[0] || null;
+  }
+  safeSpawn(actors, recent = []) {
+    let best = this.spawns[0],
+      score = -Infinity;
+    for (const p of this.spawns) {
+      let value = 100;
+      for (const a of actors) {
+        if (!a.alive) continue;
+        const d = p.distanceTo(a.pos);
+        value = Math.min(
+          value,
+          d -
+            (this.visible(
+              p.clone().add(new T.Vector3(0, 1.6, 0)),
+              a.pos.clone().add(new T.Vector3(0, 1.6, 0)),
+            )
+              ? 20
+              : 0),
+        );
+      }
+      for (const k of recent) if (p.distanceTo(k) < 10) value -= 25;
+      if (value > score) {
+        score = value;
+        best = p;
+      }
+    }
+    return best.clone();
+  }
+  setDebug(enabled) {
+    if (!this.debugGroup) {
+      this.debugGroup = new T.Group();
+      for (const b of this.physics.boxes)
+        this.debugGroup.add(new T.Box3Helper(b, 0xffaa55));
+      const geo = new T.SphereGeometry(0.15, 5, 4),
+        mat = new T.MeshBasicMaterial({ color: 0xff55aa });
+      for (const n of this.nodes) {
+        const m = new T.Mesh(geo, mat);
+        m.position.copy(n.pos);
+        this.debugGroup.add(m);
+      }
+      this.scene.add(this.debugGroup);
+    }
+    this.debugGroup.visible = enabled;
+  }
+}

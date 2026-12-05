@@ -1,0 +1,24 @@
+import * as T from '../../vendor/three.module.js';
+export class Replay {
+ constructor(g){this.g=g;this.reset();}
+ reset(){this.stop(false);this.frames=[];this.best=null;this.pending=null;this.clock=0;}
+ snapshot(){const g=this.g;return {time:g.time,camera:g.camera.position.toArray(),quaternion:g.camera.quaternion.toArray(),fov:g.camera.fov,bots:g.bots.map(b=>({id:b.index,pos:b.group.position.toArray(),rotation:b.group.rotation.toArray().slice(0,3),scale:b.group.scale.x,visible:b.group.visible,opacity:b.mat.opacity,limbs:b.limbs.map(l=>l.rotation.toArray().slice(0,3)),torso:b.torso.position.y})),traces:g.fx.filter(f=>f.life>0).map(f=>Array.from(f.line.geometry.attributes.position.array))};}
+ update(dt){if(this.g.match.phase!=='playing'||this.playing)return;this.clock+=dt;if(this.clock<0.08)return;this.clock=0;this.frames.push(this.snapshot());if(this.frames.length>75)this.frames.shift();if(this.pending&&this.g.time>=this.pending.until)this.commit();}
+ markKill(score,label){if(!this.best||score>this.best.score){if(!this.pending||score>=this.pending.score)this.pending={score,label,until:this.g.time+0.8,frames:this.frames.slice(-45)};}}
+ commit(){if(!this.pending)return;const p=this.pending;this.best={score:p.score,label:p.label,frames:[...p.frames,...this.frames.filter(f=>f.time>(p.frames.at(-1)?.time??-1))].slice(-65)};this.pending=null;}
+ play(download=false){
+  this.commit();if(!this.best?.frames.length)return;
+  const g=this.g;this.saved=this.snapshot();this.savedWeapon=g.weapon.group.visible;this.savedKnife=g.weapon.knife.group.visible;
+  this.playing=true;this.elapsed=0;this.index=0;this.q1=new T.Quaternion();this.q2=new T.Quaternion();g.weapon.group.visible=false;g.weapon.knife.group.visible=false;g.flow.ghost.visible=false;g.rope.visible=g.hook.visible=false;
+  g.ui.el.hidden=false;g.ui.h.hidden=true;
+  g.ui.el.innerHTML='<section class="replay-overlay"><div><small>REPLAY DA PARTIDA · CÂMERA GRAVADA</small><h2 id="replay-title"></h2></div><progress id="replay-progress" max="1" value="0"></progress><button id="replay-close" class="secondary">VOLTAR AO RESULTADO</button><p>O vídeo exportado contém imagem, sem áudio.</p></section>';
+  document.querySelector('#replay-title').textContent=this.best.label;
+  document.querySelector('#replay-close').onclick=()=>this.stop();
+  if(download&&typeof MediaRecorder!=='undefined'&&g.canvas.captureStream){
+   try {this.stream=g.canvas.captureStream(30);const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));this.recorder=new MediaRecorder(this.stream,mime?{mimeType:mime}:undefined);const chunks=[];this.recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};this.recorder.onstop=()=>{const blob=new Blob(chunks,{type:this.recorder.mimeType});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='zero-distance-highlight.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);this.stream.getTracks().forEach(t=>t.stop());};this.recorder.start();}catch{g.toast('Exportação de vídeo indisponível neste navegador.');}
+  }
+ }
+ apply(f){const g=this.g;g.camera.position.fromArray(f.camera);g.camera.quaternion.fromArray(f.quaternion);g.camera.fov=f.fov;g.camera.updateProjectionMatrix();for(const b of g.bots){const s=f.bots.find(v=>v.id===b.index);b.group.visible=!!s?.visible;if(!s)continue;b.group.position.fromArray(s.pos);b.group.rotation.set(...s.rotation);b.group.scale.setScalar(s.scale);b.mat.transparent=true;b.mat.opacity=s.opacity;b.torso.position.y=s.torso;s.limbs.forEach((rot,i)=>b.limbs[i].rotation.set(...rot));b.laser.visible=false;}g.fx.forEach((effect,i)=>{effect.line.visible=!!f.traces[i];if(f.traces[i]){effect.line.geometry.attributes.position.array.set(f.traces[i]);effect.line.geometry.attributes.position.needsUpdate=true;effect.line.geometry.computeBoundingSphere();effect.line.material.opacity=1;}});}
+ tick(dt){if(!this.playing)return;this.elapsed+=dt;const frames=this.best.frames,start=frames[0].time,end=frames.at(-1).time;const time=start+this.elapsed;while(this.index<frames.length-1&&frames[this.index+1].time<=time)this.index++;const a=frames[this.index],b=frames[this.index+1]||a;this.apply(a);const t=Math.max(0,Math.min(1,(time-a.time)/Math.max(0.001,b.time-a.time)));this.g.camera.position.lerp(new T.Vector3().fromArray(b.camera),t);this.q1.fromArray(a.quaternion);this.q2.fromArray(b.quaternion);this.g.camera.quaternion.copy(this.q1.slerp(this.q2,t));const progress=document.querySelector('#replay-progress');if(progress)progress.value=Math.min(1,this.elapsed/Math.max(0.1,end-start));if(time>end+0.4)this.stop();}
+ stop(show=true){if(!this.playing)return;this.playing=false;if(this.recorder?.state==='recording')this.recorder.stop();if(this.saved)this.apply(this.saved);this.g.weapon.group.visible=this.savedWeapon;this.g.weapon.knife.group.visible=this.savedKnife;if(show)this.g.ui.result();}
+}

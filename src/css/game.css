@@ -1859,3 +1859,9 @@ kbd {
   .replay-killcam{width:88vw;padding:14px 16px}
   .replay-loadout{align-items:flex-start;flex-direction:column;gap:7px}
 }
+
+/* Knife finishes: cosmetic only. */
+.knife-finish{display:flex;flex-direction:column;gap:9px;margin:14px 0}.knife-finish strong{color:#dfeaf2;font-size:15px;letter-spacing:2px;text-transform:uppercase}.knife-finish span{font-size:10px;letter-spacing:2px}
+[data-rarity="STANDARD"]{color:#a3b8c7}[data-rarity="RARE"]{color:#79bce9}[data-rarity="EPIC"]{color:#be9eea}[data-rarity="LEGENDARY"]{color:#edc879}
+.knife-finishes{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}.knife-finishes button{padding:0 0 15px;overflow:hidden;background:#101f2b;border:1px solid #35505f;text-align:left;border-radius:6px}.knife-finishes button.selected{border-color:#a9e6cf;box-shadow:0 0 0 1px #a9e6cf}.knife-finishes i{display:block;height:42px;margin-bottom:13px;opacity:.9}.knife-finishes strong,.knife-finishes small{display:block;margin:0 12px}.knife-finishes strong{font-size:12px;color:#e2eaf1}.knife-finishes small{margin-top:8px;font-size:9px;letter-spacing:1px}
+@media(max-width:650px){.knife-finishes{grid-template-columns:repeat(2,1fr)}.knife-finish strong{font-size:11px}.garage-name{left:16px;top:14px;max-width:160px}.garage-name h2{font-size:24px}.garage-name p{font-size:10px}}

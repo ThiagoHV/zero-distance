@@ -1,48 +1,46 @@
 import * as T from '../../vendor/three.module.js';
 import { KNIVES } from '../config.js';
-export function buildKnife(type, accent = 0x98cad0) {
-  const group = new T.Group();
-  const steel = new T.MeshStandardMaterial({color:0xbccdd8,metalness:0.85,roughness:0.24,side:T.DoubleSide});
-  const grip = new T.MeshStandardMaterial({color:0x172735,metalness:0.35,roughness:0.7});
-  const trim = new T.MeshStandardMaterial({color:accent,metalness:0.5,roughness:0.3});
-  function box(x,y,z,w,h,d,mat=grip,parent=group){const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);parent.add(mesh);return mesh;}
-  box(0,-0.12,0,0.09,0.27,0.075);
-  for(let j=0;j<4;j++) box(0,-0.05-j*0.055,0.041,0.075,0.014,0.008,trim);
-  const shape=new T.Shape();
-  if(type==='karambit') {shape.moveTo(-0.04,0);shape.bezierCurveTo(-0.22,0.18,-0.22,0.38,0.05,0.47);shape.bezierCurveTo(-0.08,0.25,0.11,0.18,0.04,0);}
-  else {shape.moveTo(-0.045,0);shape.lineTo(-0.045,type==='tanto'?0.32:0.28);shape.lineTo(0, type==='tanto'?0.43:0.48);shape.lineTo(0.055,0.25);shape.lineTo(0.055,0);}
-  const blade=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:0.018,bevelEnabled:true,bevelThickness:0.005,bevelSize:0.004,bevelSegments:1,steps:1}),steel);group.add(blade);
-  box(0,0,0.01,0.15,0.035,0.085,trim);
-  const hinge=new T.Group();group.add(hinge);
-  if(type==='butterfly'){box(0.075,-0.11,0,0.055,0.28,0.065,trim,hinge);box(-0.075,-0.11,0,0.055,0.28,0.065,grip);}
-  if(type==='karambit'){const ring=new T.Mesh(new T.TorusGeometry(0.065,0.014,6,16),trim);ring.position.y=-0.31;group.add(ring);}
-  box(0.01,-0.16,0.05,0.14,0.12,0.12,grip);
-  group.userData.hinge=hinge;
-  return group;
-}
-export function disposeModel(group) {
- const geometries=new Set(),materials=new Set();group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);});
- geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
+import { createKnife, knifeForRoot } from './knives/KnifeFactory.js';
+import {animateKnife,drawDuration,inspectDuration,resetKnifePose,selectAttack,selectDraw,selectInspect} from './knives/KnifeAnimations.js';
+export { createKnife } from './knives/KnifeFactory.js';
+export function buildKnife(type, skin='default') { return createKnife(type,typeof skin==='string'?skin:'default').root; }
+export function disposeModel(root) {
+ const knife=knifeForRoot(root);if(knife){knife.dispose();return;}
+ const geometries=new Set(),materials=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of [o.material].flat())materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
 }
 export class Knife {
  constructor(g){this.g=g;this.group=new T.Group();g.camera.add(this.group);this.ray=new T.Raycaster();this.direction=new T.Vector3();this.reset();}
- reset(){if(this.model){this.group.remove(this.model);disposeModel(this.model);}this.type=this.g.profile.data.knife;this.spec=KNIVES[this.type];this.model=buildKnife(this.type,this.spec.color);this.group.add(this.model);this.cooldown=0;this.attackAge=10;this.group.visible=false;}
- update(dt,active,inspect,swap){
-  this.cooldown=Math.max(0,this.cooldown-dt);this.attackAge+=dt;this.group.visible=active&&this.g.player.alive;
-  if(!this.group.visible)return;
+ reset(){
+  if(this.asset){this.group.remove(this.asset.root);this.asset.dispose();}
+  this.type=this.g.profile.data.knife;this.spec=KNIVES[this.type];this.asset=createKnife(this.type,this.g.profile.data.knifeSkin);this.root=this.model=this.asset.root;this.group.add(this.root);
+  this.cooldown=0;this.attackAge=99;this.attackDuration=.42;this.attackName=null;this.drawName=selectDraw(this.type,0);this.inspectName=selectInspect(this.type,0);
+  this.drawCount=0;this.inspectCount=0;this.attackCount=0;this.wasDrawActive=false;this.wasInspectActive=false;this.group.visible=false;resetKnifePose(this);
+ }
+ setSkin(id){this.asset.setSkin(id);}
+ getDrawDuration(){return drawDuration(this.type);}
+ getInspectDuration(){return inspectDuration(this.type);}
+ update(dt,active,inspectPhase,drawPhase,drawActive=false,inspectActive=false){
+  this.cooldown=Math.max(0,this.cooldown-dt);this.attackAge+=dt;this.group.visible=active&&this.g.player.alive;if(!this.group.visible){this.wasDrawActive=drawActive;this.wasInspectActive=inspectActive;return;}
   const reduced=this.g.profile.data.settings.reduceMotion;
-  const swing=Math.max(0,1-this.attackAge/0.3);
-  const arc=Math.sin(inspect*Math.PI);
-  this.group.position.set(0.32+arc*0.06,-0.32-arc*0.025-swap*0.18,-0.65+swing*0.15);
-  this.group.rotation.set(0.25+swing*0.75, -0.3-arc*0.55, -0.4+swing*0.9+(reduced?0:Math.sin(inspect*Math.PI*2)*0.35));
-  this.model.rotation.y=reduced?0:arc*(this.type==='karambit'?Math.PI*2:0.8);
-  this.model.userData.hinge.rotation.z=this.type==='butterfly'&&!reduced?Math.sin(inspect*Math.PI*4)*2.5:0;
+  if(drawActive&&!this.wasDrawActive){this.drawName=selectDraw(this.type,this.drawCount++);}
+  if(inspectActive&&!this.wasInspectActive){this.inspectName=selectInspect(this.type,this.inspectCount++);}
+  this.wasDrawActive=drawActive;this.wasInspectActive=inspectActive;
+
+  if(this.attackName&&this.attackAge<this.attackDuration){
+    animateKnife(this,this.attackName,this.attackAge/this.attackDuration,reduced);
+  }else if(inspectActive){
+    animateKnife(this,this.inspectName,inspectPhase,reduced);
+  }else if(drawActive){
+    animateKnife(this,this.drawName,drawPhase,reduced);
+  }else{
+    resetKnifePose(this);
+  }
   if(this.g.input.held('fire')||this.g.input.tap('fire'))this.fire();
  }
  fire(){
   const g=this.g,p=g.player;
   if(this.cooldown||g.weapon.swapLeft>0||!p.alive)return;
-  g.weapon.inspectLeft=0;this.attackAge=0;this.cooldown=this.spec.interval;p.spawnProtection=0;
+  g.weapon.inspectLeft=0;this.wasInspectActive=false;this.attackName=selectAttack(this.type,this.attackCount++);this.attackAge=0;this.attackDuration=Math.min(.58,Math.max(.30,this.spec.interval*.9));this.cooldown=this.spec.interval;p.spawnProtection=0;
   g.audio.play('dash',0.25);g.match.stats.shots++;
   g.camera.getWorldDirection(this.direction);this.ray.set(g.camera.position,this.direction);this.ray.far=this.spec.range;
   g.scene.updateMatrixWorld(true);

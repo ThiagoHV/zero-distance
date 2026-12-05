@@ -1,3 +1,4 @@
+import { resolveKnifeSkin } from "../weapons/knives/KnifeSkins.js";
 import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES } from "../config.js";
 import { rank } from "../ranking/RankSystem.js";
 export const SAVE_KEY = "zero-distance.v1";
@@ -9,6 +10,7 @@ export const freshProfile = () => ({
   weapon: "ranger",
   skin: "mint",
   knife: "tactical",
+  knifeSkin: "default",
   mastery: {},
   ghost: null,
   xp: 0,
@@ -54,6 +56,7 @@ export function validateSave(x) {
     throw Error("Equipamento inválido.");
   d.knife = x.knife ?? "tactical";
   if (!Object.hasOwn(KNIVES, d.knife)) throw Error("Faca inválida.");
+  d.knifeSkin = resolveKnifeSkin(d.knife, x.knifeSkin);
   for (const id of Object.keys(WEAPONS)) {
     const value = x.mastery?.[id] ?? 0;
     if (!Number.isInteger(value) || value < 0 || value > 10000000) throw Error("Domínio inválido.");

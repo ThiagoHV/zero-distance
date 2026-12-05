@@ -107,7 +107,7 @@ export class Sniper {
     this.reset();
   }
   reset() {
-    this.melee = false; this.inspectLeft = 0; this.swapLeft = 0;
+    this.melee = false; this.inspectLeft = 0; this.inspectDuration = 1.8; this.swapLeft = 0; this.swapDuration = 0.22;
     this.knife?.reset();
     this.spec = WEAPONS[this.g.profile.data.weapon];
     this.ammo = this.spec.mag;
@@ -157,15 +157,23 @@ export class Sniper {
       s = g.profile.data.settings,
       motion = !s.reduceMotion && s.cameraEffects;
     if (p.alive && g.input.tap("quickSwap")) {
-      this.melee = !this.melee; this.swapLeft = 0.22; this.inspectLeft = 0;
+      const nextMelee = !this.melee;
+      this.melee = nextMelee;
+      this.swapDuration = nextMelee ? this.knife.getDrawDuration() : 0.22;
+      this.swapLeft = this.swapDuration; this.inspectLeft = 0;
       this.reloadLeft = 0; p.ads = false; this.adsBlend = 0; g.audio.play("bolt",0.35);
     }
-    if (p.alive && g.input.tap("inspect") && !this.reloadLeft && !p.ads) this.inspectLeft = 1.8;
+    if (p.alive && g.input.tap("inspect") && !this.reloadLeft && !p.ads) {
+      this.inspectDuration = this.melee ? this.knife.getInspectDuration() : 1.8;
+      this.inspectLeft = this.inspectDuration;
+    }
     if (g.input.held("scope") || g.input.held("fire")) this.inspectLeft = 0;
     this.inspectLeft = Math.max(0,this.inspectLeft-dt);
     this.swapLeft = Math.max(0,this.swapLeft-dt);
-    const inspecting = this.inspectLeft > 0 ? 1-this.inspectLeft/1.8 : 0;
-    this.knife.update(dt,this.melee,inspecting,this.swapLeft/0.22);
+    const inspecting = this.inspectLeft > 0 ? 1-this.inspectLeft/Math.max(.001,this.inspectDuration) : 0;
+    const drawing = this.swapLeft > 0 && this.melee;
+    const drawPhase = drawing ? 1-this.swapLeft/Math.max(.001,this.swapDuration) : 1;
+    this.knife.update(dt,this.melee,inspecting,drawPhase,drawing,this.inspectLeft>0&&this.melee);
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.melee) { this.group.visible = false; this.flash.visible = false; return; }
     this.shotAge += dt;

@@ -3,7 +3,6 @@ import { CONFIG as C, WEAPONS, DIFFICULTIES } from "../config.js";
 import { Player } from "../player/Player.js";
 import { Flow } from "../systems/Flow.js";
 import { Sniper } from "../weapons/Sniper.js";
-import { Knife } from "../weapons/Knife.js";
 import { Bot } from "../ai/Bot.js";
 import { Effects } from "../effects/Effects.js";
 import { AudioEngine } from "../core/Audio.js";
@@ -108,20 +107,6 @@ Sniper.prototype.update=function(dt){
   const arc=Math.sin(phase*Math.PI),wave=Math.sin(phase*Math.PI*2);
   const p={scout:[.16,-.08,.03],ranger:[.1,.05,.02],titan:[-.14,.16,.015],viper:[.23,-.12,.035],spectre:[.12,-.18,.02],rail:[-.18,.2,.012]}[this.g.profile.data.weapon]||[.1,.05,.02];
   this.group.position.x+=wave*p[2];this.group.rotation.y+=arc*p[0];this.group.rotation.z+=arc*p[1]+wave*.045;this.rig.rotation.x=arc*.035;this.rig.rotation.y=wave*.07;
-};
-
-Knife.prototype.update=function(dt,active,inspect,swap){
-  this.cooldown=Math.max(0,this.cooldown-dt);this.attackAge+=dt;this.group.visible=active&&this.g.player.alive;if(!this.group.visible)return;
-  const reduced=this.g.profile.data.settings.reduceMotion,swing=Math.max(0,1-this.attackAge/.3),arc=Math.sin(inspect*Math.PI),wave=Math.sin(inspect*Math.PI*2);
-  this.group.position.set(.32+arc*.045,-.32-arc*.02-swap*.18,-.65+swing*.15);this.group.rotation.set(.25+swing*.75,-.3-arc*.42,-.4+swing*.9);
-  this.model.rotation.set(0,0,0);this.model.userData.hinge.rotation.set(0,0,0);
-  if(!reduced){
-    if(this.type==="butterfly"){this.model.rotation.y=arc*.9;this.model.rotation.z=wave*.5;this.model.userData.hinge.rotation.z=Math.sin(inspect*Math.PI*6)*2.7;}
-    else if(this.type==="karambit"){this.model.rotation.y=inspect*Math.PI*2;this.model.rotation.z=arc*.55;}
-    else if(this.type==="tanto"){this.model.rotation.y=arc*.55;this.model.rotation.z=wave*.22;}
-    else{this.model.rotation.y=arc*.42;this.model.rotation.x=wave*.12;}
-  }
-  if(this.g.input.held("fire")||this.g.input.tap("fire"))this.fire();
 };
 
 const botWeapons=["scout","ranger","titan","viper","spectre","rail"],addBot=Game.prototype.addBot;

@@ -187,6 +187,12 @@ void main(){
     this.renderer.shadowMap.enabled = s.shadows !== "off";
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.sun.castShadow = s.shadows !== "off";
+    if(this.world?.exactMapVisual){
+      this.world.exactMapVisual.traverse(o=>{
+        if(!o.isLight)return;
+        o.castShadow=!!o.isDirectionalLight&&s.shadows!=="off";
+      });
+    }
     const size = s.shadows === "high" ? 2048 : 512;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.map?.dispose();
@@ -278,7 +284,12 @@ void main(){
     this.applyWorldTheme();
     this.applySettings();
     const ready=(world.ready||Promise.resolve(world)).then(result=>{
-      if(this.world===world)this.syncWorldLighting(world);
+      if(this.world===world){
+        // Exact GLBs finish asynchronously; re-apply the preset once their
+        // lights/materials exist, then sync the procedural sky to their sun.
+        this.applySettings();
+        this.syncWorldLighting(world);
+      }
       return result;
     });
     world.ready=ready;

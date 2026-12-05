@@ -2,20 +2,20 @@ import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
 
-const BLOB_BASE="https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/exact-v3.1/";
+const ASSET_BASE=new URL("../../assets/exact/maps/",import.meta.url).href;
 const DIRECT=Object.freeze({
-  breakwater:BLOB_BASE+"compound.glb",
-  arena:BLOB_BASE+"arena.glb",
-  facility:BLOB_BASE+"facility.glb",
-  highlands:BLOB_BASE+"highlands.glb",
-  warehouse:BLOB_BASE+"warehouse.glb",
-  ruins:BLOB_BASE+"ruins.glb",
-  wasteland:BLOB_BASE+"wasteland.glb",
-  meridian:BLOB_BASE+"station.glb",
-  spire:BLOB_BASE+"spire.glb",
-  foundry:BLOB_BASE+"foundry.glb",
-  resoforge:BLOB_BASE+"resoforge.glb",
-  simantiras:BLOB_BASE+"simantiras.glb",
+  breakwater:ASSET_BASE+"compound.glb",
+  arena:ASSET_BASE+"arena.glb",
+  facility:ASSET_BASE+"facility.glb",
+  highlands:ASSET_BASE+"highlands.glb",
+  warehouse:ASSET_BASE+"warehouse.glb",
+  ruins:ASSET_BASE+"ruins.glb",
+  wasteland:ASSET_BASE+"wasteland.glb",
+  meridian:ASSET_BASE+"station.glb",
+  spire:ASSET_BASE+"spire.glb",
+  foundry:ASSET_BASE+"foundry.glb",
+  resoforge:ASSET_BASE+"resoforge.glb",
+  simantiras:ASSET_BASE+"simantiras.glb",
 });
 const OPENFIRE=new Set(["breakwater","arena","facility","highlands","warehouse","ruins","wasteland"]);
 const EXTERNAL=new Set(["resoforge","simantiras"]);
@@ -23,7 +23,7 @@ const loader=new GLTFLoader(),cache=new Map(),MAX_SCENE_CACHE=3;
 let sketchfabColorsCache=null,sketchfabColorsPromise=null;
 function loadSketchfabColors(){
   if(sketchfabColorsCache)return Promise.resolve(sketchfabColorsCache);
-  if(!sketchfabColorsPromise)sketchfabColorsPromise=fetch(BLOB_BASE+"sketchfab-colors.json").then(r=>{if(!r.ok)throw new Error("Falha ao carregar materiais Sketchfab: "+r.status);return r.json();}).then(v=>{
+  if(!sketchfabColorsPromise)sketchfabColorsPromise=fetch(ASSET_BASE+"sketchfab-colors.json").then(r=>{if(!r.ok)throw new Error("Falha ao carregar materiais Sketchfab: "+r.status);return r.json();}).then(v=>{
     for(const map of Object.values(v))for(const [name,rgb] of Object.entries({...map})){const clean=name.replaceAll(".","");if(!(clean in map))map[clean]=rgb;}
     return sketchfabColorsCache=v;
   });
@@ -98,8 +98,17 @@ function prepareVisual(id,root){
   root.userData.exactMapRoot=true;
   root.traverse(o=>{
     o.userData.exactMapAsset=true;
+    if(o.isLight){
+      // Preserve the lights exported with the official IONFALL presentation.
+      // Only the sun may cast realtime shadows; accent lights remain shadowless
+      // so Meridian/Spire/Foundry keep their source look without a large GPU hit.
+      o.castShadow=!!o.isDirectionalLight;
+      if("decay" in o)o.decay=2;
+      return;
+    }
     if(!o.isMesh||!o.geometry)return;
-    o.frustumCulled=true;o.receiveShadow=true;
+    o.frustumCulled=true;
+    o.receiveShadow=true;
     o.castShadow=OPENFIRE.has(id)||id==="resoforge";
     if(EXTERNAL.has(id)){
       const rgb=sketchfabColorsCache?.[id]?.[o.name];
@@ -109,16 +118,22 @@ function prepareVisual(id,root){
       }
     }
     const mats=Array.isArray(o.material)?o.material:[o.material];
-    for(const m of mats){if(!m)continue;if(m.map)m.map.colorSpace=T.SRGBColorSpace;if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;}
-    if(o.isLight){
-      if(o.isDirectionalLight)o.castShadow=true;
-      if("decay" in o)o.decay=2;
+    for(const m of mats){
+      if(!m)continue;
+      if(m.map)m.map.colorSpace=T.SRGBColorSpace;
+      if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;
     }
   });
 }
 function registerOpenFireCollision(w,root){
+  // Use the exported visual mesh itself as collision geometry. This keeps ramp
+  // pitch/direction and cover dimensions identical to the original OpenFire
+  // scene instead of approximating tilted ramps with axis-aligned steps.
   root.updateMatrixWorld(true);
-  root.traverse(o=>{if(!o.isMesh||!o.geometry)return;w.surfaces.push(o);if(!stairCollision(w,o))w.physics.add(o);});
+  root.traverse(o=>{if(o.isMesh&&o.geometry)w.surfaces.push(o);});
+  const merged=mergedCollisionGeometry(root);
+  if(!merged)throw new Error("No collision geometry for OpenFire map");
+  w.physics.setTriangleCollider(merged);
 }
 function mergedCollisionGeometry(root){
   const geos=[];

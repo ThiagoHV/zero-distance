@@ -1,4 +1,5 @@
 import * as T from "../../vendor/three.module.js";
+import { attachExactMap } from "./ExactMapAssets.js";
 
 
 const C={
@@ -14,21 +15,28 @@ function mat(kind){
  if(kind==="glow")return new T.MeshStandardMaterial({color:0x66ebff,emissive:0x66ebff,emissiveIntensity:5,roughness:.3});
  const d=C[kind]||C.wall;return new T.MeshStandardMaterial({color:d[0],roughness:d[1],metalness:d[2]});
 }
-function invisibleCollider(w,size,pos,rot=null){
- const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));m.position.copy(pos);if(rot)m.rotation.set(rot.x,rot.y,rot.z);m.visible=false;w.root.add(m);w.physics.add(m);return m;
+function proxyMaterial(){return new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:T.DoubleSide});}
+function physicsProxy(w,size,pos){
+ const m=new T.Mesh(new T.BoxGeometry(Math.max(.02,size.x),Math.max(.02,size.y),Math.max(.02,size.z)),proxyMaterial());
+ m.position.copy(pos);m.userData.physicsProxy=true;w.root.add(m);w.physics.add(m);return m;
 }
-function box(w,kind,pos,size,rotDeg=new T.Vector3(),collision=true,visible=true){
+function rampProxy(w,size,pos,rot){
+ const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),proxyMaterial());
+ m.position.copy(pos);m.rotation.copy(rot);m.userData.physicsProxy=true;w.root.add(m);w.surfaces.push(m);m.updateMatrixWorld(true);
+ const geo=m.geometry;geo.computeBoundingBox();const bb=geo.boundingBox,sz=bb.getSize(new T.Vector3()),center=bb.getCenter(new T.Vector3());
+ const q=m.getWorldQuaternion(new T.Quaternion()),ax=new T.Vector3(1,0,0).applyQuaternion(q),ay=new T.Vector3(0,1,0).applyQuaternion(q),az=new T.Vector3(0,0,1).applyQuaternion(q);
+ const useZ=Math.abs(az.y)>=Math.abs(ax.y),run=useZ?sz.z:sz.x,width=useZ?sz.x:sz.z,local=useZ?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
+ const p0=center.clone().addScaledVector(local,-run*.5).applyMatrix4(m.matrixWorld),p1=center.clone().addScaledVector(local,run*.5).applyMatrix4(m.matrixWorld),up=ay.normalize().multiplyScalar(sz.y*.5);
+ let low=p0.clone().add(up),high=p1.clone().add(up);if(low.y>high.y)[low,high]=[high,low];
+ const rise=high.y-low.y,dx=high.x-low.x,dz=high.z-low.z,horiz=Math.hypot(dx,dz),steps=Math.max(2,Math.ceil(Math.max(.08,rise)/.28)),seg=horiz/steps,base=low.y-.035;
+ for(let i=0;i<steps;i++){const f=(i+.5)/steps,top=low.y+rise*(i+1)/steps,cx=low.x+dx*f,cz=low.z+dz*f,h=Math.max(.04,top-base),sx=Math.abs(dx)>=Math.abs(dz)?seg+.08:width,zz=Math.abs(dx)>=Math.abs(dz)?width:seg+.08;physicsProxy(w,new T.Vector3(sx,h,zz),new T.Vector3(cx,base+h*.5,cz));w.node(cx,top+.03,cz,"HIGH_GROUND");}
+ return m;
+}
+function box(w,kind,pos,size,rotDeg=new T.Vector3(),collision=true,_visible=true){
+ if(!collision)return null;
  const rot=new T.Vector3(T.MathUtils.degToRad(rotDeg.x||0),T.MathUtils.degToRad(rotDeg.y||0),T.MathUtils.degToRad(rotDeg.z||0));
- if(kind==="ramp"){
-  if(visible){const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),mat(kind));m.position.copy(pos);m.rotation.copy(rot);m.castShadow=true;m.receiveShadow=true;w.root.add(m);w.surfaces.push(m);}
-  if(collision){
-   const rise=Math.abs(Math.sin(rot.x)*size.z)+Math.abs(Math.sin(rot.z)*size.x),steps=Math.max(2,Math.ceil(Math.max(.1,rise)/.32));
-   for(let i=0;i<steps;i++){const f=(i+.5)/steps;const z=pos.z+(f-.5)*size.z*Math.cos(rot.x),x=pos.x+(f-.5)*size.x*Math.sin(rot.z),h=Math.max(.05,(i+1)/steps*rise);invisibleCollider(w,new T.Vector3(Math.max(.18,size.x/Math.max(1,Math.abs(Math.sin(rot.z))?steps:1)),h,Math.max(.18,size.z/Math.max(1,Math.abs(Math.sin(rot.x))?steps:1))),new T.Vector3(x,h*.5,z));w.node(x,h+.04,z,"HIGH_GROUND");}
-  }
-  return;
- }
- if(visible){const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),mat(kind));m.position.copy(pos);m.rotation.copy(rot);m.castShadow=collision;m.receiveShadow=true;w.root.add(m);if(collision)w.surfaces.push(m);if(collision)w.physics.add(m);return m;}
- if(collision)return invisibleCollider(w,size,pos,rot);
+ if(kind==="ramp")return rampProxy(w,size,pos,rot);
+ const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),proxyMaterial());m.position.copy(pos);m.rotation.copy(rot);m.userData.physicsProxy=true;w.root.add(m);w.physics.add(m);w.surfaces.push(m);return m;
 }
 function addKit(_w,_name,_matrix){}
 function matrixAxes(x,y,z,p){const m=new T.Matrix4().makeBasis(x,y,z);m.setPosition(p);return m;}
@@ -54,7 +62,17 @@ function clad(w,centre,size,hullX=35,hullZ=27){
 }
 function addLight(w,pos,color,intensity,range){const l=new T.PointLight(color,intensity,range);l.position.copy(pos);w.root.add(l);}
 function addSpawns(w,pts){for(const p of pts){w.spawns.push(p.clone());w.node(p.x,p.y,p.z,"FLANK");}}
-function addPadVisual(w,p,color=0x65ecff){const r=new T.Mesh(new T.TorusGeometry(.78,.07,6,28),new T.MeshBasicMaterial({color}));r.rotation.x=-Math.PI/2;r.position.set(p.x,p.y+.1,p.z);w.root.add(r);w.mapAnimated.push({type:"pad",mesh:r,base:p.y+.1});}
+function addPadVisual(w,p){
+ const color=0x9973ff,baseColor=0x382473;
+ const root=new T.Group();root.position.copy(p);w.root.add(root);
+ const disc=new T.Mesh(new T.CylinderGeometry(.72,.72,.04,24),new T.MeshStandardMaterial({color:baseColor,emissive:color,emissiveIntensity:.7,roughness:.45,metalness:.12}));disc.position.y=.02;root.add(disc);
+ const rim=new T.Mesh(new T.TorusGeometry(.58,.07,6,32),new T.MeshBasicMaterial({color,transparent:true,opacity:.9}));rim.rotation.x=-Math.PI/2;rim.scale.y=.4;rim.position.y=.05;root.add(rim);
+ const dir=(p.target||new T.Vector3(p.x,p.y,p.z-1)).clone().sub(p).setY(0).normalize();
+ const arrow=new T.Mesh(new T.ConeGeometry(.22,.62,3),new T.MeshBasicMaterial({color:0xeee0ff}));arrow.rotation.x=-Math.PI/2;arrow.rotation.z=-Math.atan2(dir.x,dir.z);arrow.position.set(dir.x*.12,.065,dir.z*.12);root.add(arrow);
+ const rings=[];for(let i=0;i<3;i++){const r=new T.Mesh(new T.TorusGeometry(.48,.035,6,32),new T.MeshBasicMaterial({color,transparent:true,opacity:.65}));r.rotation.x=-Math.PI/2;root.add(r);rings.push(r);}
+ const light=new T.PointLight(color,1.2,3);light.position.y=.5;root.add(light);
+ w.mapAnimated.push({type:"pad",root,disc,rings,phase:(p.x+p.z)*.07});
+}
 function padTo(w,pos,target,label){const t=.9,g=24,dx=target.x-pos.x,dz=target.z-pos.z,dy=target.y-pos.y,vy=(dy+.5*g*t*t)/t;const p=w.pad(pos.x,pos.y,pos.z,dx/t,vy,dz/t,label,target);addPadVisual(w,p);return p;}
 function finish(w,bounds,highs=[]){
  w.aiBounds={x:bounds[0]*.5-.8,z:bounds[1]*.5-.8};w.waterZones=[];w.voidStartY=-8;w.voidSeconds=4;w.spawnYaw=Math.PI*.75;w.courseYaw=-Math.PI/2;const a=w.spawns[0]||new T.Vector3(0,.05,0);w.trainingSpawn=a.clone();w.trainingYaw=0;w.trainingTargets=[...highs,...w.spawns.slice(1)].slice(0,7).map(v=>v.clone());while(w.trainingTargets.length<7)w.trainingTargets.push(new T.Vector3((w.trainingTargets.length-3)*4,.05,0));w.courseSpawn=a.clone();const sx=bounds[0]*.34,sz=bounds[1]*.34;const pts=[[-sx,1,sz],[-sx*.5,1,sz],[0,1,sz*.65],[sx*.25,Math.min(6,highs[0]?.y||2),0],[sx*.65,Math.min(5,highs[1]?.y||2),-sz*.35],[sx,1,-sz]];w.checkpoints=pts.map((p,i)=>({p:new T.Vector3(...p),label:["SPRINT","PULO","DASH","GRAPPLE","GLIDE","COMBO • CHEGADA"][i],action:["sprint","jump","dash","grapple","glide","combo"][i]}));const rm=new T.MeshBasicMaterial({color:0x66eaff});w.rings=w.checkpoints.map(c=>{const r=new T.Mesh(new T.TorusGeometry(1.25,.08,6,24),rm);r.position.copy(c.p);r.visible=false;w.root.add(r);return r;});w.regions=[["CENTRO",0,.05,0],["NORTE",0,.05,-bounds[1]*.32],["SUL",0,.05,bounds[1]*.32],["OESTE",-bounds[0]*.32,.05,0],["LESTE",bounds[0]*.32,.05,0]];
@@ -98,7 +116,10 @@ function spire(w){
  for(const d of [new T.Vector3(1,0,0),new T.Vector3(-1,0,0),new T.Vector3(0,0,1),new T.Vector3(0,0,-1)])box(w,"glow",d.clone().multiplyScalar(1.52).add(new T.Vector3(0,12,0)),d.x?new T.Vector3(.06,14,.3):new T.Vector3(.3,14,.06),new T.Vector3(),false,true);box(w,"glow",new T.Vector3(0,20.6,0),new T.Vector3(1.2,1.2,1.2),new T.Vector3(),false,true);
  const sp=[];for(const sx of [-1,1])for(const sz of [-1,1]){sp.push(new T.Vector3(27.5*sx,.05,2.5*sz),new T.Vector3(25*sx,4.05,5*sz),new T.Vector3(31*sx,.05,16*sz),new T.Vector3(8*sx,.05,24.5*sz));}addSpawns(w,sp);
  for(const sx of [-1,1])for(const sz of [-1,1])padTo(w,new T.Vector3(15*sx,0,14.5*sz),new T.Vector3(6.5*sx,4,4.5*sz),"PLAZA CORNER");
- addLight(w,new T.Vector3(0,14,0),0x59e6ff,5,18);finish(w,[72,56],[new T.Vector3(0,4.05,0),new T.Vector3(25,4.05,5)]);
+ addLight(w,new T.Vector3(0,14,0),0x59e6ff,5,18);
+ for(const sx of [-1,1]){addLight(w,new T.Vector3(26*sx,3.2,0),0xff9940,5,11);addLight(w,new T.Vector3(32*sx,3.2,4),0x59e6ff,4,9);for(const sz of [-1,1]){addLight(w,new T.Vector3(5*sx,3,4*sz),0x59e6ff,4,9);addLight(w,new T.Vector3(30*sx,4,20*sz),0x59e6ff,1.5,9);addLight(w,new T.Vector3(14*sx,2.5,12*sz),0x59e6ff,.8,6);}}
+ for(const sz of [-1,1])for(const x of [-16,-8,0,8,16])addLight(w,new T.Vector3(x,3.1,24.5*sz),0x59e6ff,5,9);
+ finish(w,[72,56],[new T.Vector3(0,4.05,0),new T.Vector3(25,4.05,5)]);
 }
 function foundryProps(){const q=[["essentials/Prop_Crate_Large",[14,0,15],0],["essentials/Prop_Crate",[17.5,0,3],0],["essentials/Prop_Crate_Tarp_Large",[20,0,16.5],90],["megakit/Prop_Barrel_Large",[26.5,0,17.5],0],["megakit/Prop_Barrel_Large",[25.8,0,18.4],0],["megakit/Prop_Barrel_Large",[10.5,0,12.5],0],["essentials/Prop_Locker",[26.5,0,4.8],0],["megakit/Prop_Crate4",[3.2,0,2.8],0],["megakit/Prop_Crate4",[12.5,0,4.5],0]],out=[];for(const p of q)for(const sx of [-1,1])for(const sz of [-1,1])out.push([p[0],new T.Vector3(p[1][0]*sx,p[1][1],p[1][2]*sz),sx*sz>0?p[2]:-p[2]]);return out;}
 function foundry(w){
@@ -114,9 +135,11 @@ function foundry(w){
  for(const d of [new T.Vector3(1,0,0),new T.Vector3(-1,0,0),new T.Vector3(0,0,1),new T.Vector3(0,0,-1)])box(w,"glow",d.clone().multiplyScalar(1.72).add(new T.Vector3(0,5.2,0)),d.x?new T.Vector3(.06,1.2,1.6):new T.Vector3(1.6,1.2,.06),new T.Vector3(),false,true);box(w,"glow",new T.Vector3(0,6.05,0),new T.Vector3(2.6,.1,2.6),new T.Vector3(),false,true);
  const sp=[];for(const sx of [-1,1])for(const sz of [-1,1])sp.push(new T.Vector3(23.5*sx,.05,3*sz),new T.Vector3(24*sx,4.05,3*sz),new T.Vector3(17*sx,.05,12.5*sz),new T.Vector3(4*sx,4.05,9*sz));addSpawns(w,sp);
  for(const sx of [-1,1])for(const sz of [-1,1])padTo(w,new T.Vector3(9*sx,0,16.5*sz),new T.Vector3(6*sx,4,9.3*sz),"CATWALK");
- addLight(w,new T.Vector3(0,7.5,0),0xff8c33,6,16);finish(w,[56,40],[new T.Vector3(0,4.05,9),new T.Vector3(24,4.05,3)]);
+ addLight(w,new T.Vector3(0,7.5,0),0xff8c33,6,16);
+ for(const sx of [-1,1])for(const sz of [-1,1]){addLight(w,new T.Vector3(23.75*sx,3.1,3*sz),0x59e6ff,4.5,9);addLight(w,new T.Vector3(6*sx,3,9*sz),0xff8c33,3,8);addLight(w,new T.Vector3(16*sx,3,16*sz),0xff8c33,1.5,9);addLight(w,new T.Vector3(9*sx,2,2*sz),0xff8c33,.8,6);}
+ finish(w,[56,40],[new T.Vector3(0,4.05,9),new T.Vector3(24,4.05,3)]);
 }
 const BUILDERS={meridian:station,spire,foundry};
 export const IONFALL_MAP_IDS=Object.freeze(Object.keys(BUILDERS));
-export function buildIonfallMap(w,id){w.mapAnimated=[];BUILDERS[id](w);}
-export function animateIonfallMap(w,time,dt){for(const a of w.mapAnimated||[])if(a.type==="pad"){a.mesh.rotation.z=time*.9;a.mesh.position.y=a.base+Math.sin(time*2.5+a.base)*.02;}}
+export function buildIonfallMap(w,id){w.mapAnimated=[];BUILDERS[id](w);attachExactMap(w,id);}
+export function animateIonfallMap(w,time,_dt){for(const a of w.mapAnimated||[])if(a.type==="pad"){for(let i=0;i<a.rings.length;i++){const t=(time/1.2+i/3)%1,r=a.rings[i];r.position.y=.08+t*1.6;r.scale.setScalar(1-.45*t);r.material.opacity=(1-t)*.7;}a.disc.material.emissiveIntensity=.5+.25*Math.sin(time*4+a.phase);}}

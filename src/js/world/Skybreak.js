@@ -3,7 +3,6 @@ import * as T from "../../vendor/three.module.js";
 import { dressArena, animateArena } from "./ArtDirection.js";
 import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
-import { buildCompound, animateCompound } from "./Compound.js";
 import { buildOpenFireMap, animateOpenFireMap, OPENFIRE_MAP_IDS } from "./OpenFireMaps.js";
 import { buildIonfallMap, animateIonfallMap, IONFALL_MAP_IDS } from "./IonfallMaps.js";
 export class Skybreak {
@@ -30,15 +29,12 @@ export class Skybreak {
     this.aiBounds = { x: 52, z: 52 };
     this.spawnYaw = -0.6;
     this.courseYaw = -Math.PI / 2;
-    if (this.id === "breakwater") {
-      buildCompound(this);
-      this.connectNodes();
-    } else if (OPENFIRE_MAP_IDS.includes(this.id)) {
+    this.ready = Promise.resolve(this);
+    const exactMap = OPENFIRE_MAP_IDS.includes(this.id) || IONFALL_MAP_IDS.includes(this.id);
+    if (OPENFIRE_MAP_IDS.includes(this.id)) {
       buildOpenFireMap(this, this.id);
-      this.connectNodes();
     } else if (IONFALL_MAP_IDS.includes(this.id)) {
       buildIonfallMap(this, this.id);
-      this.connectNodes();
     } else {
       this.build();
       addTraversal(this);
@@ -50,13 +46,20 @@ export class Skybreak {
       new T.Vector3(12 + i * 4, 0.1, i === 4 ? -36 : 8 - (i % 2) * 8),
     );
     this.courseSpawn ||= new T.Vector3(-44, 0.1, -37);
-    this.markNavigable();
+    if (exactMap) {
+      this.ready = Promise.resolve(this.ready).then(() => {
+        this.connectNodes();
+        this.markNavigable();
+        return this;
+      });
+    } else {
+      this.markNavigable();
+    }
     this.batchStatic();
   }
 
   update(time, settings) {
-    if (this.id === "breakwater") animateCompound(this, time, settings);
-    else if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
+    if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
     else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
     else animateArena(this, time, settings);
   }
@@ -497,6 +500,7 @@ export class Skybreak {
     const geometries = new Set();
     const materials = new Set();
     this.root?.traverse?.((o) => {
+      if (o.userData?.exactMapAsset) return;
       if (o.geometry) geometries.add(o.geometry);
       if (Array.isArray(o.material)) o.material.forEach(m => materials.add(m));
       else if (o.material) materials.add(o.material);

@@ -220,11 +220,12 @@ export class Game {
     }
   }
   loadMap(mapId) {
-    if (this.world?.id === mapId) return;
+    if (this.world?.id === mapId) return this.world.ready || Promise.resolve(this.world);
     this.world?.dispose?.();
     this.world = new Skybreak(this.scene, mapId);
     this.applyWorldTheme();
     this.applySettings();
+    return this.world.ready || Promise.resolve(this.world);
   }
   setMenuPreview(mapId) {
     this.loadMap(mapId);
@@ -242,7 +243,7 @@ export class Game {
     this.ui.garage?.dispose();
     this.audio.start();
     this.clearBots();
-    this.loadMap(options.map);
+    await this.loadMap(options.map);
     this.feed = [];
     this.recentDeaths = [];
     this.lastKiller = null;

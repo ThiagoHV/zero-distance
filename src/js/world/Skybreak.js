@@ -4,6 +4,8 @@ import { dressArena, animateArena } from "./ArtDirection.js";
 import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
 import { buildCompound, animateCompound } from "./Compound.js";
+import { buildOpenFireMap, animateOpenFireMap, OPENFIRE_MAP_IDS } from "./OpenFireMaps.js";
+import { buildIonfallMap, animateIonfallMap, IONFALL_MAP_IDS } from "./IonfallMaps.js";
 export class Skybreak {
   constructor(scene, mapId = "skybreak") {
     this.scene = scene;
@@ -31,6 +33,12 @@ export class Skybreak {
     if (this.id === "breakwater") {
       buildCompound(this);
       this.connectNodes();
+    } else if (OPENFIRE_MAP_IDS.includes(this.id)) {
+      buildOpenFireMap(this, this.id);
+      this.connectNodes();
+    } else if (IONFALL_MAP_IDS.includes(this.id)) {
+      buildIonfallMap(this, this.id);
+      this.connectNodes();
     } else {
       this.build();
       addTraversal(this);
@@ -48,6 +56,8 @@ export class Skybreak {
 
   update(time, settings) {
     if (this.id === "breakwater") animateCompound(this, time, settings);
+    else if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
+    else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
     else animateArena(this, time, settings);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {
@@ -62,14 +72,26 @@ export class Skybreak {
   }
   connectNodes() {
     for (const n of this.nodes) n.links.length = 0;
-    for (let i = 0; i < this.nodes.length; i++)
-      for (let j = i + 1; j < this.nodes.length; j++) {
-        const a = this.nodes[i], b = this.nodes[j], dist = a.pos.distanceTo(b.pos), dy = Math.abs(a.pos.y - b.pos.y);
-        if (dist < 15 && dy < 4 && this.visible(
-          a.pos.clone().add(new T.Vector3(0, 1.6, 0)),
-          b.pos.clone().add(new T.Vector3(0, 1.6, 0)),
-        )) { a.links.push(j); b.links.push(i); }
+    const cell=15,buckets=new Map(),key=(x,z)=>x+","+z;
+    for(let i=0;i<this.nodes.length;i++){
+      const p=this.nodes[i].pos,k=key(Math.floor(p.x/cell),Math.floor(p.z/cell));
+      if(!buckets.has(k))buckets.set(k,[]);
+      buckets.get(k).push(i);
+    }
+    for(let i=0;i<this.nodes.length;i++){
+      const a=this.nodes[i],cx=Math.floor(a.pos.x/cell),cz=Math.floor(a.pos.z/cell);
+      for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++){
+        const list=buckets.get(key(cx+ox,cz+oz));if(!list)continue;
+        for(const j of list){
+          if(j<=i)continue;
+          const b=this.nodes[j],dist=a.pos.distanceTo(b.pos),dy=Math.abs(a.pos.y-b.pos.y);
+          if(dist<15&&dy<4&&this.visible(
+            a.pos.clone().add(new T.Vector3(0,1.6,0)),
+            b.pos.clone().add(new T.Vector3(0,1.6,0)),
+          )){a.links.push(j);b.links.push(i);}
+        }
       }
+    }
     const nearestRaw=(pos)=>{
       let best=0,d=Infinity;
       for(let i=0;i<this.nodes.length;i++){

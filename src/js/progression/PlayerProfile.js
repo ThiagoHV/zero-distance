@@ -20,7 +20,7 @@ export const freshProfile = () => ({
   highestMMR: 600,
   tutorial: false,
   history: [],
-  records: { movement: 0, training: 0, movementByMap: { skybreak: 0, breakwater: 0 } },
+  records: { movement: 0, training: 0, movementByMap: Object.fromEntries(MAP_IDS.map(id => [id, 0])) },
   presets: [],
   stats: {
     matches: 0,

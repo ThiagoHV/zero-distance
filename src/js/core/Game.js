@@ -69,6 +69,9 @@ export class Game {
     this.scene.add(sky);
     this.sky = sky;
     this.applyWorldTheme();
+    this.menuPreview = null;
+    this.menuPreviewPos = new T.Vector3();
+    this.menuPreviewLook = new T.Vector3();
     this.hitMeshes = [];
     this.actors = [];
     this.bots = [];
@@ -209,7 +212,7 @@ export class Game {
       this.hemi.groundColor.set(meta.hemiGround ?? 0x293645);
       this.hemi.intensity = meta.hemiIntensity ?? 2.2;
     }
-    this.renderer.toneMapping = this.world.id === "breakwater" ? T.AgXToneMapping : T.NoToneMapping;
+    this.renderer.toneMapping = meta.tone === "agx" ? T.AgXToneMapping : T.NoToneMapping;
     this.renderer.toneMappingExposure = 1;
     if (this.sky?.material?.uniforms) {
       this.sky.material.uniforms.top.value.set(meta.skyTop);
@@ -222,6 +225,13 @@ export class Game {
     this.world = new Skybreak(this.scene, mapId);
     this.applyWorldTheme();
     this.applySettings();
+  }
+  setMenuPreview(mapId) {
+    this.loadMap(mapId);
+    const preview=this.world.meta.preview||{pos:[24,11,28],look:[0,4,0]};
+    this.menuPreview={mapId:this.world.id};
+    this.menuPreviewPos.set(...preview.pos);
+    this.menuPreviewLook.set(...preview.look);
   }
   async start(options) {
     options = normalizeOptions({...options, weapon: options.weapon || this.profile.data.weapon});
@@ -264,7 +274,7 @@ export class Game {
     const m=this.match;
     this.clearBots(); this.actors=[this.player];
     this.player.kills=this.player.deaths=0;
-    this.player.reset(this.world.safeSpawn([])); this.player.yaw=-0.6;this.player.pitch=0;
+    this.player.reset(this.world.safeSpawn([])); this.player.yaw=this.world.spawnYaw;this.player.pitch=0;
     this.weapon.reset(); this.flow.reset(); this.feed=[]; this.lastKiller=null;
     this.effects.clear(); this.hitAt=this.hurtAt=this.medalAt=-10;
     let count=m.mode==="duel"?1:isCourse(m)?0:isTargets(m)?this.world.trainingTargets.length:m.mode==="survival"?3:m.options.bots;
@@ -534,9 +544,16 @@ export class Game {
       if (!this.match.ended && !this.paused) this.ui.hud();
       this.input.end();
     } else if (!this.running) {
-      const t = now * 0.000035;
-      this.camera.position.set(Math.sin(t) * 53, 26, Math.cos(t) * 53);
-      this.camera.lookAt(0, 7, 0);
+      if(this.menuPreview){
+        const drift=Math.sin(now*.00022)*.85;
+        this.camera.position.copy(this.menuPreviewPos);
+        this.camera.position.x+=drift;
+        this.camera.lookAt(this.menuPreviewLook);
+      }else{
+        const t = now * 0.000035;
+        this.camera.position.set(Math.sin(t) * 53, 26, Math.cos(t) * 53);
+        this.camera.lookAt(0, 7, 0);
+      }
       this.camera.fov = 65;
       this.camera.updateProjectionMatrix();
       this.weapon.group.visible = false;

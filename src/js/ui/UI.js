@@ -108,124 +108,139 @@ export class UI {
     );
   }
   home() {
+    const maps=Object.values(MAPS);
     this.shell(
-      `<section class="hero"><div class="eyebrow"><span></span> PRECISÃO EM MOVIMENTO</div><h1>${esc(CONFIG.NAME.split(" ")[0])}<br><em>${esc(CONFIG.NAME.split(" ").slice(1).join(" "))}</em></h1><p>Uma arena. Nenhuma distância segura.<br>Domine o impulso. Acerte o impossível.</p><div class="hero-actions"><button class="primary" id="deploy">JOGAR AGORA <span>↗</span></button><button class="secondary" id="practice">TREINAR</button></div><div class="hero-meta"><span>02 ARENAS</span><span>SNIPER MOVEMENT · SINGLE PLAYER</span></div></section><aside class="map-card"><div class="eyebrow">ROTAÇÃO DE MAPAS / 02</div><h2>SKYBREAK +<br>COMPOUND</h2><p>SKYBREAK original ou COMPOUND reproduzido do OpenFire.<br>Layout 64×64, rooftops e 8 jump pads.</p><div class="map-tags"><span>FLOW</span><span>VERTICAL</span><span>OFFLINE</span></div><div class="map-line"></div><small>GRAPPLE / DASH / GLIDE / JUMP PADS</small></aside><div class="home-bottom"><span>SEU RANK LOCAL <b>${rank(this.p.mmr)}</b> ${num(this.p.mmr)} MMR</span><span>PRÓXIMO NÍVEL <b>${num(this.p.xp)} XP</b></span></div>`,
+      `<section class="hero home-hero">
+        <div class="eyebrow"><span></span> PRECISÃO EM MOVIMENTO</div>
+        <h1>${esc(CONFIG.NAME.split(" ")[0])}<br><em>${esc(CONFIG.NAME.split(" ").slice(1).join(" "))}</em></h1>
+        <p>Sniper, velocidade e movimento em arenas feitas para dominar rotas.<br>Escolha o ritmo. O mapa muda. A precisão fica.</p>
+        <div class="hero-actions"><button class="primary" id="deploy">JOGAR AGORA <span>↗</span></button><button class="secondary" id="practice">TREINAR</button></div>
+        <div class="hero-meta"><span><b>${maps.length}</b> ARENAS</span><span>SNIPER MOVEMENT · LOCAL / OFFLINE</span></div>
+      </section>
+      <aside class="map-card home-map-card" id="home-map-card">
+        <div class="home-map-top"><div class="eyebrow" id="home-map-index">ROTAÇÃO DE MAPAS</div><span class="home-map-timer">5s</span></div>
+        <h2 id="home-map-name">CARREGANDO</h2>
+        <p id="home-map-description">Preparando arena…</p>
+        <div class="map-tags" id="home-map-tags"></div>
+        <div class="map-line"></div>
+        <small id="home-map-source">ZERO DISTANCE</small>
+        <div class="home-map-progress"><i></i></div>
+      </aside>
+      <div class="home-bottom"><span>SEU RANK LOCAL <b>${rank(this.p.mmr)}</b> ${num(this.p.mmr)} MMR</span><span>PRÓXIMO NÍVEL <b>${num(this.p.xp)} XP</b></span></div>`,
       "play",
     );
     this.button("deploy", () => this.play());
-    this.button("practice", () => {
-      this.options.mode = "training";
-      this.play();
-    });
+    this.button("practice", () => { this.options.mode = "training"; this.play(); });
+    const token=this.voteToken, ids=maps.map(m=>m.id);
+    const pick=()=>{
+      if(token!==this.voteToken)return;
+      let choices=ids.filter(id=>id!==this.lastHomeMap);
+      if(!choices.length)choices=ids;
+      const id=choices[Math.floor(Math.random()*choices.length)],meta=MAPS[id];
+      this.lastHomeMap=id;
+      this.g.setMenuPreview(id);
+      const card=this.el.querySelector("#home-map-card");
+      if(card){card.classList.remove("map-swap");void card.offsetWidth;card.classList.add("map-swap");}
+      const put=(sel,value)=>{const n=this.el.querySelector(sel);if(n)n.textContent=value;};
+      put("#home-map-index",`ARENA ${meta.index} / ${String(maps.length).padStart(2,"0")}`);
+      put("#home-map-name",meta.name);
+      put("#home-map-description",meta.description);
+      put("#home-map-source",meta.source);
+      const tags=this.el.querySelector("#home-map-tags");if(tags)tags.innerHTML=meta.tags.map(t=>`<span>${esc(t)}</span>`).join("");
+      this.homeMapTimer=setTimeout(pick,5000);
+    };
+    clearTimeout(this.homeMapTimer);
+    pick();
   }
   play() {
-    if (this.options.mode !== "sandbox")
-      this.options.bots = Math.max(1, this.options.bots);
-    if (
-      this.options.mode === "duel" &&
-      ![5, 9, 15, 25].includes(this.options.score)
-    )
-      this.options.score = 5;
-    this.options.map = resolveMapId(this.options.map);
-    const voteMode = usesMapVote(this.options.mode);
-    const selectedMap = MAPS[this.options.map];
+    if (this.options.mode !== "sandbox") this.options.bots = Math.max(1, this.options.bots);
+    if (this.options.mode === "duel" && ![5,9,15,25].includes(this.options.score)) this.options.score=5;
+    this.options.map=resolveMapId(this.options.map);
+    const mode=this.options.mode,voteMode=usesMapVote(mode),selectedMap=MAPS[this.options.map],maps=Object.values(MAPS);
+    const modeInfo={
+      casual:["PARTIDA PERSONALIZADA","Regras flexíveis, aquecimento e bots configuráveis.","COMPETIÇÃO"],
+      deathmatch:["FREE FOR ALL","Todos contra todos. O primeiro a atingir o limite domina a arena.","COMPETIÇÃO"],
+      duel:["1 × 1","Um rival, séries curtas e nenhum lugar para esconder erro.","COMPETIÇÃO"],
+      competitive:["RATING LOCAL","Bots adaptados ao seu MMR e votação de mapa antes do aquecimento.","COMPETIÇÃO"],
+      sandbox:["SEM LIMITES","Explore mapas, pratique rotas e ajuste bots durante a sessão.","LIVRE"],
+      training:["PRECISÃO","Sete padrões de alvo para medir consistência e velocidade.","TREINO"],
+      movement:["TIME TRIAL","Percurso contra o fantasma do seu melhor tempo por mapa.","TREINO"],
+      challenges:["SKILL TEST","Objetivos rápidos com modificadores e seed compartilhável.","TREINO"],
+      survival:["ONDAS","Sobreviva a ondas crescentes e escolha melhorias temporárias.","ESPECIAL"],
+      hunt:["CONTRA O RELÓGIO","Eliminações devolvem tempo. Pare e o relógio vence.","ESPECIAL"],
+    };
+    const groups=[["COMPETIÇÃO",["casual","deathmatch","duel","competitive"]],["LIVRE / TREINO",["sandbox","training","movement","challenges"]],["ESPECIAL",["survival","hunt"]]];
+    const modeCards=groups.map(([group,ids])=>`<div class="mode-section"><div class="mode-section-title">${group}</div><div class="mode-grid">${ids.map(id=>`<button class="mode ${mode===id?"selected":""}" data-mode="${id}"><small>${modeInfo[id][2]}</small><strong>${MODES[id]}</strong><p>${modeInfo[id][1]}</p><span>↗</span></button>`).join("")}</div></div>`).join("");
+    const mapPicker=voteMode
+      ? `<div class="map-vote-inline premium"><span>VOTAÇÃO AUTOMÁTICA</span><strong>4 MAPAS SORTEADOS DE ${maps.length}</strong><small>Você e os bots votam antes do aquecimento. Cada partida oferece quatro arenas aleatórias.</small></div>`
+      : `<div class="map-picker-head"><span>MAPA</span><b>${selectedMap.name}</b><small>${selectedMap.source}</small></div><div class="map-picker">${maps.map(m=>`<button data-select-map="${m.id}" class="map-pick ${m.id===this.options.map?"selected":""}"><span>${m.index}</span><div><b>${m.name}</b><small>${m.subtitle}</small></div><i>↗</i></button>`).join("")}</div><div class="map-config-note"><strong>${selectedMap.name}</strong><span>${selectedMap.description}</span><small>${selectedMap.tags.join(" · ")}</small></div>`;
+    const botDisabled=["duel","training","movement"].includes(mode);
+    const showBots=!["movement","training"].includes(mode);
+    const showScore=["casual","deathmatch","duel","competitive"].includes(mode);
+    const showMinutes=["casual","deathmatch","competitive","hunt"].includes(mode);
+    const showDifficulty=!["movement"].includes(mode);
+    const showModifier=mode!=="competitive";
+    const warm=["casual","deathmatch","duel","competitive","survival","hunt"].includes(mode);
+    const specific=mode==="challenges"
+      ? `<label>DESAFIO<select id="challenge">${Object.entries(CHALLENGES).map(([id,c])=>`<option value="${id}" ${id===(this.options.challenge||"precision")?"selected":""}>${c.name}</option>`).join("")}</select></label><p class="hint config-callout">${CHALLENGES[this.options.challenge||"precision"].description}</p>`
+      : "";
     this.shell(
-      `<section class="page"><div class="eyebrow">ESCOLHA SEU RITMO</div><h2>ENTRE NA ARENA<span class="accent">.</span></h2><div class="play-layout"><div class="mode-grid">${Object.entries(
-        MODES,
-      )
-        .map(
-          ([id, title], n) =>
-            `<button class="mode ${this.options.mode === id ? "selected" : ""}" data-mode="${id}"><small>0${n + 1} / ${id === "competitive" ? "RATING LOCAL" : id === "sandbox" ? "SEM LIMITES" : "SINGLE PLAYER"}</small><strong>${title}</strong><p>${{ casual: "Sua partida, suas regras.", deathmatch: "Todos contra todos. Um vencedor.", duel: "Um rival. Melhor de várias rodadas.", competitive: "Bots adaptados ao seu MMR.", sandbox: "Explore, experimente e domine.", training: "Sete tipos de alvo. Precisão medida.", movement: "Corra contra o fantasma do seu melhor percurso.", challenges: "Metas de habilidade. Tentativas de 60 a 90 segundos.", survival: "Ondas de bots e melhorias temporárias.", hunt: "Cada eliminação devolve segundos ao relógio." }[id]}</p><span>↗</span></button>`,
-        )
-        .join(
-          "",
-        )}</div><aside class="panel match-config"><div class="eyebrow">CONFIGURAR PARTIDA</div><h3>${voteMode ? "MAPA POR VOTAÇÃO" : selectedMap.name}</h3>${voteMode?`<div class="map-vote-inline"><span>VOTAÇÃO ANTES DO AQUECIMENTO</span><strong>${Object.values(MAPS).map(m=>m.name).join(" × ")}</strong><small>Você e os bots votam como jogadores. O vencedor vira o mapa da partida.</small></div>`:`<label>MAPA<select id="map">${Object.values(MAPS).map(m=>`<option value="${m.id}" ${m.id===this.options.map?"selected":""}>${m.index} · ${m.name} — ${m.subtitle}</option>`).join("")}</select></label><div class="map-config-note"><strong>${selectedMap.name}</strong><span>${selectedMap.description}</span><small>${selectedMap.tags.join(" · ")}</small></div>`}<label>NOME LOCAL<input id="player-name" maxlength="24" value="${esc(this.p.name)}"></label><label>DIFICULDADE<select id="difficulty" ${this.options.mode === "competitive" ? "disabled" : ""}>${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label><label>BOTS <output id="bot-count">${this.options.bots}</output><input id="bots" type="range" min="${this.options.mode === "sandbox" ? 0 : 1}" max="20" value="${this.options.bots}" ${["duel", "training", "movement"].includes(this.options.mode) ? "disabled" : ""}></label><div class="two"><label>${this.options.mode === "duel" ? "MELHOR DE" : "LIMITE DE KILLS"}<select id="score">${(this.options.mode === "duel" ? [5, 9, 15, 25] : [5, 9, 15, 25, 50]).map((n) => `<option ${n === this.options.score ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>MINUTOS<select id="minutes">${[1, 3, 5, 10, 20].map((n) => `<option ${n === this.options.minutes ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><label>SNIPER<select id="weapon">${Object.entries(
-        WEAPONS,
-      )
-        .map(
-          ([id, w]) =>
-            `<option value="${id}" ${id === this.p.weapon ? "selected" : ""}>${w.name}</option>`,
-        )
-        .join(
-          "",
-        )}</select></label><p class="hint">${this.options.mode === "competitive" ? "MMR local. Votação de mapa, depois 60s de aquecimento. Abandonar conta como derrota." : this.options.mode === "training" ? "Alvos parados, móveis, rápidos, pequenos, distantes, aéreos e temporários." : this.options.mode === "sandbox" ? "No pause, adicione bots, mude a dificuldade e viaje pelo mapa." : "Teclado + mouse. ESC pausa toda a simulação."}</p><label>MODIFICADOR<select id="modifier" ${this.options.mode === "competitive" ? "disabled" : ""}>${Object.entries(MODIFIERS).map(([id,label])=>`<option value="${id}" ${id===(this.options.modifier||"standard")?"selected":""}>${label}</option>`).join("")}</select></label>${this.options.mode==="challenges"?`<label>DESAFIO<select id="challenge">${Object.entries(CHALLENGES).map(([id,c])=>`<option value="${id}" ${id===(this.options.challenge||"precision")?"selected":""}>${c.name}</option>`).join("")}</select></label><p class="hint">${CHALLENGES[this.options.challenge||"precision"].description}</p>`:""}<p class="hint">${["casual","deathmatch","duel","competitive","survival","hunt"].includes(this.options.mode) ? "Este modo começa com 60s de aquecimento + contagem 3, 2, 1. O aquecimento não dá XP nem altera o placar real." : "Este modo começa imediatamente, sem aquecimento."}</p><label>CÓDIGO DE DESAFIO<input id="challenge-code" maxlength="1500" placeholder="Cole um código ZD2-…"></label><div class="two"><button class="secondary" id="share-rules">GERAR CÓDIGO</button><button class="secondary" id="import-rules">APLICAR CÓDIGO</button></div><button class="primary full" id="start">${this.options.mode === "competitive" ? "FIND MATCH · LOCAL" : "INICIAR PARTIDA"} <span>↗</span></button></aside></div></section>`,
+      `<section class="page play-page">
+        <div class="page-heading"><div><div class="eyebrow">MATCH LAB / ${modeInfo[mode][0]}</div><h2>ESCOLHA COMO JOGAR<span class="accent">.</span></h2></div><div class="mode-summary"><small>MODO ATUAL</small><b>${MODES[mode]}</b><span>${warm?"60s DE AQUECIMENTO":"INÍCIO IMEDIATO"}</span></div></div>
+        <div class="play-layout"><div class="mode-browser">${modeCards}</div>
+        <aside class="panel match-config premium-panel">
+          <div class="config-title"><div><small>CONFIGURAR PARTIDA</small><h3>${MODES[mode]}</h3></div><span>${modeInfo[mode][0]}</span></div>
+          ${mapPicker}
+          <div class="config-section"><h4>IDENTIDADE & EQUIPAMENTO</h4>
+            <label>NOME LOCAL<input id="player-name" maxlength="24" value="${esc(this.p.name)}"></label>
+            <label>SNIPER<select id="weapon">${Object.entries(WEAPONS).map(([id,w])=>`<option value="${id}" ${id===this.p.weapon?"selected":""}>${w.name}</option>`).join("")}</select></label>
+          </div>
+          <div class="config-section"><h4>REGRAS DO MODO</h4>
+            ${showDifficulty?`<label>DIFICULDADE<select id="difficulty" ${mode==="competitive"?"disabled":""}>${DIFFICULTIES.map((d,i)=>`<option value="${i}" ${i===this.options.difficulty?"selected":""}>${d.name}</option>`).join("")}</select></label>`:""}
+            ${showBots?`<label>BOTS <output id="bot-count">${mode==="duel"?1:this.options.bots}</output><input id="bots" type="range" min="${mode==="sandbox"?0:1}" max="20" value="${mode==="duel"?1:this.options.bots}" ${botDisabled?"disabled":""}></label>`:""}
+            <div class="two">
+              ${showScore?`<label>${mode==="duel"?"MELHOR DE":"LIMITE DE KILLS"}<select id="score">${(mode==="duel"?[5,9,15,25]:[5,9,15,25,50]).map(n=>`<option ${n===this.options.score?"selected":""}>${n}</option>`).join("")}</select></label>`:""}
+              ${showMinutes?`<label>MINUTOS<select id="minutes">${[1,3,5,10,20].map(n=>`<option ${n===this.options.minutes?"selected":""}>${n}</option>`).join("")}</select></label>`:""}
+            </div>
+            ${showModifier?`<label>MODIFICADOR<select id="modifier">${Object.entries(MODIFIERS).map(([id,label])=>`<option value="${id}" ${id===(this.options.modifier||"standard")?"selected":""}>${label}</option>`).join("")}</select></label>`:""}
+            ${specific}
+          </div>
+          <div class="config-section share-rules"><h4>SEED / REGRAS COMPARTILHÁVEIS</h4><label>CÓDIGO DE DESAFIO<input id="challenge-code" maxlength="1500" placeholder="Cole um código ZD2-…"></label><div class="two"><button class="secondary" id="share-rules">GERAR CÓDIGO</button><button class="secondary" id="import-rules">APLICAR CÓDIGO</button></div></div>
+          <p class="hint mode-hint">${mode==="competitive"?"MMR local · votação de mapa · 60s de aquecimento · abandonar conta como derrota.":mode==="sandbox"?"Sem placar obrigatório. Explore o mapa e ajuste o ritmo.":mode==="training"?"Alvos parados, móveis, rápidos, pequenos, distantes, aéreos e temporários.":warm?"Aquecimento sem XP/placar antes da partida real.":"Começa imediatamente, sem aquecimento."}</p>
+          <button class="primary full start-match" id="start">${mode==="competitive"?"FIND MATCH · LOCAL":"INICIAR PARTIDA"} <span>↗</span></button>
+        </aside></div>
+      </section>`,
       "play",
     );
-    this.el.querySelectorAll("[data-mode]").forEach(
-      (b) =>
-        (b.onclick = () => {
-          this.options.mode = b.dataset.mode;
-          this.play();
-        }),
-    );
-    for (const id of ["difficulty", "bots", "score", "minutes"])
-      this.el.querySelector("#" + id).onchange = (e) => {
-        this.options[id] = Number(e.target.value);
-        if (id === "bots")
-          this.el.querySelector("#bot-count").textContent = e.target.value;
-      };
-    const mapSelect=this.el.querySelector("#map");
-    if(mapSelect) mapSelect.onchange=(e)=>{this.options.map=resolveMapId(e.target.value);this.play();};
-    this.el.querySelector("#weapon").onchange = (e) => {
-      this.p.weapon = e.target.value;
-      this.g.profile.save();
-    };
-    this.el.querySelector("#player-name").onchange = (e) => {
-      this.p.name = e.target.value.trim().slice(0, 24) || "PLAYER";
-      this.g.profile.save();
-    };
-    this.el.querySelector("#modifier").onchange=e=>{this.options.modifier=e.target.value;};
+    this.el.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{this.options.mode=b.dataset.mode;this.play();});
+    this.el.querySelectorAll("[data-select-map]").forEach(b=>b.onclick=()=>{this.options.map=resolveMapId(b.dataset.selectMap);this.play();});
+    for(const id of ["difficulty","bots","score","minutes"]){
+      const node=this.el.querySelector("#"+id);if(!node)continue;
+      node.onchange=e=>{this.options[id]=Number(e.target.value);if(id==="bots"){const o=this.el.querySelector("#bot-count");if(o)o.textContent=e.target.value;}};
+    }
+    const weapon=this.el.querySelector("#weapon");if(weapon)weapon.onchange=e=>{this.p.weapon=e.target.value;this.g.profile.save();};
+    const playerName=this.el.querySelector("#player-name");if(playerName)playerName.onchange=e=>{this.p.name=e.target.value.trim().slice(0,24)||"PLAYER";this.g.profile.save();};
+    const modifier=this.el.querySelector("#modifier");if(modifier)modifier.onchange=e=>{this.options.modifier=e.target.value;};
     const challenge=this.el.querySelector("#challenge");if(challenge)challenge.onchange=e=>{this.options.challenge=e.target.value;this.play();};
-    this.button("share-rules",()=>{
-      if(!this.options.seed)this.options.seed=Math.floor(Math.random()*2147483646)+1;
-      const field=this.el.querySelector("#challenge-code");field.value=encodeChallenge({...this.options,weapon:this.p.weapon});field.select();this.g.toast("Código pronto. Copie e compartilhe as regras e a semente.");
-    });
-    this.button("import-rules",()=>{try{const options=decodeChallenge(this.el.querySelector("#challenge-code").value.trim());this.options=options;this.p.weapon=options.weapon;this.g.profile.save();this.play();this.g.toast("Regras aplicadas. Compare os resultados com seus amigos.");}catch(e){this.g.toast(e.message);}});
-    this.button("start", () => {
-      const options={ ...this.options, weapon:this.p.weapon };
-      if(usesMapVote(options.mode)) this.mapVote(options);
-      else this.g.start(options);
-    });
+    this.button("share-rules",()=>{if(!this.options.seed)this.options.seed=Math.floor(Math.random()*2147483646)+1;const field=this.el.querySelector("#challenge-code");field.value=encodeChallenge({...this.options,weapon:this.p.weapon});field.select();this.g.toast("Código pronto. Copie e compartilhe as regras e a semente.");});
+    this.button("import-rules",()=>{try{const options=decodeChallenge(this.el.querySelector("#challenge-code").value.trim());this.options=options;this.p.weapon=options.weapon;this.g.profile.save();this.play();this.g.toast("Regras aplicadas.");}catch(e){this.g.toast(e.message);}});
+    this.button("start",()=>{const options={...this.options,weapon:this.p.weapon};if(usesMapVote(options.mode))this.mapVote(options);else this.g.start(options);});
   }
   mapVote(options) {
     options={...options,map:resolveMapId(options.map)};
-    if(!options.seed) options.seed=Math.floor(Math.random()*2147483646)+1;
-    const maps=Object.values(MAPS), rng=seededRandom((options.seed^0x5f3759df)>>>0 || 1);
+    if(!options.seed)options.seed=Math.floor(Math.random()*2147483646)+1;
+    const all=Object.values(MAPS),rng=seededRandom((options.seed^0x5f3759df)>>>0||1),pool=[...all];
+    for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+    const maps=pool.slice(0,Math.min(4,pool.length));
     const botCount=options.mode==="duel"?1:Math.max(1,Math.min(BOT_VOTER_NAMES.length,options.bots||6));
-    const tallies=Object.fromEntries(maps.map(m=>[m.id,0]));
-    const events=[];
-    this.shell(`<section class="page map-vote-page"><div class="eyebrow">LOBBY LOCAL / ${MODES[options.mode]}</div><h2>VOTAÇÃO DE MAPA<span class="accent">.</span></h2><p class="map-vote-lead">Escolha uma arena. ${botCount} ${botCount===1?"bot vota":"bots votam"} como jogadores antes do aquecimento.</p><div class="map-vote-grid">${maps.map(m=>`<button class="map-vote-card" data-vote-map="${m.id}"><small>${m.index} / ${m.subtitle}</small><strong>${m.name}</strong><p>${m.description}</p><div>${m.tags.map(t=>`<span>${t}</span>`).join("")}</div><b data-vote-count="${m.id}">0 VOTOS</b></button>`).join("")}</div><div class="panel map-vote-status"><div><small>VOTAÇÃO ENCERRA EM</small><strong id="map-vote-time">6.0s</strong></div><div id="map-vote-feed">AGUARDANDO VOTOS…</div></div></section>`,"play");
-    const token=this.voteToken, endAt=performance.now()+Math.max(6000,1200+botCount*280);
-    let playerVote=null, finished=false;
-    const update=()=>{
-      if(token!==this.voteToken)return;
-      maps.forEach(m=>{const n=this.el.querySelector(`[data-vote-count="${m.id}"]`);if(n)n.textContent=`${tallies[m.id]} ${tallies[m.id]===1?"VOTO":"VOTOS"}`;});
-      this.el.querySelectorAll('[data-vote-map]').forEach(b=>b.classList.toggle('selected',b.dataset.voteMap===playerVote));
-      const feed=this.el.querySelector('#map-vote-feed');if(feed)feed.innerHTML=events.slice(-6).reverse().map(v=>`<span><b>${esc(v.name)}</b> → ${esc(MAPS[v.map].name)}</span>`).join('')||'AGUARDANDO VOTOS…';
-    };
-    this.el.querySelectorAll('[data-vote-map]').forEach(button=>button.onclick=()=>{
-      if(finished)return;
-      if(playerVote)tallies[playerVote]--;
-      playerVote=button.dataset.voteMap;tallies[playerVote]++;
-      events.push({name:this.p.name||"PLAYER",map:playerVote});update();
-    });
+    const tallies=Object.fromEntries(maps.map(m=>[m.id,0])),events=[];
+    this.shell(`<section class="page map-vote-page"><div class="page-heading"><div><div class="eyebrow">LOBBY LOCAL / ${MODES[options.mode]}</div><h2>VOTAÇÃO DE MAPA<span class="accent">.</span></h2></div><div class="mode-summary"><small>POOL</small><b>4 / ${all.length}</b><span>MAPAS SORTEADOS</span></div></div><p class="map-vote-lead">Vote em uma das quatro arenas sorteadas. ${botCount} ${botCount===1?"bot vota":"bots votam"} como jogadores reais do lobby.</p><div class="map-vote-grid">${maps.map(m=>`<button class="map-vote-card" data-vote-map="${m.id}"><small>${m.index} / ${m.subtitle}</small><strong>${m.name}</strong><p>${m.description}</p><div>${m.tags.map(t=>`<span>${t}</span>`).join("")}</div><em>${m.source}</em><b data-vote-count="${m.id}">0 VOTOS</b></button>`).join("")}</div><div class="panel map-vote-status"><div><small>VOTAÇÃO ENCERRA EM</small><strong id="map-vote-time">6.0s</strong></div><div id="map-vote-feed">AGUARDANDO VOTOS…</div></div></section>`,"play");
+    const token=this.voteToken,endAt=performance.now()+Math.max(6000,1200+botCount*280);let playerVote=null,finished=false;
+    const update=()=>{if(token!==this.voteToken)return;maps.forEach(m=>{const n=this.el.querySelector(`[data-vote-count="${m.id}"]`);if(n)n.textContent=`${tallies[m.id]} ${tallies[m.id]===1?"VOTO":"VOTOS"}`;});this.el.querySelectorAll("[data-vote-map]").forEach(b=>b.classList.toggle("selected",b.dataset.voteMap===playerVote));const feed=this.el.querySelector("#map-vote-feed");if(feed)feed.innerHTML=events.slice(-6).reverse().map(v=>`<span><b>${esc(v.name)}</b> → ${esc(MAPS[v.map].name)}</span>`).join("")||"AGUARDANDO VOTOS…";};
+    this.el.querySelectorAll("[data-vote-map]").forEach(button=>button.onclick=()=>{if(finished)return;if(playerVote)tallies[playerVote]--;playerVote=button.dataset.voteMap;tallies[playerVote]++;events.push({name:this.p.name||"PLAYER",map:playerVote});update();});
     const botVotes=Array.from({length:botCount},(_,i)=>({name:BOT_VOTER_NAMES[i],map:maps[Math.floor(rng()*maps.length)].id}));
-    botVotes.forEach((vote,i)=>setTimeout(()=>{if(token!==this.voteToken||finished)return;tallies[vote.map]++;events.push(vote);update();},650+i*250));
-    const ticker=setInterval(()=>{
-      if(token!==this.voteToken||finished){clearInterval(ticker);return;}
-      const left=Math.max(0,(endAt-performance.now())/1000), node=this.el.querySelector('#map-vote-time');if(node)node.textContent=left.toFixed(1)+'s';
-      if(left<=0){
-        finished=true;clearInterval(ticker);
-        const best=Math.max(...Object.values(tallies)), tied=maps.filter(m=>tallies[m.id]===best);
-        const winner=(playerVote&&tied.some(m=>m.id===playerVote)?MAPS[playerVote]:tied[Math.floor(rng()*tied.length)]||maps[0]);
-        options.map=winner.id;
-        const title=this.el.querySelector('.map-vote-page h2');if(title)title.innerHTML=`${winner.name} VENCEU<span class="accent">.</span>`;
-        const status=this.el.querySelector('.map-vote-status');if(status)status.classList.add('resolved');
-        this.el.querySelectorAll('[data-vote-map]').forEach(b=>{b.disabled=true;b.classList.toggle('winner',b.dataset.voteMap===winner.id);});
-        const timer=this.el.querySelector('#map-vote-time');if(timer)timer.textContent='AQUECIMENTO';
-        setTimeout(()=>{if(token===this.voteToken)this.g.start(options);},900);
-      }
-    },100);
+    botVotes.forEach((v,i)=>setTimeout(()=>{if(token!==this.voteToken||finished)return;tallies[v.map]++;events.push(v);update();},650+i*250));
+    const ticker=setInterval(()=>{if(token!==this.voteToken||finished){clearInterval(ticker);return;}const left=Math.max(0,(endAt-performance.now())/1000),node=this.el.querySelector("#map-vote-time");if(node)node.textContent=left.toFixed(1)+"s";if(left<=0){finished=true;clearInterval(ticker);const best=Math.max(...Object.values(tallies)),tied=maps.filter(m=>tallies[m.id]===best),winner=(playerVote&&tied.some(m=>m.id===playerVote)?MAPS[playerVote]:tied[Math.floor(rng()*tied.length)]||maps[0]);options.map=winner.id;const title=this.el.querySelector(".map-vote-page h2");if(title)title.innerHTML=`${winner.name} VENCEU<span class="accent">.</span>`;const status=this.el.querySelector(".map-vote-status");if(status)status.classList.add("resolved");this.el.querySelectorAll("[data-vote-map]").forEach(b=>{b.disabled=true;b.classList.toggle("winner",b.dataset.voteMap===winner.id);});const timer=this.el.querySelector("#map-vote-time");if(timer)timer.textContent="AQUECIMENTO";setTimeout(()=>{if(token===this.voteToken)this.g.start(options);},900);}},100);
     update();
   }
   loadout(kind = this.garageKind || "sniper") {
@@ -305,12 +320,49 @@ export class UI {
   settings(tab = this.tab) {
     this.tab = tab;
     const s = this.p.settings;
+    const help={
+      preset:"Perfil geral de qualidade e desempenho.",
+      renderScale:"Resolução interna. Menor = mais FPS; maior = imagem mais nítida.",
+      shadows:"Qualidade e custo das sombras dinâmicas.",
+      textures:"Densidade dos detalhes visuais dos mapas.",
+      effects:"Traçantes, cabos, impactos e detalhes animados.",
+      particles:"Quantidade máxima de efeitos simultâneos.",
+      drawDistance:"Distância máxima renderizada pelo jogo.",
+      fov:"Campo de visão horizontal da câmera.",
+      fpsCap:"Limite de quadros por segundo.",
+      antialias:"Suaviza serrilhados usando supersampling.",
+      showFPS:"Exibe FPS e tempo de quadro durante a partida.",
+      cameraEffects:"Recoil visual e respostas de câmera.",
+      debug:"Mostra colisores, nós e dados técnicos.",
+      sensitivity:"Velocidade da câmera com o mouse.",
+      adsSensitivity:"Multiplicador de sensibilidade durante a mira.",
+      invertY:"Inverte o movimento vertical do mouse.",
+      crosshair:"Exibe o retículo fora da mira.",
+      hitmarker:"Confirma visualmente cada acerto.",
+      damageIndicator:"Mostra a direção do dano recebido.",
+      headBob:"Oscilação de câmera ao se mover.",
+      autoReload:"Recarrega automaticamente ao esvaziar o pente.",
+      crosshairSize:"Tamanho visual do retículo.",
+      crosshairOpacity:"Transparência do retículo.",
+      master:"Volume geral do jogo.",
+      weapon:"Volume de disparos e armas.",
+      effectsVolume:"Volume de impactos e habilidades.",
+      environment:"Volume do ambiente.",
+      ui:"Volume dos sons de interface.",
+      reduceMotion:"Reduz movimentos e transições da câmera.",
+      shake:"Intensidade do recoil e tremor visual.",
+      reduceFlashes:"Reduz flashes de impacto e disparo.",
+      highContrast:"Aumenta contraste da interface e dos elementos de combate.",
+      colorblind:"Paleta alternativa para leitura dos inimigos.",
+      uiScale:"Escala global da interface."
+    };
+    const labelBlock=(k,label)=>`<div class="setting-copy"><b>${label}</b><small>${help[k]||""}</small></div>`;
     const slider = (k, label, min, max, step) =>
-      `<label class="setting">${label}<span><output>${s[k]}</output><input data-setting="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${s[k]}"></span></label>`;
+      `<label class="setting setting-card">${labelBlock(k,label)}<span class="setting-control"><output>${s[k]}</output><input data-setting="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${s[k]}"></span></label>`;
     const check = (k, label) =>
-      `<label class="setting">${label}<input data-setting="${k}" type="checkbox" ${s[k] ? "checked" : ""}></label>`;
+      `<label class="setting setting-card">${labelBlock(k,label)}<input data-setting="${k}" type="checkbox" ${s[k] ? "checked" : ""}></label>`;
     const select = (k, label, opts) =>
-      `<label class="setting">${label}<select data-setting="${k}">${opts.map((v) => `<option value="${v}" ${s[k] === v ? "selected" : ""}>${v.toUpperCase()}</option>`).join("")}</select></label>`;
+      `<label class="setting setting-card">${labelBlock(k,label)}<select data-setting="${k}">${opts.map((v) => `<option value="${v}" ${String(s[k]).toLowerCase() === String(v).toLowerCase() ? "selected" : ""}>${String(v).toUpperCase()}</option>`).join("")}</select></label>`;
     let content = "";
     if (tab === "GRAPHICS")
       content =
@@ -382,7 +434,7 @@ export class UI {
         `<button id="reticle-settings" class="secondary">PERSONALIZAR RETÍCULO</button>`;
     if (tab === "DATA")
       content = `<div class="data-actions"><button class="primary" id="export">EXPORTAR PROGRESSO ↓</button><button class="secondary" id="import">IMPORTAR PROGRESSO ↑</button><button class="secondary" id="reset-settings">RESTAURAR CONFIGURAÇÕES</button><button class="danger" id="delete-progress">APAGAR PROGRESSO</button></div><p class="hint">Save v${CONFIG.SAVE_VERSION} · localStorage.<br>Importações são validadas antes da confirmação. Faça backups para trocar de navegador ou endereço local.</p>`;
-    const body = `<section class="page settings-page"><div class="eyebrow">AJUSTE AO SEU ESTILO</div><h2>CONFIGURAÇÕES<span class="accent">.</span></h2><div class="settings-layout"><aside class="settings-tabs">${["GRAPHICS", "CONTROLS", "GAMEPLAY", "AUDIO", "ACCESSIBILITY", "DATA"].map((t) => `<button data-tab="${t}" class="${tab === t ? "active" : ""}">${t}</button>`).join("")}<button id="settings-back" class="back">← VOLTAR</button></aside><div class="panel settings-content">${content}</div></div></section>`;
+    const body = `<section class="page settings-page"><div class="page-heading"><div><div class="eyebrow">SYSTEM / PERSONALIZAÇÃO</div><h2>CONFIGURAÇÕES<span class="accent">.</span></h2></div><div class="settings-status"><span><small>PERFIL</small><b>${s.preset}</b></span><span><small>RENDER</small><b>${Math.round(s.renderScale*100)}%</b></span><span><small>FPS</small><b>${s.fpsCap}</b></span></div></div><div class="settings-layout"><aside class="settings-tabs"><div class="settings-nav-title">CATEGORIAS</div>${["GRAPHICS", "CONTROLS", "GAMEPLAY", "AUDIO", "ACCESSIBILITY", "DATA"].map((t) => `<button data-tab="${t}" class="${tab === t ? "active" : ""}><span>${{GRAPHICS:"DISPLAY",CONTROLS:"INPUT",GAMEPLAY:"HUD",AUDIO:"SOUND",ACCESSIBILITY:"ACCESS",DATA:"SAVE"}[t]}</span>${t}</button>`).join("")}<button id="settings-back" class="back">← VOLTAR</button></aside><div class="panel settings-content"><div class="settings-content-head"><small>PAINEL ATUAL</small><strong>${tab}</strong><span>Alterações são salvas automaticamente neste navegador.</span></div><div class="settings-cards">${content}</div></div></div></section>`;
     if (this.settingOrigin === "pause") {
       this.el.hidden = false;
       this.el.innerHTML = body;
@@ -673,7 +725,7 @@ export class UI {
   }
   credits() {
     this.shell(
-      `<section class="page credits"><div class="eyebrow">FEITO PARA JOGAR LOCALMENTE</div><h2>${esc(CONFIG.NAME)}</h2><p>FPS de sniper com cenário geométrico, personagens e áudio procedural.<br>SKYBREAK é original. COMPOUND reproduz a planta procedural do mapa Compound do projeto OpenFire (MIT), mantendo dimensões, prédios, rampa, coberturas e texturas; props não interativos foram removidos e os jump pads formam a camada extra de movimentação.<br>Design e implementação: OpenAI Codex, sob direção do solicitante.</p><h3>TECNOLOGIA</h3><p>Three.js r170 — licença MIT, incluída em vendor/THREE-LICENSE.txt.<br>OpenFire Compound — código sob MIT, incluído em vendor/OPENFIRE-LICENSE.txt.<br>Kenney Prototype Textures e Blaster Kit — CC0 1.0, licenças incluídas em assets/openfire/KENNEY-PROTOTYPE-LICENSE.txt e assets/openfire/KENNEY-BLASTER-LICENSE.txt.<br>HTML, CSS, JavaScript, WebGL, Web Audio e localStorage.<br>Sem serviços externos, telemetria, contas ou assets remotos.</p><h3>CONTROLES PADRÃO</h3><p>WASD · mover / SHIFT · correr / SPACE · pular / CTRL · glide<br>Segurar Q · lançar e puxar grapple; soltar · retrair / E · dash / R · recarregar<br>F · trocar faca/sniper / C · inspecionar<br>Mouse esquerdo · tiro/golpe / direito · mira / TAB · placar / ESC · pausa</p><p class="hint">Jogo desenvolvido para teclado e mouse. Ranking e saves são locais.</p></section>`,
+      `<section class="page credits"><div class="eyebrow">FEITO PARA JOGAR LOCALMENTE</div><h2>${esc(CONFIG.NAME)}</h2><p>FPS de sniper com cenário geométrico, personagens e áudio procedural.<br>SKYBREAK é original. A biblioteca inclui COMPOUND e mais oito layouts derivados diretamente dos scripts-fonte do OpenFire (MIT), além de MERIDIAN STATION, HALCYON SPIRE e VESPER FOUNDRY derivados dos layouts-fonte do IONFALL (MIT). Pickups incompatíveis com o ZERO DISTANCE não são exibidos como itens falsos.<br>Design e implementação: OpenAI Codex, sob direção do solicitante.</p><h3>TECNOLOGIA</h3><p>Three.js r170 — licença MIT, incluída em vendor/THREE-LICENSE.txt.<br>OpenFire — código sob MIT, incluído em vendor/OPENFIRE-LICENSE.txt.<br>Kenney Prototype Textures, Blaster Kit e Car Kit — CC0 1.0, licenças incluídas em assets/openfire/.<br>IONFALL — código sob MIT, incluído em vendor/IONFALL-LICENSE.txt; layouts sci-fi reproduzidos proceduralmente a partir das fontes do projeto.<br>HTML, CSS, JavaScript, WebGL, Web Audio e localStorage.<br>Sem serviços externos, telemetria, contas ou assets remotos.</p><h3>CONTROLES PADRÃO</h3><p>WASD · mover / SHIFT · correr / SPACE · pular / CTRL · glide<br>Segurar Q · lançar e puxar grapple; soltar · retrair / E · dash / R · recarregar<br>F · trocar faca/sniper / C · inspecionar<br>Mouse esquerdo · tiro/golpe / direito · mira / TAB · placar / ESC · pausa</p><p class="hint">Jogo desenvolvido para teclado e mouse. Ranking e saves são locais.</p></section>`,
     );
   }
   hud() {

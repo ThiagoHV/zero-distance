@@ -1,0 +1,142 @@
+name: Finalize ZERO DISTANCE source import
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-zero-distance-final.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rebuild source tree from production
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://zero-distance-pi.vercel.app"
+          rm -rf src
+          mkdir -p src
+          paths=(
+            "assets/icons/mark.svg"
+            "css/game.css"
+            "index.html"
+            "js/ai/Bot.js"
+            "js/boot.js"
+            "js/config.js"
+            "js/core/Audio.js"
+            "js/core/Game.js"
+            "js/core/Input.js"
+            "js/core/Physics.js"
+            "js/effects/Effects.js"
+            "js/main.js"
+            "js/modes/MatchManager.js"
+            "js/patches/v21.js"
+            "js/player/Player.js"
+            "js/progression/PlayerProfile.js"
+            "js/ranking/RankSystem.js"
+            "js/systems/Flow.js"
+            "js/systems/Replay.js"
+            "js/systems/Rules.js"
+            "js/ui/Garage.js"
+            "js/ui/UI.js"
+            "js/weapons/Knife.js"
+            "js/weapons/Sniper.js"
+            "js/world/ArtDirection.js"
+            "js/world/Skybreak.js"
+            "js/world/Traversal.js"
+            "sw.js"
+            "vendor/THREE-LICENSE.txt"
+            "vendor/three.module.js"
+          )
+          for p in "${paths[@]}"; do
+            mkdir -p "src/$(dirname "$p")"
+            curl --fail --silent --show-error --location "$BASE/$p?github-final=2.1.2" -o "src/$p"
+          done
+
+          cat > src/package.json <<'EOF'
+          {
+            "name": "zero-distance",
+            "version": "2.0.0",
+            "private": true,
+            "type": "module",
+            "description": "FPS local de sniper sem dependências de rede em runtime",
+            "scripts": {
+              "test": "node --test tests/core.test.js"
+            }
+          }
+          EOF
+
+          cat > src/vercel.json <<'EOF'
+          {
+            "framework": null,
+            "buildCommand": "",
+            "installCommand": "",
+            "outputDirectory": ".",
+            "headers": [
+              {
+                "source": "/(.*)",
+                "headers": [
+                  {
+                    "key": "X-Content-Type-Options",
+                    "value": "nosniff"
+                  },
+                  {
+                    "key": "Referrer-Policy",
+                    "value": "strict-origin-when-cross-origin"
+                  }
+                ]
+              },
+              {
+                "source": "/sw.js",
+                "headers": [
+                  {
+                    "key": "Cache-Control",
+                    "value": "no-cache"
+                  }
+                ]
+              }
+            ]
+          }
+          EOF
+
+      - name: Validate complete source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          COUNT="$(find src -type f | wc -l | tr -d ' ')"
+          echo "Source files: $COUNT"
+          test "$COUNT" = "32"
+          SIZE="$(wc -c < src/vendor/three.module.js | tr -d ' ')"
+          echo "Three.js bytes: $SIZE"
+          test "$SIZE" = "691648"
+          test -s src/index.html
+          test -s src/js/config.js
+          test -s src/js/patches/v21.js
+          test -s src/js/systems/Replay.js
+          test -s src/js/modes/MatchManager.js
+          node --check src/js/config.js
+          node --check src/js/main.js
+          node --check src/js/patches/v21.js
+          node --check src/sw.js
+
+      - name: Commit snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .github/workflows/import-zero-distance.yml
+          rm -f .github/workflows/import-zero-distance-final.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          git config user.name "ThiagoHV"
+          git config user.email "258339022+ThiagoHV@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: import complete ZERO DISTANCE v2.1.2 source"
+          git push origin HEAD:main

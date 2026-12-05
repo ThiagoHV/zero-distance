@@ -1,4 +1,5 @@
 import { MODES, WEAPONS } from '../config.js';
+import { MAPS, resolveMapId } from '../world/MapCatalog.js';
 export const MODIFIERS = { standard: 'PADRÃO', lowGravity: 'BAIXA GRAVIDADE', overdrive: 'DASH TURBO', hotFloor: 'CHÃO PERIGOSO' };
 export const CHALLENGES = {
   precision: { name: 'CIRURGIÃO', description: 'Faça 5 headshots em 60 segundos.', duration: 60, goal: 5 },
@@ -7,7 +8,7 @@ export const CHALLENGES = {
 };
 export function normalizeOptions(raw = {}) {
   const integer = (v, min, max, fallback) => Number.isFinite(+v) ? Math.max(min, Math.min(max, Math.round(+v))) : fallback;
-  const o = { mode: Object.hasOwn(MODES, raw.mode) ? raw.mode : 'casual', difficulty: integer(raw.difficulty,0,5,2), bots: integer(raw.bots,0,20,6), score: integer(raw.score,1,100,15), minutes: integer(raw.minutes,1,20,5), modifier: Object.hasOwn(MODIFIERS, raw.modifier) ? raw.modifier : 'standard', challenge: Object.hasOwn(CHALLENGES, raw.challenge) ? raw.challenge : 'precision', seed: integer(raw.seed,1,2147483647,Math.floor(Math.random()*2147483646)+1), weapon: Object.hasOwn(WEAPONS,raw.weapon) ? raw.weapon : 'ranger' };
+  const o = { mode: Object.hasOwn(MODES, raw.mode) ? raw.mode : 'casual', difficulty: integer(raw.difficulty,0,5,2), bots: integer(raw.bots,0,20,6), score: integer(raw.score,1,100,15), minutes: integer(raw.minutes,1,20,5), modifier: Object.hasOwn(MODIFIERS, raw.modifier) ? raw.modifier : 'standard', challenge: Object.hasOwn(CHALLENGES, raw.challenge) ? raw.challenge : 'precision', seed: integer(raw.seed,1,2147483647,Math.floor(Math.random()*2147483646)+1), weapon: Object.hasOwn(WEAPONS,raw.weapon) ? raw.weapon : 'ranger', map: resolveMapId(raw.map) };
   if (o.mode === 'competitive') o.modifier = 'standard';
   if (o.mode !== 'sandbox') o.bots = Math.max(1,o.bots);
   if (o.mode === 'duel' && ![5,9,15,25].includes(o.score)) o.score = 5;

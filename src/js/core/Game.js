@@ -66,6 +66,8 @@ export class Game {
     sky.renderOrder = -1;
     sky.frustumCulled = false;
     this.scene.add(sky);
+    this.sky = sky;
+    this.applyWorldTheme();
     this.hitMeshes = [];
     this.actors = [];
     this.bots = [];
@@ -166,12 +168,12 @@ export class Game {
     this.camera.far = s.drawDistance;
     this.scene.fog.far = s.drawDistance * 0.88;
     this.scene.fog.near = s.drawDistance * 0.25;
-    this.world.stripes.visible = s.textures !== "low";
-    this.world.decor.forEach(
-      (m) =>
-        (m.count =
-          s.textures === "high" ? 36 : s.textures === "medium" ? 28 : 18),
-    );
+    if (this.world.stripes) this.world.stripes.visible = s.textures !== "low";
+    const detailCount = s.textures === "high" ? 36 : s.textures === "medium" ? 28 : 18;
+    this.world.decor.forEach((m) => {
+      if (typeof m.count === "number") m.count = Math.min(m.userData.maxCount || 36, detailCount);
+      m.visible = s.textures !== "low" || detailCount > 0;
+    });
     this.camera.updateProjectionMatrix();
     this.world.setDebug(s.debug);
     document.body.classList.toggle("contrast", s.highContrast);
@@ -194,6 +196,24 @@ export class Game {
       );
     this.resize();
   }
+  applyWorldTheme() {
+    const meta = this.world?.meta;
+    if (!meta) return;
+    this.scene.background.set(meta.fog);
+    this.scene.fog.color.set(meta.fog);
+    this.sun.color.set(meta.sun);
+    if (this.sky?.material?.uniforms) {
+      this.sky.material.uniforms.top.value.set(meta.skyTop);
+      this.sky.material.uniforms.bottom.value.set(meta.skyBottom);
+    }
+  }
+  loadMap(mapId) {
+    if (this.world?.id === mapId) return;
+    this.world?.dispose?.();
+    this.world = new Skybreak(this.scene, mapId);
+    this.applyWorldTheme();
+    this.applySettings();
+  }
   async start(options) {
     options = normalizeOptions({...options, weapon: options.weapon || this.profile.data.weapon});
     this.profile.data.weapon = options.weapon;
@@ -203,6 +223,7 @@ export class Game {
     this.ui.garage?.dispose();
     this.audio.start();
     this.clearBots();
+    this.loadMap(options.map);
     this.feed = [];
     this.recentDeaths = [];
     this.lastKiller = null;
@@ -217,7 +238,7 @@ export class Game {
     this.match = new MatchManager(this, options);
     this.actors = [this.player];
     this.player.reset(this.world.safeSpawn([]));
-    this.player.yaw = -0.6;
+    this.player.yaw = this.world.spawnYaw;
     this.player.pitch = 0;
     this.weapon.reset();
     this.prepareRound();
@@ -237,13 +258,13 @@ export class Game {
     this.player.reset(this.world.safeSpawn([])); this.player.yaw=-0.6;this.player.pitch=0;
     this.weapon.reset(); this.flow.reset(); this.feed=[]; this.lastKiller=null;
     this.effects.clear(); this.hitAt=this.hurtAt=this.medalAt=-10;
-    let count=m.mode==="duel"?1:isCourse(m)?0:isTargets(m)?7:m.mode==="survival"?3:m.options.bots;
+    let count=m.mode==="duel"?1:isCourse(m)?0:isTargets(m)?this.world.trainingTargets.length:m.mode==="survival"?3:m.options.bots;
     for(let i=0;i<count;i++)this.addBot(isTargets(m));
     if(isTargets(m)){
-      this.player.reset(new T.Vector3(24,0.1,31));this.player.yaw=0;
-      this.bots.forEach((b,i)=>{b.basePos=new T.Vector3(12+i*4,0.1,i===4?-36:8-(i%2)*8);b.reset(b.basePos);});
+      this.player.reset(this.world.trainingSpawn.clone());this.player.yaw=this.world.trainingYaw;
+      this.bots.forEach((b,i)=>{b.basePos=this.world.trainingTargets[i%this.world.trainingTargets.length].clone();b.reset(b.basePos);});
     }
-    if(isCourse(m)){this.player.reset(new T.Vector3(-44,0.1,-37));this.player.yaw=-Math.PI/2;}
+    if(isCourse(m)){this.player.reset(this.world.courseSpawn.clone());this.player.yaw=this.world.courseYaw;}
     this.world.rings.forEach(r=>r.visible=false);
   }
   spawnWave() {
@@ -291,7 +312,7 @@ export class Game {
   }
   damage(target, amount, killer, zone, distance) {
     if (this.match.phase === "countdown" || this.match.phase === "upgrade" || this.match.ended) return;
-    if (!target.alive || (target.spawnProtection > 0 && zone !== "fall"))
+    if (!target.alive || (target.spawnProtection > 0 && !["fall", "void", "water"].includes(zone)))
       return;
     target.hp -= amount;
     if (target.isPlayer) {
@@ -331,8 +352,8 @@ export class Game {
             );
       this.audio.play("death");
       this.deathInfo = {
-        killer: killer?.name || "SKYBREAK",
-        weapon: killer ? WEAPONS[killer.weapon]?.name || "SNIPER" : "QUEDA",
+        killer: killer?.name || this.world.meta.name,
+        weapon: killer ? WEAPONS[killer.weapon]?.name || "SNIPER" : zone === "water" ? "OCEANO" : zone === "void" ? "VOID" : "QUEDA",
         distance,
         zone,
       };
@@ -360,7 +381,7 @@ export class Game {
     if (this.recentDeaths.length > 6) this.recentDeaths.shift();
     this.feed.unshift({
       text:
-        (killer?.name || "SKYBREAK") +
+        (killer?.name || this.world.meta.name) +
         "  /  " +
         (killer?.isPlayer
           ? (this.weapon.melee ? this.weapon.knife.spec.name : this.weapon.spec.name)
@@ -427,7 +448,7 @@ export class Game {
     this.hook.visible = false;
     this.effects.clear();
     this.weapon.group.visible = false;
-    this.world.rings.forEach((r) => (r.visible = false));
+    this.world.rings?.forEach((r) => (r.visible = false));
     this.clearBots();
     this.ui.home();
   }

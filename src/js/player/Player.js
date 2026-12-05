@@ -42,6 +42,7 @@ export class Player {
     this.lastGrapple = -10;
     this.spawnProtection = 1.5;
     this.padCD = 0;
+    this.voidTime = 0;
     this.gliding = false;
     this.ads = false;
     this.deathTimer = 0;
@@ -233,7 +234,7 @@ export class Player {
     g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
     g.camera.getWorldDirection(this.pull);
     this.updateGrapple(dt);
-    this.gliding = i.held("glide") && !this.grounded && this.vel.y < 0;
+    this.gliding = i.held("glide") && !this.grounded && this.vel.y < 0 && !g.world.isVoidFall(this.pos);
     this.vel.y -= (this.gliding ? C.GLIDE_GRAVITY : C.GRAVITY) * (g.match?.options.modifier === "lowGravity" ? 0.5 : 1) * dt;
     if (this.gliding) {
       this.vel.y = Math.max(-C.GLIDE_SPEED, this.vel.y);
@@ -269,18 +270,30 @@ export class Player {
           Math.abs(this.pos.z - p.z) < 1.7 &&
           this.pos.y < 0.7
         ) {
-          this.vel.y = 24;
+          if (p.directional) {
+            this.vel.x = p.velocity.x;
+            this.vel.z = p.velocity.z;
+          }
+          this.vel.y = p.velocity?.y ?? 24;
           this.padCD = 1;
           this.grounded = false;
+          this.voidTime = 0;
           g.audio.play("pad");
+          g.toast(p.label || "JUMP PAD");
           break;
         }
-    if (
-      this.pos.y < -20 ||
-      Math.abs(this.pos.x) > 57 ||
-      Math.abs(this.pos.z) > 57
-    )
-      g.damage(this, 1000, null, "fall", 0);
+    if (g.world.waterAt(this.pos)) {
+      g.damage(this, 1000, null, "water", 0);
+      return;
+    }
+    if (g.world.isVoidFall(this.pos)) {
+      this.voidTime += dt;
+      this.gliding = false;
+      if (this.voidTime >= g.world.voidSeconds) {
+        g.damage(this, 1000, null, "void", 0);
+        return;
+      }
+    } else this.voidTime = 0;
     this.recoil *= Math.exp(-dt * 14);
     this.landKick *= Math.exp(-dt * 14);
     this.hurtKick *= Math.exp(-dt * 12);

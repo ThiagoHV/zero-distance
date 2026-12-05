@@ -2,9 +2,13 @@ import { addTraversal } from "./Traversal.js";
 import * as T from "../../vendor/three.module.js";
 import { dressArena, animateArena } from "./ArtDirection.js";
 import { Physics } from "../core/Physics.js";
+import { MAPS, resolveMapId } from "./MapCatalog.js";
+import { buildBreakwater, animateBreakwater } from "./Breakwater.js";
 export class Skybreak {
-  constructor(scene) {
+  constructor(scene, mapId = "skybreak") {
     this.scene = scene;
+    this.id = resolveMapId(mapId);
+    this.meta = MAPS[this.id];
     this.root = new T.Group();
     scene.add(this.root);
     this.physics = new Physics();
@@ -18,21 +22,86 @@ export class Skybreak {
     this.ray = new T.Raycaster();
     this.tmp = new T.Vector3();
     this.hits = [];
-    this.build();
-    addTraversal(this);
-    dressArena(this);
+    this.waterZones = [];
+    this.voidStartY = -2.5;
+    this.voidSeconds = 4;
+    this.aiBounds = { x: 52, z: 52 };
+    this.spawnYaw = -0.6;
+    this.courseYaw = -Math.PI / 2;
+    if (this.id === "breakwater") {
+      buildBreakwater(this);
+      this.connectNodes();
+    } else {
+      this.build();
+      addTraversal(this);
+      dressArena(this);
+    }
+    this.trainingSpawn ||= new T.Vector3(24, 0.1, 31);
+    this.trainingYaw ??= 0;
+    this.trainingTargets ||= Array.from({ length: 7 }, (_, i) =>
+      new T.Vector3(12 + i * 4, 0.1, i === 4 ? -36 : 8 - (i % 2) * 8),
+    );
+    this.courseSpawn ||= new T.Vector3(-44, 0.1, -37);
+    this.markNavigable();
     this.batchStatic();
   }
 
   update(time, settings) {
-    animateArena(this, time, settings);
+    if (this.id === "breakwater") animateBreakwater(this, time, settings);
+    else animateArena(this, time, settings);
+  }
+  pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD") {
+    const p = new T.Vector3(x, y, z);
+    p.velocity = new T.Vector3(vx, vy, vz);
+    p.directional = Math.abs(vx) + Math.abs(vz) > 0.01;
+    p.label = label;
+    this.pads.push(p);
+    this.node(x, y + 0.02, z, "JUMP_PAD");
+    return p;
+  }
+  connectNodes() {
+    for (const n of this.nodes) n.links.length = 0;
+    for (let i = 0; i < this.nodes.length; i++)
+      for (let j = i + 1; j < this.nodes.length; j++) {
+        const a = this.nodes[i], b = this.nodes[j], dist = a.pos.distanceTo(b.pos), dy = Math.abs(a.pos.y - b.pos.y);
+        if (dist < 15 && dy < 4 && this.visible(
+          a.pos.clone().add(new T.Vector3(0, 1.6, 0)),
+          b.pos.clone().add(new T.Vector3(0, 1.6, 0)),
+        )) { a.links.push(j); b.links.push(i); }
+      }
+  }
+  isWaterColumn(pos) {
+    return this.waterZones.some(z => pos.x >= z.minX && pos.x <= z.maxX && pos.z >= z.minZ && pos.z <= z.maxZ);
+  }
+  waterAt(pos) {
+    return this.waterZones.some(z => pos.x >= z.minX && pos.x <= z.maxX && pos.z >= z.minZ && pos.z <= z.maxZ && pos.y <= z.level);
+  }
+  isVoidFall(pos) {
+    return pos.y < this.voidStartY && !this.isWaterColumn(pos);
+  }
+  markNavigable() {
+    const seen = new Set(), components = [];
+    for (let start = 0; start < this.nodes.length; start++) {
+      if (seen.has(start)) continue;
+      const queue = [start], component = [];
+      seen.add(start);
+      while (queue.length) {
+        const i = queue.shift(); component.push(i);
+        for (const next of this.nodes[i].links) if (!seen.has(next)) { seen.add(next); queue.push(next); }
+      }
+      components.push(component);
+    }
+    const main = components.sort((a,b)=>b.length-a.length)[0] || [];
+    const mainSet = new Set(main);
+    this.nodes.forEach((n,i)=>n.navigable=mainSet.has(i));
   }
   nearestNode(pos) {
     let best = 0,
       d = Infinity;
     for (let i = 0; i < this.nodes.length; i++) {
-      const n = this.nodes[i],
-        dist = n.pos.distanceToSquared(pos);
+      const n = this.nodes[i];
+      if (n.navigable === false) continue;
+      const dist = n.pos.distanceToSquared(pos);
       if (dist < d) {
         d = dist;
         best = i;
@@ -209,8 +278,7 @@ export class Skybreak {
     ]) {
       this.box(x, 0.13, z, 2.6, 0.26, 2.6, 0xdfff77);
       this.box(x, 0.28, z, 1.8, 0.03, 1.8, 0x182b33, false);
-      this.pads.push(new T.Vector3(x, 0, z));
-      this.node(x, 0, z, "JUMP_PAD");
+      this.pad(x, 0, z, 0, 24, 0);
     }
     this.regions = [
       ["CENTRAL TOWER", 0, 10.3, 5],
@@ -380,8 +448,34 @@ export class Skybreak {
         m.position.copy(n.pos);
         this.debugGroup.add(m);
       }
-      this.scene.add(this.debugGroup);
+      this.root.add(this.debugGroup);
     }
     this.debugGroup.visible = enabled;
+  }
+  dispose() {
+    if (this.debugGroup?.parent) this.debugGroup.parent.remove(this.debugGroup);
+    if (this.root?.parent) this.root.parent.remove(this.root);
+    const geometries = new Set();
+    const materials = new Set();
+    this.root?.traverse?.((o) => {
+      if (o.geometry) geometries.add(o.geometry);
+      if (Array.isArray(o.material)) o.material.forEach(m => materials.add(m));
+      else if (o.material) materials.add(o.material);
+    });
+    geometries.add(this.sharedGeo);
+    for (const g of geometries) g?.dispose?.();
+    for (const m of materials) {
+      if (m?.map) m.map.dispose?.();
+      m?.dispose?.();
+    }
+    for (const tex of this.detailTextures || []) tex.dispose?.();
+    this.groundTexture?.dispose?.();
+    this.materials.clear();
+    this.physics.boxes.length = 0;
+    this.physics.grid.clear();
+    this.surfaces.length = 0;
+    this.nodes.length = 0;
+    this.spawns.length = 0;
+    this.pads.length = 0;
   }
 }

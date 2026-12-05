@@ -1,6 +1,7 @@
 import { KNIFE_SKINS, resolveKnifeSkin } from "../weapons/knives/KnifeSkins.js";
 import { Garage } from "./Garage.js";
-import { MODIFIERS, CHALLENGES, encodeChallenge, decodeChallenge, isCourse } from "../systems/Rules.js";
+import { MODIFIERS, CHALLENGES, encodeChallenge, decodeChallenge, isCourse, seededRandom } from "../systems/Rules.js";
+import { MAPS, BOT_VOTER_NAMES, usesMapVote, resolveMapId } from "../world/MapCatalog.js";
 import {
   CONFIG,
   WEAPONS,
@@ -43,6 +44,7 @@ export class UI {
       minutes: 5,
       modifier: "standard",
       challenge: "precision",
+      map: "skybreak",
     };
     this.tab = "GRAPHICS";
     this.settingOrigin = "home";
@@ -64,6 +66,7 @@ export class UI {
     });
   }
   shell(content, active = "") {
+    this.voteToken = (this.voteToken || 0) + 1;
     this.garage?.dispose(); this.garage=null;
     this.el.hidden = false;
     this.h.hidden = true;
@@ -106,7 +109,7 @@ export class UI {
   }
   home() {
     this.shell(
-      `<section class="hero"><div class="eyebrow"><span></span> PRECISÃO EM MOVIMENTO</div><h1>${esc(CONFIG.NAME.split(" ")[0])}<br><em>${esc(CONFIG.NAME.split(" ").slice(1).join(" "))}</em></h1><p>Uma arena. Nenhuma distância segura.<br>Domine o impulso. Acerte o impossível.</p><div class="hero-actions"><button class="primary" id="deploy">JOGAR AGORA <span>↗</span></button><button class="secondary" id="practice">TREINAR</button></div><div class="hero-meta"><span>01 / SKYBREAK</span><span>SNIPER ARENA · SINGLE PLAYER</span></div></section><aside class="map-card"><div class="eyebrow">ZONA DE OPERAÇÃO / 01</div><h2>SKYBREAK</h2><p>Acima do cânion.<br>Além do seu alcance.</p><div class="map-tags"><span>VERTICAL</span><span>LOW POLY</span><span>OFFLINE</span></div><div class="map-line"></div><small>GRAPPLE / DASH / GLIDE</small></aside><div class="home-bottom"><span>SEU RANK LOCAL <b>${rank(this.p.mmr)}</b> ${num(this.p.mmr)} MMR</span><span>PRÓXIMO NÍVEL <b>${num(this.p.xp)} XP</b></span></div>`,
+      `<section class="hero"><div class="eyebrow"><span></span> PRECISÃO EM MOVIMENTO</div><h1>${esc(CONFIG.NAME.split(" ")[0])}<br><em>${esc(CONFIG.NAME.split(" ").slice(1).join(" "))}</em></h1><p>Uma arena. Nenhuma distância segura.<br>Domine o impulso. Acerte o impossível.</p><div class="hero-actions"><button class="primary" id="deploy">JOGAR AGORA <span>↗</span></button><button class="secondary" id="practice">TREINAR</button></div><div class="hero-meta"><span>02 ARENAS</span><span>SNIPER MOVEMENT · SINGLE PLAYER</span></div></section><aside class="map-card"><div class="eyebrow">ROTAÇÃO DE MAPAS / 02</div><h2>SKYBREAK +<br>BREAKWATER</h2><p>Void vertical ou porto costeiro.<br>Rotas, jump pads e linhas de sniper.</p><div class="map-tags"><span>FLOW</span><span>VERTICAL</span><span>OFFLINE</span></div><div class="map-line"></div><small>GRAPPLE / DASH / GLIDE / JUMP PADS</small></aside><div class="home-bottom"><span>SEU RANK LOCAL <b>${rank(this.p.mmr)}</b> ${num(this.p.mmr)} MMR</span><span>PRÓXIMO NÍVEL <b>${num(this.p.xp)} XP</b></span></div>`,
       "play",
     );
     this.button("deploy", () => this.play());
@@ -123,6 +126,9 @@ export class UI {
       ![5, 9, 15, 25].includes(this.options.score)
     )
       this.options.score = 5;
+    this.options.map = resolveMapId(this.options.map);
+    const voteMode = usesMapVote(this.options.mode);
+    const selectedMap = MAPS[this.options.map];
     this.shell(
       `<section class="page"><div class="eyebrow">ESCOLHA SEU RITMO</div><h2>ENTRE NA ARENA<span class="accent">.</span></h2><div class="play-layout"><div class="mode-grid">${Object.entries(
         MODES,
@@ -133,7 +139,7 @@ export class UI {
         )
         .join(
           "",
-        )}</div><aside class="panel match-config"><div class="eyebrow">CONFIGURAR PARTIDA</div><h3>SKYBREAK</h3><label>NOME LOCAL<input id="player-name" maxlength="24" value="${esc(this.p.name)}"></label><label>DIFICULDADE<select id="difficulty" ${this.options.mode === "competitive" ? "disabled" : ""}>${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label><label>BOTS <output id="bot-count">${this.options.bots}</output><input id="bots" type="range" min="${this.options.mode === "sandbox" ? 0 : 1}" max="20" value="${this.options.bots}" ${["duel", "training", "movement"].includes(this.options.mode) ? "disabled" : ""}></label><div class="two"><label>${this.options.mode === "duel" ? "MELHOR DE" : "LIMITE DE KILLS"}<select id="score">${(this.options.mode === "duel" ? [5, 9, 15, 25] : [5, 9, 15, 25, 50]).map((n) => `<option ${n === this.options.score ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>MINUTOS<select id="minutes">${[1, 3, 5, 10, 20].map((n) => `<option ${n === this.options.minutes ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><label>SNIPER<select id="weapon">${Object.entries(
+        )}</div><aside class="panel match-config"><div class="eyebrow">CONFIGURAR PARTIDA</div><h3>${voteMode ? "MAPA POR VOTAÇÃO" : selectedMap.name}</h3>${voteMode?`<div class="map-vote-inline"><span>VOTAÇÃO ANTES DO AQUECIMENTO</span><strong>${Object.values(MAPS).map(m=>m.name).join(" × ")}</strong><small>Você e os bots votam como jogadores. O vencedor vira o mapa da partida.</small></div>`:`<label>MAPA<select id="map">${Object.values(MAPS).map(m=>`<option value="${m.id}" ${m.id===this.options.map?"selected":""}>${m.index} · ${m.name} — ${m.subtitle}</option>`).join("")}</select></label><div class="map-config-note"><strong>${selectedMap.name}</strong><span>${selectedMap.description}</span><small>${selectedMap.tags.join(" · ")}</small></div>`}<label>NOME LOCAL<input id="player-name" maxlength="24" value="${esc(this.p.name)}"></label><label>DIFICULDADE<select id="difficulty" ${this.options.mode === "competitive" ? "disabled" : ""}>${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label><label>BOTS <output id="bot-count">${this.options.bots}</output><input id="bots" type="range" min="${this.options.mode === "sandbox" ? 0 : 1}" max="20" value="${this.options.bots}" ${["duel", "training", "movement"].includes(this.options.mode) ? "disabled" : ""}></label><div class="two"><label>${this.options.mode === "duel" ? "MELHOR DE" : "LIMITE DE KILLS"}<select id="score">${(this.options.mode === "duel" ? [5, 9, 15, 25] : [5, 9, 15, 25, 50]).map((n) => `<option ${n === this.options.score ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>MINUTOS<select id="minutes">${[1, 3, 5, 10, 20].map((n) => `<option ${n === this.options.minutes ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><label>SNIPER<select id="weapon">${Object.entries(
         WEAPONS,
       )
         .map(
@@ -142,7 +148,7 @@ export class UI {
         )
         .join(
           "",
-        )}</select></label><p class="hint">${this.options.mode === "competitive" ? "MMR local. 60s de aquecimento antes da disputa contra bots. Abandonar conta como derrota." : this.options.mode === "training" ? "Alvos parados, móveis, rápidos, pequenos, distantes, aéreos e temporários." : this.options.mode === "sandbox" ? "No pause, adicione bots, mude a dificuldade e viaje pelo mapa." : "Teclado + mouse. ESC pausa toda a simulação."}</p><label>MODIFICADOR<select id="modifier" ${this.options.mode === "competitive" ? "disabled" : ""}>${Object.entries(MODIFIERS).map(([id,label])=>`<option value="${id}" ${id===(this.options.modifier||"standard")?"selected":""}>${label}</option>`).join("")}</select></label>${this.options.mode==="challenges"?`<label>DESAFIO<select id="challenge">${Object.entries(CHALLENGES).map(([id,c])=>`<option value="${id}" ${id===(this.options.challenge||"precision")?"selected":""}>${c.name}</option>`).join("")}</select></label><p class="hint">${CHALLENGES[this.options.challenge||"precision"].description}</p>`:""}<p class="hint">${["casual","deathmatch","duel","competitive","survival","hunt"].includes(this.options.mode) ? "Este modo começa com 60s de aquecimento + contagem 3, 2, 1. O aquecimento não dá XP nem altera o placar real." : "Este modo começa imediatamente, sem aquecimento."}</p><label>CÓDIGO DE DESAFIO<input id="challenge-code" maxlength="1500" placeholder="Cole um código ZD2-…"></label><div class="two"><button class="secondary" id="share-rules">GERAR CÓDIGO</button><button class="secondary" id="import-rules">APLICAR CÓDIGO</button></div><button class="primary full" id="start">${this.options.mode === "competitive" ? "FIND MATCH · LOCAL" : "INICIAR PARTIDA"} <span>↗</span></button></aside></div></section>`,
+        )}</select></label><p class="hint">${this.options.mode === "competitive" ? "MMR local. Votação de mapa, depois 60s de aquecimento. Abandonar conta como derrota." : this.options.mode === "training" ? "Alvos parados, móveis, rápidos, pequenos, distantes, aéreos e temporários." : this.options.mode === "sandbox" ? "No pause, adicione bots, mude a dificuldade e viaje pelo mapa." : "Teclado + mouse. ESC pausa toda a simulação."}</p><label>MODIFICADOR<select id="modifier" ${this.options.mode === "competitive" ? "disabled" : ""}>${Object.entries(MODIFIERS).map(([id,label])=>`<option value="${id}" ${id===(this.options.modifier||"standard")?"selected":""}>${label}</option>`).join("")}</select></label>${this.options.mode==="challenges"?`<label>DESAFIO<select id="challenge">${Object.entries(CHALLENGES).map(([id,c])=>`<option value="${id}" ${id===(this.options.challenge||"precision")?"selected":""}>${c.name}</option>`).join("")}</select></label><p class="hint">${CHALLENGES[this.options.challenge||"precision"].description}</p>`:""}<p class="hint">${["casual","deathmatch","duel","competitive","survival","hunt"].includes(this.options.mode) ? "Este modo começa com 60s de aquecimento + contagem 3, 2, 1. O aquecimento não dá XP nem altera o placar real." : "Este modo começa imediatamente, sem aquecimento."}</p><label>CÓDIGO DE DESAFIO<input id="challenge-code" maxlength="1500" placeholder="Cole um código ZD2-…"></label><div class="two"><button class="secondary" id="share-rules">GERAR CÓDIGO</button><button class="secondary" id="import-rules">APLICAR CÓDIGO</button></div><button class="primary full" id="start">${this.options.mode === "competitive" ? "FIND MATCH · LOCAL" : "INICIAR PARTIDA"} <span>↗</span></button></aside></div></section>`,
       "play",
     );
     this.el.querySelectorAll("[data-mode]").forEach(
@@ -158,6 +164,8 @@ export class UI {
         if (id === "bots")
           this.el.querySelector("#bot-count").textContent = e.target.value;
       };
+    const mapSelect=this.el.querySelector("#map");
+    if(mapSelect) mapSelect.onchange=(e)=>{this.options.map=resolveMapId(e.target.value);this.play();};
     this.el.querySelector("#weapon").onchange = (e) => {
       this.p.weapon = e.target.value;
       this.g.profile.save();
@@ -173,7 +181,52 @@ export class UI {
       const field=this.el.querySelector("#challenge-code");field.value=encodeChallenge({...this.options,weapon:this.p.weapon});field.select();this.g.toast("Código pronto. Copie e compartilhe as regras e a semente.");
     });
     this.button("import-rules",()=>{try{const options=decodeChallenge(this.el.querySelector("#challenge-code").value.trim());this.options=options;this.p.weapon=options.weapon;this.g.profile.save();this.play();this.g.toast("Regras aplicadas. Compare os resultados com seus amigos.");}catch(e){this.g.toast(e.message);}});
-    this.button("start", () => this.g.start({ ...this.options, weapon:this.p.weapon }));
+    this.button("start", () => {
+      const options={ ...this.options, weapon:this.p.weapon };
+      if(usesMapVote(options.mode)) this.mapVote(options);
+      else this.g.start(options);
+    });
+  }
+  mapVote(options) {
+    options={...options,map:resolveMapId(options.map)};
+    if(!options.seed) options.seed=Math.floor(Math.random()*2147483646)+1;
+    const maps=Object.values(MAPS), rng=seededRandom((options.seed^0x5f3759df)>>>0 || 1);
+    const botCount=options.mode==="duel"?1:Math.max(1,Math.min(BOT_VOTER_NAMES.length,options.bots||6));
+    const tallies=Object.fromEntries(maps.map(m=>[m.id,0]));
+    const events=[];
+    this.shell(`<section class="page map-vote-page"><div class="eyebrow">LOBBY LOCAL / ${MODES[options.mode]}</div><h2>VOTAÇÃO DE MAPA<span class="accent">.</span></h2><p class="map-vote-lead">Escolha uma arena. ${botCount} ${botCount===1?"bot vota":"bots votam"} como jogadores antes do aquecimento.</p><div class="map-vote-grid">${maps.map(m=>`<button class="map-vote-card" data-vote-map="${m.id}"><small>${m.index} / ${m.subtitle}</small><strong>${m.name}</strong><p>${m.description}</p><div>${m.tags.map(t=>`<span>${t}</span>`).join("")}</div><b data-vote-count="${m.id}">0 VOTOS</b></button>`).join("")}</div><div class="panel map-vote-status"><div><small>VOTAÇÃO ENCERRA EM</small><strong id="map-vote-time">6.0s</strong></div><div id="map-vote-feed">AGUARDANDO VOTOS…</div></div></section>`,"play");
+    const token=this.voteToken, endAt=performance.now()+Math.max(6000,1200+botCount*280);
+    let playerVote=null, finished=false;
+    const update=()=>{
+      if(token!==this.voteToken)return;
+      maps.forEach(m=>{const n=this.el.querySelector(`[data-vote-count="${m.id}"]`);if(n)n.textContent=`${tallies[m.id]} ${tallies[m.id]===1?"VOTO":"VOTOS"}`;});
+      this.el.querySelectorAll('[data-vote-map]').forEach(b=>b.classList.toggle('selected',b.dataset.voteMap===playerVote));
+      const feed=this.el.querySelector('#map-vote-feed');if(feed)feed.innerHTML=events.slice(-6).reverse().map(v=>`<span><b>${esc(v.name)}</b> → ${esc(MAPS[v.map].name)}</span>`).join('')||'AGUARDANDO VOTOS…';
+    };
+    this.el.querySelectorAll('[data-vote-map]').forEach(button=>button.onclick=()=>{
+      if(finished)return;
+      if(playerVote)tallies[playerVote]--;
+      playerVote=button.dataset.voteMap;tallies[playerVote]++;
+      events.push({name:this.p.name||"PLAYER",map:playerVote});update();
+    });
+    const botVotes=Array.from({length:botCount},(_,i)=>({name:BOT_VOTER_NAMES[i],map:maps[Math.floor(rng()*maps.length)].id}));
+    botVotes.forEach((vote,i)=>setTimeout(()=>{if(token!==this.voteToken||finished)return;tallies[vote.map]++;events.push(vote);update();},650+i*250));
+    const ticker=setInterval(()=>{
+      if(token!==this.voteToken||finished){clearInterval(ticker);return;}
+      const left=Math.max(0,(endAt-performance.now())/1000), node=this.el.querySelector('#map-vote-time');if(node)node.textContent=left.toFixed(1)+'s';
+      if(left<=0){
+        finished=true;clearInterval(ticker);
+        const best=Math.max(...Object.values(tallies)), tied=maps.filter(m=>tallies[m.id]===best);
+        const winner=(playerVote&&tied.some(m=>m.id===playerVote)?MAPS[playerVote]:tied[Math.floor(rng()*tied.length)]||maps[0]);
+        options.map=winner.id;
+        const title=this.el.querySelector('.map-vote-page h2');if(title)title.innerHTML=`${winner.name} VENCEU<span class="accent">.</span>`;
+        const status=this.el.querySelector('.map-vote-status');if(status)status.classList.add('resolved');
+        this.el.querySelectorAll('[data-vote-map]').forEach(b=>{b.disabled=true;b.classList.toggle('winner',b.dataset.voteMap===winner.id);});
+        const timer=this.el.querySelector('#map-vote-time');if(timer)timer.textContent='AQUECIMENTO';
+        setTimeout(()=>{if(token===this.voteToken)this.g.start(options);},900);
+      }
+    },100);
+    update();
   }
   loadout(kind = this.garageKind || "sniper") {
     this.garageKind=kind;
@@ -597,7 +650,7 @@ export class UI {
       r = g.result,
       s = g.match.stats;
     this.shell(
-      `<section class="page result"><div class="eyebrow">${MODES[g.match.mode]} / SKYBREAK ${r.aborted ? " / ENCERRADA ANTES DO FIM" : ""}</div><h2 class="result-title">${r.result === "WIN" ? "VITÓRIA" : r.result === "LOSS" ? "DERROTA" : "SESSÃO CONCLUÍDA"}<span class="accent">.</span></h2><p>+ ${r.xp} XP <span class="muted">/ NÍVEL ${g.profile.level}</span></p><div class="stats-grid">${[
+      `<section class="page result"><div class="eyebrow">${MODES[g.match.mode]} / ${g.world.meta.name} ${r.aborted ? " / ENCERRADA ANTES DO FIM" : ""}</div><h2 class="result-title">${r.result === "WIN" ? "VITÓRIA" : r.result === "LOSS" ? "DERROTA" : "SESSÃO CONCLUÍDA"}<span class="accent">.</span></h2><p>+ ${r.xp} XP <span class="muted">/ NÍVEL ${g.profile.level}</span></p><div class="stats-grid">${[
         ["KILLS", g.player.kills],
         ["DEATHS", g.player.deaths],
         ["K/D", (g.player.kills / Math.max(1, g.player.deaths)).toFixed(2)],
@@ -612,7 +665,7 @@ export class UI {
           "",
         )}</div><div class="panel result-coaching"><h3>PRÓXIMO PASSO</h3><p>${esc(r.tip||"")}</p><p>${r.previousAccuracy==null?"Primeira referência de precisão registrada.":`Precisão: ${(r.accuracy-r.previousAccuracy)>=0?"+":""}${(r.accuracy-r.previousAccuracy).toFixed(1)} pontos percentuais sobre suas últimas partidas.`}</p>${g.match.mode==="survival"?`<p>Você chegou à onda ${g.match.wave}.</p>`:""}</div>${g.match.mode === "competitive" ? `<div class="panel result-rating"><span>MMR ANTERIOR <b>${r.before}</b></span><strong>${r.delta >= 0 ? "+" : ""}${r.delta}</strong><span>NOVO MMR <b>${r.after}</b></span><h3>${rank(r.after)}</h3></div>` : ""}<div class="result-actions"><button class="primary" id="again">JOGAR NOVAMENTE ↗</button><button class="secondary" id="result-menu">VOLTAR AO MENU</button>${g.replay.best?'<button class="secondary" id="watch-replay">MELHOR JOGADA</button><button class="secondary" id="save-replay">SALVAR VÍDEO</button>':""}<button class="secondary" id="result-code">COMPARTILHAR DESAFIO</button><textarea id="result-challenge-code" readonly hidden aria-label="Código de desafio"></textarea></div></section>`,
     );
-    this.button("again", () => g.start(g.match.options));
+    this.button("again", () => usesMapVote(g.match.mode) ? this.mapVote(g.match.options) : g.start(g.match.options));
     this.button("result-menu", () => g.menu());
     this.button("watch-replay",()=>g.replay.play());
     this.button("save-replay",()=>g.replay.play(true));
@@ -630,7 +683,7 @@ export class UI {
       m = g.match;
     this.h.hidden = false;
     if (!this.hudReady) {
-      this.h.innerHTML = `<div class="hud-top"><div><small>SKYBREAK / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / PRECISION OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small>INTEGRIDADE</small><strong id="health"></strong><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">SIGNAL LOST / SKYBREAK</span><div class="death-title">ELIMINADO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>TIRO DE</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">REPOSICIONE. RESPIRE. ACERTE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
+      this.h.innerHTML = `<div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / PRECISION OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small>INTEGRIDADE</small><strong id="health"></strong><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">SIGNAL LOST / <span id="death-map"></span></span><div class="death-title">ELIMINADO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>ELIMINADO POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">REPOSICIONE. RESPIRE. ACERTE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
       this.hudReady = true;
       this.nodes = {};
       this.h.querySelectorAll("[id]").forEach((n) => (this.nodes[n.id] = n));
@@ -747,6 +800,7 @@ export class UI {
           ? "GRAPPLE"
           : Math.hypot(p.vel.x, p.vel.z).toFixed(1) + " m/s",
     );
+    text("hud-map", g.world.meta.name);
     text("hud-mode", MODES[m.mode]);
     text(
       "hud-score",
@@ -755,7 +809,7 @@ export class UI {
         : `${p.kills} K / ${p.deaths} D`,
     );
     const sec = m.phase !== "playing" ? m.phaseLeft : m.mode === "hunt" ? m.huntLeft : m.mode === "challenges" ? Math.max(0,CHALLENGES[m.options.challenge].duration-m.time) : ["sandbox", "movement", "survival"].includes(m.mode) ? m.time : Math.max(0,m.duration-m.time);
-    text("phase-banner",m.phase === "warmup" ? `AQUECIMENTO · ${Math.ceil(m.phaseLeft)}s · SEM PONTUAÇÃO` : m.phase === "countdown" ? `${Math.max(1,Math.ceil(m.phaseLeft))}` : m.time < 1.4 ? "VALENDO!" : "");
+    text("phase-banner",m.phase === "warmup" ? `AQUECIMENTO · ${g.world.meta.name} · ${Math.ceil(m.phaseLeft)}s · SEM PONTUAÇÃO` : m.phase === "countdown" ? `${Math.max(1,Math.ceil(m.phaseLeft))}` : m.time < 1.4 ? "VALENDO!" : "");
     n["phase-banner"].classList.toggle("countdown",m.phase === "countdown");
     text("flow-combo",g.flow.combo>=2&&g.time<g.flow.until?`FLOW ×${g.flow.combo} · ${g.flow.moves.map(a=>a.name.toUpperCase()).join(" → ")}`:"");
     text("rival-status",m.rival?`RIVAL: ${m.rival} · ${m.rivals.get(m.rival)} ABATES EM VOCÊ`:"");
@@ -809,7 +863,7 @@ export class UI {
         .map((f) => `<div>${esc(f.text)}</div>`)
         .join("");
       if (g.input.held("scoreboard"))
-        n.scoreboard.innerHTML = `<div class="panel"><h3>SKYBREAK / PLACAR LOCAL</h3><table><thead><tr><th>PLAYER</th><th>KILLS</th><th>DEATHS</th><th>K/D</th><th>SCORE</th></tr></thead><tbody>${[
+        n.scoreboard.innerHTML = `<div class="panel"><h3>${g.world.meta.name} / PLACAR LOCAL</h3><table><thead><tr><th>PLAYER</th><th>KILLS</th><th>DEATHS</th><th>K/D</th><th>SCORE</th></tr></thead><tbody>${[
           ...g.actors,
         ]
           .sort((a, b) => b.kills - a.kills)
@@ -824,16 +878,21 @@ export class UI {
     n["death-screen"].style.display = p.alive ? "none" : "grid";
     if (!p.alive) {
       const d = g.deathInfo;
+      text("death-map", g.world.meta.name);
       text("death-name", d.killer);
-      text("death-weapon", d.weapon + " / BOLT ACTION");
-      text("death-distance", d.distance.toFixed(1) + " m");
+      text("death-weapon", ["void","water","fall"].includes(d.zone) ? d.weapon : d.weapon + " / BOLT ACTION");
+      text("death-distance", ["void","water","fall"].includes(d.zone) ? "—" : d.distance.toFixed(1) + " m");
       text(
         "death-zone",
         d.zone === "head"
           ? "HEADSHOT"
-          : d.zone === "fall"
-            ? "QUEDA"
-            : "BODYSHOT",
+          : d.zone === "void"
+            ? "VOID"
+            : d.zone === "water"
+              ? "MAR"
+              : d.zone === "fall"
+                ? "QUEDA"
+                : "BODYSHOT",
       );
       text(
         "death-state",
@@ -849,11 +908,15 @@ export class UI {
         100 * (1 - Math.max(0, p.deathTimer) / CONFIG.RESPAWN_TIME) + "%";
       text(
         "death-tip",
-        d.zone === "fall"
-          ? "Use glide para controlar a queda."
-          : d.distance > 30
-            ? "Quebre a linha de visão antes de reposicionar."
-            : "Combine dash e cobertura para negar o próximo tiro.",
+        d.zone === "void"
+          ? "Você saiu da arena. Procure uma rota de retorno antes da borda desaparecer."
+          : d.zone === "water"
+            ? "O oceano é limite letal. Use as pontes, pads e o grapple para retornar."
+            : d.zone === "fall"
+              ? "Use glide para controlar quedas dentro da arena."
+              : d.distance > 30
+                ? "Quebre a linha de visão antes de reposicionar."
+                : "Combine dash e cobertura para negar o próximo tiro.",
       );
     }
     n.tutorial.style.display = this.p.tutorial ? "none" : "block";

@@ -177,6 +177,7 @@ export class Bot {
       exposedAt: this.g.time,
       grounded: false,
       stuck: 0,
+      voidTime: 0,
       windup: 0,
       hitPulse: 0,
       shotKick: 0,
@@ -291,6 +292,7 @@ export class Bot {
           this.personality === "CAMPER" || this.personality === "SHARPSHOOTER";
         const choices = g.world.nodes.filter(
           (n) =>
+            n.navigable !== false &&
             n.pos.distanceTo(this.pos) > 8 &&
             (!high || n.tag === "HIGH_GROUND"),
         );
@@ -426,16 +428,17 @@ export class Bot {
         this.dir.z += (this.pos.z - a.pos.z) * 1.4;
       }
     }
-    if (Math.abs(this.pos.x + this.dir.x * 2) > 52)
+    const aiBounds = g.world.aiBounds || { x: 52, z: 52 };
+    if (Math.abs(this.pos.x + this.dir.x * 2) > aiBounds.x)
       this.dir.x = -Math.sign(this.pos.x);
-    if (Math.abs(this.pos.z + this.dir.z * 2) > 52)
+    if (Math.abs(this.pos.z + this.dir.z * 2) > aiBounds.z)
       this.dir.z = -Math.sign(this.pos.z);
-    if (this.grounded && this.pos.y > 2 && this.dir.lengthSq() > 0.01) {
-      this.previous.copy(this.pos).addScaledVector(this.dir, 1);
-      this.previous.y += 0.3;
+    if (this.grounded && this.dir.lengthSq() > 0.01) {
+      this.previous.copy(this.pos).addScaledVector(this.dir, 1.15);
+      this.previous.y += 0.45;
       this.shotDirection.set(0, -1, 0);
-      if (!g.world.cast(this.previous, this.shotDirection, 2)) {
-        this.dir.multiplyScalar(-0.5);
+      if (!g.world.cast(this.previous, this.shotDirection, 2.4)) {
+        this.dir.multiplyScalar(-0.55);
         this.routeTime = 0;
       }
     }
@@ -459,17 +462,25 @@ export class Bot {
         Math.abs(this.pos.x - pad.x) < 1.5 &&
         Math.abs(this.pos.z - pad.z) < 1.5
       ) {
-        this.vel.y = 23;
+        if (pad.directional) {
+          this.vel.x = pad.velocity.x;
+          this.vel.z = pad.velocity.z;
+        }
+        this.vel.y = pad.velocity?.y ?? 23;
+        this.voidTime = 0;
         break;
       }
-    if (
-      this.pos.y < -10 ||
-      Math.abs(this.pos.x) > 55 ||
-      Math.abs(this.pos.z) > 55
-    ) {
-      g.damage(this, 1000, null, "fall", 0);
+    if (g.world.waterAt(this.pos)) {
+      g.damage(this, 1000, null, "water", 0);
       return;
     }
+    if (g.world.isVoidFall(this.pos)) {
+      this.voidTime += dt;
+      if (this.voidTime >= g.world.voidSeconds) {
+        g.damage(this, 1000, null, "void", 0);
+        return;
+      }
+    } else this.voidTime = 0;
     this.animate(dt);
   }
   prepareShot() {

@@ -273,6 +273,7 @@ export class MatchManager {
     p.history.unshift({
       date: Date.now(),
       mode: this.mode,
+      map: this.options.map,
       result,
       kills: g.player.kills,
       deaths: g.player.deaths,
@@ -284,9 +285,15 @@ export class MatchManager {
     });
     p.history = p.history.slice(0, 50);
     if (this.mode === "movement" && this.checkpoint === 6 && this.options.modifier === "standard") {
-      if (!p.records.movement || this.time < p.records.movement) {
-        p.records.movement = this.time;
-        p.ghost = { time: this.time, frames: this.ghostFrames };
+      const map=this.options.map;
+      p.records.movementByMap ||= { skybreak: p.records.movement || 0, breakwater: 0 };
+      p.ghosts ||= {};
+      const best=p.records.movementByMap[map] || 0;
+      if (!best || this.time < best) {
+        p.records.movementByMap[map] = this.time;
+        p.records.movement = Math.min(...Object.values(p.records.movementByMap).filter(Boolean));
+        p.ghosts[map] = { map, time: this.time, frames: this.ghostFrames };
+        if(map==="skybreak") p.ghost=p.ghosts[map];
       }
     }
     if (this.mode === "training")

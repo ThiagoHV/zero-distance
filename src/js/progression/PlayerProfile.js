@@ -1,6 +1,7 @@
 import { resolveKnifeSkin } from "../weapons/knives/KnifeSkins.js";
 import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES } from "../config.js";
 import { rank } from "../ranking/RankSystem.js";
+import { MAP_IDS, resolveMapId } from "../world/MapCatalog.js";
 export const SAVE_KEY = "zero-distance.v1";
 export const freshProfile = () => ({
   saveVersion: CONFIG.SAVE_VERSION,
@@ -13,12 +14,13 @@ export const freshProfile = () => ({
   knifeSkin: "default",
   mastery: {},
   ghost: null,
+  ghosts: {},
   xp: 0,
   mmr: 600,
   highestMMR: 600,
   tutorial: false,
   history: [],
-  records: { movement: 0, training: 0 },
+  records: { movement: 0, training: 0, movementByMap: { skybreak: 0, breakwater: 0 } },
   presets: [],
   stats: {
     matches: 0,
@@ -69,8 +71,22 @@ export function validateSave(x) {
       if (!Array.isArray(frame) || frame.length !== 5 || frame.some(v => !Number.isFinite(v) || Math.abs(v) > 100000) || frame[0] <= previous) throw Error("Trajeto inválido.");
       previous = frame[0]; return [...frame];
     });
-    d.ghost = { time: x.ghost.time, frames };
+    d.ghost = { map: resolveMapId(x.ghost.map), time: x.ghost.time, frames };
   }
+  if (x.ghosts && typeof x.ghosts === "object" && !Array.isArray(x.ghosts)) {
+    for (const id of MAP_IDS) {
+      const ghost=x.ghosts[id];
+      if (ghost == null) continue;
+      if (!Number.isFinite(ghost.time) || ghost.time <= 0 || !Array.isArray(ghost.frames) || ghost.frames.length > 6000) throw Error("Fantasma inválido.");
+      let previous=-1;
+      const frames=ghost.frames.map(frame=>{
+        if (!Array.isArray(frame) || frame.length !== 5 || frame.some(v=>!Number.isFinite(v)||Math.abs(v)>100000) || frame[0] <= previous) throw Error("Trajeto inválido.");
+        previous=frame[0]; return [...frame];
+      });
+      d.ghosts[id]={map:id,time:ghost.time,frames};
+    }
+  }
+  if (d.ghost && !d.ghosts[d.ghost.map]) d.ghosts[d.ghost.map]=d.ghost;
   d.weapon = x.weapon;
   d.skin = x.skin;
   if (
@@ -148,7 +164,7 @@ export function validateSave(x) {
       !["WIN", "LOSS", "COMPLETE"].includes(h.result)
     )
       throw Error("Histórico inválido.");
-    const r = { date: h.date, mode: h.mode.slice(0, 24), result: h.result };
+    const r = { date: h.date, mode: h.mode.slice(0, 24), map: resolveMapId(h.map), result: h.result };
     for (const k of [
       "kills",
       "deaths",
@@ -169,6 +185,12 @@ export function validateSave(x) {
     const v = x.records?.[k] ?? 0;
     if (!Number.isFinite(v) || v < 0) throw Error("Recorde inválido.");
     d.records[k] = v;
+  }
+  for (const id of MAP_IDS) {
+    const fallback=id==="skybreak"?d.records.movement:0;
+    const v=x.records?.movementByMap?.[id] ?? fallback;
+    if (!Number.isFinite(v) || v < 0) throw Error("Recorde de mapa inválido.");
+    d.records.movementByMap[id]=v;
   }
   d.presets = Array.isArray(x.presets)
     ? x.presets.slice(0, 5).map((v) => {

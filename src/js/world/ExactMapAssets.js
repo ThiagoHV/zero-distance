@@ -1,9 +1,9 @@
 import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
-import { MeshoptDecoder } from "../../vendor/meshopt_decoder.module.js";
+import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
 
-const BLOB_BASE="https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/maps/";
-const URLS=Object.freeze({
+const BLOB_BASE="https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/exact-v3.1/";
+const DIRECT=Object.freeze({
   breakwater:BLOB_BASE+"compound.glb",
   arena:BLOB_BASE+"arena.glb",
   facility:BLOB_BASE+"facility.glb",
@@ -14,111 +14,168 @@ const URLS=Object.freeze({
   meridian:BLOB_BASE+"station.glb",
   spire:BLOB_BASE+"spire.glb",
   foundry:BLOB_BASE+"foundry.glb",
+  resoforge:BLOB_BASE+"resoforge.glb",
+  simantiras:BLOB_BASE+"simantiras.glb",
 });
 const OPENFIRE=new Set(["breakwater","arena","facility","highlands","warehouse","ruins","wasteland"]);
-const loader=new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder);
-const cache=new Map();
+const EXTERNAL=new Set(["resoforge","simantiras"]);
+const loader=new GLTFLoader(),cache=new Map(),MAX_SCENE_CACHE=3;
+
+function sceneActive(scene){return !!scene?.parent?.parent;}
+function disposeSource(scene){
+  scene?.removeFromParent?.();
+  const geos=new Set(),mats=new Set(),tex=new Set();
+  scene?.traverse?.(o=>{
+    if(o.geometry)geos.add(o.geometry);
+    for(const m of [o.material].flat().filter(Boolean)){
+      mats.add(m);
+      for(const k of ["map","normalMap","roughnessMap","metalnessMap","emissiveMap","aoMap","alphaMap"])if(m[k])tex.add(m[k]);
+    }
+  });
+  geos.forEach(g=>g.dispose?.());mats.forEach(m=>m.dispose?.());tex.forEach(t=>t.dispose?.());
+}
+function trimCache(currentId){
+  if(cache.size<=MAX_SCENE_CACHE)return;
+  for(const [id,entry] of [...cache]){
+    if(cache.size<=MAX_SCENE_CACHE)break;
+    if(id===currentId||!entry.scene||sceneActive(entry.scene))continue;
+    cache.delete(id);disposeSource(entry.scene);
+  }
+}
 
 function sourceFor(id){
-  if(!URLS[id])return Promise.reject(new Error("Exact map asset missing: "+id));
-  if(!cache.has(id))cache.set(id,new Promise((resolve,reject)=>{
-    loader.load(URLS[id],g=>{
-      g.scene.updateMatrixWorld(true);
-      resolve(g.scene);
-    },undefined,reject);
-  }));
-  return cache.get(id);
+  if(cache.has(id)){
+    const entry=cache.get(id);cache.delete(id);cache.set(id,entry);return entry.promise;
+  }
+  const entry={scene:null,promise:null};
+  entry.promise=(async()=>{
+    if(!DIRECT[id])throw new Error("Exact map asset missing: "+id);
+    const scene=(await loader.loadAsync(DIRECT[id])).scene;
+    if(EXTERNAL.has(id)){
+      scene.rotation.x=-Math.PI/2;
+      scene.updateMatrixWorld(true);
+      const b=new T.Box3().setFromObject(scene),c=b.getCenter(new T.Vector3());
+      scene.position.x-=c.x;scene.position.z-=c.z;
+    }
+    scene.updateMatrixWorld(true);entry.scene=scene;trimCache(id);return scene;
+  })().catch(err=>{cache.delete(id);throw err;});
+  cache.set(id,entry);return entry.promise;
 }
-function proxyMaterial(){
-  return new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:T.DoubleSide});
-}
+function proxyMaterial(){return new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:T.DoubleSide});}
 function physicsBox(w,size,pos){
   const mesh=new T.Mesh(new T.BoxGeometry(Math.max(.02,size.x),Math.max(.02,size.y),Math.max(.02,size.z)),proxyMaterial());
-  mesh.position.copy(pos);
-  mesh.userData.physicsProxy=true;
-  w.root.add(mesh);
-  w.physics.add(mesh);
-  return mesh;
+  mesh.position.copy(pos);mesh.userData.physicsProxy=true;w.root.add(mesh);w.physics.add(mesh);return mesh;
 }
 function stairCollision(w,mesh){
-  const geo=mesh.geometry;
-  geo.computeBoundingBox();
-  const bb=geo.boundingBox;
-  if(!bb)return false;
-  const size=bb.getSize(new T.Vector3()),center=bb.getCenter(new T.Vector3());
-  const q=mesh.getWorldQuaternion(new T.Quaternion());
-  const ax=new T.Vector3(1,0,0).applyQuaternion(q);
-  const ay=new T.Vector3(0,1,0).applyQuaternion(q);
-  const az=new T.Vector3(0,0,1).applyQuaternion(q);
-  const xTilt=Math.abs(ax.y),zTilt=Math.abs(az.y);
-  if(Math.max(xTilt,zTilt)<.035)return false;
-  const localRun=zTilt>=xTilt?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
-  const run=zTilt>=xTilt?size.z:size.x;
-  const width=zTilt>=xTilt?size.x:size.z;
-  const thick=size.y;
-  const a=center.clone().addScaledVector(localRun,-run*.5).applyMatrix4(mesh.matrixWorld);
-  const b=center.clone().addScaledVector(localRun,run*.5).applyMatrix4(mesh.matrixWorld);
-  const up=ay.normalize().multiplyScalar(thick*.5);
-  const ta=a.clone().add(up),tb=b.clone().add(up);
-  let low=ta,high=tb;
-  if(ta.y>tb.y){low=tb;high=ta;}
-  const rise=high.y-low.y;
-  if(rise<.08)return false;
-  const dx=high.x-low.x,dz=high.z-low.z,horiz=Math.hypot(dx,dz);
-  if(horiz<.08)return false;
+  const geo=mesh.geometry;geo.computeBoundingBox();const bb=geo.boundingBox;if(!bb)return false;
+  const size=bb.getSize(new T.Vector3()),center=bb.getCenter(new T.Vector3()),q=mesh.getWorldQuaternion(new T.Quaternion());
+  const ax=new T.Vector3(1,0,0).applyQuaternion(q),ay=new T.Vector3(0,1,0).applyQuaternion(q),az=new T.Vector3(0,0,1).applyQuaternion(q);
+  const xTilt=Math.abs(ax.y),zTilt=Math.abs(az.y);if(Math.max(xTilt,zTilt)<.035)return false;
+  const localRun=zTilt>=xTilt?new T.Vector3(0,0,1):new T.Vector3(1,0,0),run=zTilt>=xTilt?size.z:size.x,width=zTilt>=xTilt?size.x:size.z,thick=size.y;
+  const a=center.clone().addScaledVector(localRun,-run*.5).applyMatrix4(mesh.matrixWorld),b=center.clone().addScaledVector(localRun,run*.5).applyMatrix4(mesh.matrixWorld),up=ay.normalize().multiplyScalar(thick*.5);
+  let low=a.clone().add(up),high=b.clone().add(up);if(low.y>high.y)[low,high]=[high,low];
+  const rise=high.y-low.y;if(rise<.08)return false;
+  const dx=high.x-low.x,dz=high.z-low.z,horiz=Math.hypot(dx,dz);if(horiz<.08)return false;
   const steps=Math.max(2,Math.ceil(rise/.28)),seg=horiz/steps,base=low.y-.035;
   for(let i=0;i<steps;i++){
-    const f=(i+.5)/steps,top=low.y+rise*(i+1)/steps;
-    const cx=low.x+dx*f,cz=low.z+dz*f,h=Math.max(.04,top-base);
-    const sx=Math.abs(dx)>=Math.abs(dz)?seg+.08:width;
-    const sz=Math.abs(dx)>=Math.abs(dz)?width:seg+.08;
-    physicsBox(w,new T.Vector3(sx,h,sz),new T.Vector3(cx,base+h*.5,cz));
-    w.node(cx,top+.03,cz,"HIGH_GROUND");
+    const f=(i+.5)/steps,top=low.y+rise*(i+1)/steps,cx=low.x+dx*f,cz=low.z+dz*f,h=Math.max(.04,top-base);
+    const sx=Math.abs(dx)>=Math.abs(dz)?seg+.08:width,sz=Math.abs(dx)>=Math.abs(dz)?width:seg+.08;
+    physicsBox(w,new T.Vector3(sx,h,sz),new T.Vector3(cx,base+h*.5,cz));w.node(cx,top+.03,cz,"HIGH_GROUND");
   }
   return true;
-}
-function registerOpenFireCollision(w,root){
-  root.updateMatrixWorld(true);
-  root.traverse(o=>{
-    if(!o.isMesh||!o.geometry)return;
-    o.userData.exactMapAsset=true;
-    o.castShadow=true;
-    o.receiveShadow=true;
-    w.surfaces.push(o);
-    if(!stairCollision(w,o))w.physics.add(o);
-  });
 }
 function prepareVisual(id,root){
   root.userData.exactMapRoot=true;
   root.traverse(o=>{
-    if(!o.isMesh)return;
     o.userData.exactMapAsset=true;
-    o.frustumCulled=true;
-    if(OPENFIRE.has(id)){o.castShadow=true;o.receiveShadow=true;}
-    else{o.castShadow=false;o.receiveShadow=true;}
+    if(!o.isMesh||!o.geometry)return;
+    o.frustumCulled=true;o.receiveShadow=true;
+    o.castShadow=OPENFIRE.has(id)||id==="resoforge";
     const mats=Array.isArray(o.material)?o.material:[o.material];
-    for(const m of mats){
-      if(!m)continue;
-      if(m.map)m.map.colorSpace=T.SRGBColorSpace;
-      if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;
+    for(const m of mats){if(!m)continue;if(m.map)m.map.colorSpace=T.SRGBColorSpace;if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;}
+    if(o.isLight){
+      if(o.isDirectionalLight)o.castShadow=true;
+      if("decay" in o)o.decay=2;
     }
   });
 }
-export function attachExactMap(w,id,{openfireCollision=false}={}){
+function registerOpenFireCollision(w,root){
+  root.updateMatrixWorld(true);
+  root.traverse(o=>{if(!o.isMesh||!o.geometry)return;w.surfaces.push(o);if(!stairCollision(w,o))w.physics.add(o);});
+}
+function mergedCollisionGeometry(root){
+  const geos=[];
+  root.updateMatrixWorld(true);
+  root.traverse(o=>{
+    if(!o.isMesh||!o.geometry?.attributes?.position)return;
+    let g=o.geometry.clone();
+    g.applyMatrix4(o.matrixWorld);
+    if(g.index){const n=g.toNonIndexed();g.dispose();g=n;}
+    for(const name of Object.keys(g.attributes))if(name!=="position")g.deleteAttribute(name);
+    geos.push(g);
+  });
+  if(!geos.length)return null;
+  const merged=mergeGeometries(geos,false);
+  for(const g of geos)g.dispose();
+  if(!merged)return null;
+  return merged;
+}
+function walkableHits(w,bbox,id){
+  const size=bbox.getSize(new T.Vector3()),down=new T.Vector3(0,-1,0),dirs=[new T.Vector3(1,0,0),new T.Vector3(-1,0,0),new T.Vector3(0,0,1),new T.Vector3(0,0,-1)];
+  const step=id==="resoforge"?Math.max(.7,Math.min(size.x,size.z)/11):Math.max(5,Math.min(size.x,size.z)/13),points=[];
+  const x0=bbox.min.x+step*.65,x1=bbox.max.x-step*.65,z0=bbox.min.z+step*.65,z1=bbox.max.z-step*.65;
+  for(let x=x0;x<=x1;x+=step)for(let z=z0;z<=z1;z+=step){
+    const hit=w.physics.raycast(new T.Vector3(x,bbox.max.y+5,z),down,size.y+12);
+    if(!hit||hit.normal?.y<.45)continue;
+    const p=hit.point.clone();p.y+=.06;
+    let clear=true;
+    for(const d of dirs)if(w.physics.raycast(new T.Vector3(p.x,p.y+.9,p.z),d,.55)){clear=false;break;}
+    if(clear)points.push(p);
+  }
+  return points;
+}
+function farthest(points,count){
+  if(!points.length)return [];
+  const chosen=[points.reduce((a,b)=>a.lengthSq()>b.lengthSq()?a:b)];
+  while(chosen.length<Math.min(count,points.length)){
+    let best=null,score=-1;
+    for(const p of points){if(chosen.includes(p))continue;let d=Infinity;for(const q of chosen)d=Math.min(d,p.distanceToSquared(q));if(d>score){score=d;best=p;}}
+    if(!best)break;chosen.push(best);
+  }
+  return chosen;
+}
+function configureExternal(w,root,id){
+  root.traverse(o=>{if(o.isMesh)w.surfaces.push(o);});
+  const merged=mergedCollisionGeometry(root);if(!merged)throw new Error("No collision geometry for "+id);
+  w.physics.setTriangleCollider(merged);
+  const bbox=new T.Box3().setFromObject(root),size=bbox.getSize(new T.Vector3()),points=walkableHits(w,bbox,id);
+  if(points.length<4)throw new Error("Insufficient walkable points for "+id);
+  const spawnPts=farthest(points,Math.min(12,Math.max(8,points.length)));
+  w.spawns.length=0;w.nodes.length=0;
+  for(const p of points)w.node(p.x,p.y,p.z,"PATROL");
+  for(const p of spawnPts){w.spawns.push(p.clone());w.node(p.x,p.y,p.z,"FLANK");}
+  w.aiBounds={x:size.x*.5+.5,z:size.z*.5+.5};w.waterZones=[];w.voidStartY=bbox.min.y-6;w.voidSeconds=4;w.spawnYaw=Math.PI*.75;w.courseYaw=-Math.PI/2;
+  w.trainingSpawn=w.spawns[0].clone();w.trainingYaw=0;w.trainingTargets=w.spawns.slice(1,8).map(p=>p.clone());
+  while(w.trainingTargets.length<7)w.trainingTargets.push(points[(w.trainingTargets.length*7)%points.length].clone());
+  w.courseSpawn=w.spawns[0].clone();
+  const course=farthest(points,6),actions=["sprint","jump","dash","grapple","glide","combo"],labels=["SPRINT","PULO","DASH","GRAPPLE","GLIDE","COMBO • CHEGADA"];
+  w.checkpoints=course.map((p,i)=>({p:p.clone().add(new T.Vector3(0,1,0)),label:labels[i],action:actions[i]}));
+  const rm=new T.MeshBasicMaterial({color:0x8ff0dd});
+  w.rings=w.checkpoints.map(c=>{const r=new T.Mesh(new T.TorusGeometry(Math.max(.55,Math.min(1.3,size.x/15)),.07,6,24),rm);r.position.copy(c.p);r.visible=false;w.root.add(r);return r;});
+  w.regions=[["CENTRO",0,(bbox.min.y+bbox.max.y)*.5,0],["NORTE",0,bbox.min.y+.1,-size.z*.32],["SUL",0,bbox.min.y+.1,size.z*.32],["OESTE",-size.x*.32,bbox.min.y+.1,0],["LESTE",size.x*.32,bbox.min.y+.1,0]];
+  w.preview={pos:[size.x*.68,Math.max(8,size.y*.72),size.z*.72],look:[0,bbox.min.y+size.y*.3,0]};
+}
+export function attachExactMap(w,id,{openfireCollision=false,externalCollision=false}={}){
   const task=sourceFor(id).then(source=>{
     if(!w.root?.parent)return null;
-    const root=source.clone(true);
-    prepareVisual(id,root);
-    w.root.add(root);
-    root.updateMatrixWorld(true);
-    w.exactMapVisual=root;
+    const root=source;prepareVisual(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
     if(openfireCollision)registerOpenFireCollision(w,root);
+    if(externalCollision)configureExternal(w,root,id);
     return root;
   });
-  w.ready=Promise.all([w.ready||Promise.resolve(),task]).then(()=>w);
-  return task;
+  w.ready=Promise.all([w.ready||Promise.resolve(),task]).then(()=>w);return task;
 }
 export function prefetchExactMap(id){return sourceFor(id).then(()=>true);}
 export function isExactMapAsset(o){return !!o?.userData?.exactMapAsset;}
-export const EXACT_MAP_IDS=Object.freeze(Object.keys(URLS));
+export const EXACT_MAP_IDS=Object.freeze(Object.keys(DIRECT));
+export const EXTERNAL_EXACT_MAP_IDS=Object.freeze([...EXTERNAL]);

@@ -60,7 +60,7 @@ function clad(w,centre,size,hullX=35,hullZ=27){
   for(let i=0;i<count;i++){const p=face.clone().addScaledVector(t,-length*.5+seg*(i+.5));p.y=0;const origin=p.clone().addScaledVector(n,2.01);addKit(w,hull?"megakit/WallAstra_Straight":"megakit/WallAstra_Straight_Flat",matrixAxes(n,new T.Vector3(0,1,0),tt.clone().multiplyScalar(seg/4),origin));if(hull)addKit(w,"megakit/TopAstra_Straight",matrixAxes(n,new T.Vector3(0,1,0),tt.clone().multiplyScalar(seg/4),origin));else if(top>3.01)addKit(w,"megakit/ShortWall_Metal2_Straight",matrixAxes(n,new T.Vector3(0,(top-3)/2,0),tt.clone().multiplyScalar(seg/4),origin.clone().add(new T.Vector3(0,3,0))));}
  }
 }
-function addLight(w,pos,color,intensity,range){const l=new T.PointLight(color,intensity,range);l.position.copy(pos);w.root.add(l);}
+function addLight(_w,_pos,_color,_intensity,_range){}
 function addSpawns(w,pts){for(const p of pts){w.spawns.push(p.clone());w.node(p.x,p.y,p.z,"FLANK");}}
 function addPadVisual(w,p){
  const color=0x9973ff,baseColor=0x382473;

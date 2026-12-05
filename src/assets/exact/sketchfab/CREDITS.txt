@@ -1,0 +1,15 @@
+ZERO DISTANCE — exact third-party map assets
+
+1) LOWPOLY | FPS | TDM | GAME | MAP
+Author: ResoForge (old profile)
+Sketchfab model UID: d41a19f699ea421a9aa32b407cb7537b
+License: Creative Commons Attribution 4.0 (CC BY 4.0)
+Source model used directly; converted from the public Sketchfab viewer representation to glTF without remodeling.
+
+2) low-poly Fps Map
+Author: Konstantinos.Simantiras
+Sketchfab model UID: ab86dda978264d86becaafd9073a6f72
+License: Creative Commons Attribution 4.0 (CC BY 4.0)
+Source model used directly; converted from the public Sketchfab viewer representation to glTF without remodeling.
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

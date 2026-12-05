@@ -5,6 +5,7 @@ import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
 import { buildOpenFireMap, animateOpenFireMap, OPENFIRE_MAP_IDS } from "./OpenFireMaps.js";
 import { buildIonfallMap, animateIonfallMap, IONFALL_MAP_IDS } from "./IonfallMaps.js";
+import { buildExternalMap, animateExternalMap, EXTERNAL_MAP_IDS } from "./ExternalMaps.js";
 export class Skybreak {
   constructor(scene, mapId = "skybreak") {
     this.scene = scene;
@@ -30,11 +31,13 @@ export class Skybreak {
     this.spawnYaw = -0.6;
     this.courseYaw = -Math.PI / 2;
     this.ready = Promise.resolve(this);
-    const exactMap = OPENFIRE_MAP_IDS.includes(this.id) || IONFALL_MAP_IDS.includes(this.id);
+    const exactMap = OPENFIRE_MAP_IDS.includes(this.id) || IONFALL_MAP_IDS.includes(this.id) || EXTERNAL_MAP_IDS.includes(this.id);
     if (OPENFIRE_MAP_IDS.includes(this.id)) {
       buildOpenFireMap(this, this.id);
     } else if (IONFALL_MAP_IDS.includes(this.id)) {
       buildIonfallMap(this, this.id);
+    } else if (EXTERNAL_MAP_IDS.includes(this.id)) {
+      buildExternalMap(this, this.id);
     } else {
       this.build();
       addTraversal(this);
@@ -61,6 +64,7 @@ export class Skybreak {
   update(time, settings) {
     if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
     else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
+    else if (EXTERNAL_MAP_IDS.includes(this.id)) animateExternalMap(this, time);
     else animateArena(this, time, settings);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {
@@ -445,6 +449,7 @@ export class Skybreak {
     return !this.hits.length;
   }
   cast(origin, dir, max = 200) {
+    if(this.physics.triangleCollider)return this.physics.raycast(origin,dir,max);
     this.ray.set(origin, dir);
     this.ray.far = max;
     this.hits.length = 0;
@@ -514,6 +519,8 @@ export class Skybreak {
     for (const tex of this.detailTextures || []) tex.dispose?.();
     this.groundTexture?.dispose?.();
     this.materials.clear();
+    this.physics.triangleCollider?.dispose?.();
+    this.physics.triangleCollider = null;
     this.physics.boxes.length = 0;
     this.physics.grid.clear();
     this.surfaces.length = 0;

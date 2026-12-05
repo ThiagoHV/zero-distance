@@ -57,11 +57,35 @@ export class Game {
         uniforms: {
           top: { value: new T.Color(0x294e78) },
           bottom: { value: new T.Color(0xd3c9ae) },
+          spaceMode: { value: 0 },
+          spaceColor: { value: new T.Color(0x030408) },
+          nebulaColor: { value: new T.Color(0x1a2e59) },
+          planetColor: { value: new T.Color(0x1f4d80) },
+          rimColor: { value: new T.Color(0x73ccff) },
+          starDensity: { value: 0.004 },
+          sunDir: { value: new T.Vector3(0.55,0.65,0.52).normalize() },
+          sunColor: { value: new T.Color(0xffffff) },
         },
         vertexShader:
           "varying vec3 vPos; void main(){ vPos=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position=p.xyww; }",
         fragmentShader:
-          "uniform vec3 top; uniform vec3 bottom; varying vec3 vPos; void main(){ float h=clamp(normalize(vPos).y*1.5,0.0,1.0); gl_FragColor=vec4(mix(bottom,top,h),1.0); \n#include <colorspace_fragment>\n }",
+          `uniform vec3 top,bottom,spaceColor,nebulaColor,planetColor,rimColor,sunDir,sunColor;
+uniform float spaceMode,starDensity;
+varying vec3 vPos;
+float hash3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+void main(){
+  vec3 d=normalize(vPos);
+  vec3 gradient=mix(bottom,top,clamp(d.y*1.5,0.,1.));
+  vec3 col=spaceColor;
+  vec3 p=d*320.;vec3 cell=floor(p);float h=hash3(cell);
+  if(h<starDensity){float b=hash3(cell+7.);float r=length(fract(p)-.5);col+=vec3(.6+.4*b,.7+.3*b,1.)*(.3+2.*b*b)*smoothstep(.3,0.,r);}
+  float su=max(dot(d,normalize(sunDir)),0.);col+=nebulaColor*pow(su,4.)*.8+sunColor*pow(su,400.)*6.;
+  float horizon=d.y+.18;
+  if(horizon<0.){col=mix(planetColor*.35,planetColor,clamp(-horizon*3.,0.,1.)*.4);col+=rimColor*exp(horizon*40.)*.8;}
+  else col+=rimColor*exp(-horizon*25.)*.25;
+  gl_FragColor=vec4(mix(gradient,col,spaceMode),1.);
+  #include <colorspace_fragment>
+}`,
       }),
     );
     sky.renderOrder = -1;
@@ -170,8 +194,12 @@ export class Game {
       this.sun.shadow.mapSize.set(size, size);
     }
     this.camera.far = s.drawDistance;
-    this.scene.fog.far = this.world.meta.fogFar ?? s.drawDistance * 0.88;
-    this.scene.fog.near = this.world.meta.fogNear ?? s.drawDistance * 0.25;
+    if (this.scene.fog?.isFog) {
+      this.scene.fog.far = this.world.meta.fogFar ?? s.drawDistance * 0.88;
+      this.scene.fog.near = this.world.meta.fogNear ?? s.drawDistance * 0.25;
+    } else if (this.scene.fog?.isFogExp2) {
+      this.scene.fog.density = this.world.meta.fogDensity ?? 0.003;
+    }
     if (this.world.stripes) this.world.stripes.visible = s.textures !== "low";
     const detailCount = s.textures === "high" ? 36 : s.textures === "medium" ? 28 : 18;
     this.world.decor.forEach((m) => {
@@ -204,33 +232,63 @@ export class Game {
     const meta = this.world?.meta;
     if (!meta) return;
     this.scene.background.set(meta.fog);
-    this.scene.fog.color.set(meta.fog);
+    this.scene.fog = meta.fogDensity
+      ? new T.FogExp2(meta.fog, meta.fogDensity)
+      : new T.Fog(meta.fog, meta.fogNear ?? 45, meta.fogFar ?? 180);
     this.sun.color.set(meta.sun);
-    this.sun.intensity = meta.sunIntensity ?? 2.8;
+    this.sun.intensity = meta.embeddedSun ? 0 : (meta.sunIntensity ?? 2.8);
     if (this.hemi) {
       this.hemi.color.set(meta.hemiSky ?? 0xd9ecff);
       this.hemi.groundColor.set(meta.hemiGround ?? 0x293645);
       this.hemi.intensity = meta.hemiIntensity ?? 2.2;
     }
     this.renderer.toneMapping = meta.tone === "agx" ? T.AgXToneMapping : T.NoToneMapping;
-    this.renderer.toneMappingExposure = 1;
+    this.renderer.toneMappingExposure = meta.exposure ?? 1;
     if (this.sky?.material?.uniforms) {
-      this.sky.material.uniforms.top.value.set(meta.skyTop);
-      this.sky.material.uniforms.bottom.value.set(meta.skyBottom);
+      const u=this.sky.material.uniforms;
+      u.top.value.set(meta.skyTop);
+      u.bottom.value.set(meta.skyBottom);
+      u.spaceMode.value=meta.spaceSky?1:0;
+      if(meta.spaceSky){
+        u.spaceColor.value.set(meta.spaceSky.space);
+        u.nebulaColor.value.set(meta.spaceSky.nebula);
+        u.planetColor.value.set(meta.spaceSky.planet);
+        u.rimColor.value.set(meta.spaceSky.rim);
+        u.starDensity.value=meta.spaceSky.stars??.004;
+        u.sunColor.value.set(meta.sun);
+      }
+    }
+  }
+  syncWorldLighting(world) {
+    if(world!==this.world||!world?.meta?.embeddedSun||!world.exactMapVisual)return;
+    let directional=null;
+    world.exactMapVisual.traverse(o=>{if(!directional&&o.isDirectionalLight)directional=o;});
+    if(directional&&this.sky?.material?.uniforms?.sunDir){
+      directional.updateMatrixWorld(true);
+      const q=directional.getWorldQuaternion(new T.Quaternion());
+      const dir=new T.Vector3(0,0,-1).applyQuaternion(q).normalize();
+      this.sky.material.uniforms.sunDir.value.copy(dir);
+      this.sky.material.uniforms.sunColor.value.copy(directional.color).multiplyScalar(Math.min(2,directional.intensity||1));
     }
   }
   loadMap(mapId) {
     if (this.world?.id === mapId) return this.world.ready || Promise.resolve(this.world);
     this.world?.dispose?.();
-    this.world = new Skybreak(this.scene, mapId);
+    const world=this.world = new Skybreak(this.scene, mapId);
     this.applyWorldTheme();
     this.applySettings();
-    return this.world.ready || Promise.resolve(this.world);
+    const ready=(world.ready||Promise.resolve(world)).then(result=>{
+      if(this.world===world)this.syncWorldLighting(world);
+      return result;
+    });
+    world.ready=ready;
+    return ready;
   }
-  setMenuPreview(mapId) {
-    this.loadMap(mapId);
-    const preview=this.world.meta.preview||{pos:[24,11,28],look:[0,4,0]};
-    this.menuPreview={mapId:this.world.id};
+  async setMenuPreview(mapId) {
+    const world=await this.loadMap(mapId);
+    if(world!==this.world)return;
+    const preview=world.preview||world.meta.preview||{pos:[24,11,28],look:[0,4,0]};
+    this.menuPreview={mapId:world.id};
     this.menuPreviewPos.set(...preview.pos);
     this.menuPreviewLook.set(...preview.look);
   }

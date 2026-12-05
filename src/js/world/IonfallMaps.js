@@ -18,11 +18,11 @@ function mat(kind){
 function proxyMaterial(){return new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:T.DoubleSide});}
 function physicsProxy(w,size,pos){
  const m=new T.Mesh(new T.BoxGeometry(Math.max(.02,size.x),Math.max(.02,size.y),Math.max(.02,size.z)),proxyMaterial());
- m.position.copy(pos);m.userData.physicsProxy=true;w.root.add(m);w.physics.add(m);return m;
+ m.position.copy(pos);m.visible=false;m.userData.physicsProxy=true;w.root.add(m);w.physics.add(m);return m;
 }
 function rampProxy(w,size,pos,rot){
  const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),proxyMaterial());
- m.position.copy(pos);m.rotation.set(rot.x,rot.y,rot.z);m.userData.physicsProxy=true;w.root.add(m);w.surfaces.push(m);m.updateMatrixWorld(true);
+ m.position.copy(pos);m.rotation.set(rot.x,rot.y,rot.z);m.visible=false;m.userData.physicsProxy=true;w.root.add(m);w.surfaces.push(m);m.updateMatrixWorld(true);
  const geo=m.geometry;geo.computeBoundingBox();const bb=geo.boundingBox,sz=bb.getSize(new T.Vector3()),center=bb.getCenter(new T.Vector3());
  const q=m.getWorldQuaternion(new T.Quaternion()),ax=new T.Vector3(1,0,0).applyQuaternion(q),ay=new T.Vector3(0,1,0).applyQuaternion(q),az=new T.Vector3(0,0,1).applyQuaternion(q);
  const useZ=Math.abs(az.y)>=Math.abs(ax.y),run=useZ?sz.z:sz.x,width=useZ?sz.x:sz.z,local=useZ?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
@@ -36,7 +36,7 @@ function box(w,kind,pos,size,rotDeg=new T.Vector3(),collision=true,_visible=true
  if(!collision)return null;
  const rot=new T.Vector3(T.MathUtils.degToRad(rotDeg.x||0),T.MathUtils.degToRad(rotDeg.y||0),T.MathUtils.degToRad(rotDeg.z||0));
  if(kind==="ramp")return rampProxy(w,size,pos,rot);
- const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),proxyMaterial());m.position.copy(pos);m.rotation.set(rot.x,rot.y,rot.z);m.userData.physicsProxy=true;w.root.add(m);w.physics.add(m);w.surfaces.push(m);return m;
+ const m=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),proxyMaterial());m.position.copy(pos);m.rotation.set(rot.x,rot.y,rot.z);m.visible=false;m.userData.physicsProxy=true;w.root.add(m);w.physics.add(m);w.surfaces.push(m);return m;
 }
 function addKit(_w,_name,_matrix){}
 function matrixAxes(x,y,z,p){const m=new T.Matrix4().makeBasis(x,y,z);m.setPosition(p);return m;}

@@ -1,6 +1,7 @@
 import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
+import { SKETCHFAB_COLORS } from "./SketchfabMaterials.js";
 
 const BLOB_BASE="https://xpxcuzdqcnishnh1.public.blob.vercel-storage.com/zero-distance/exact-v3.1/";
 const DIRECT=Object.freeze({
@@ -64,7 +65,7 @@ function sourceFor(id){
 function proxyMaterial(){return new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:T.DoubleSide});}
 function physicsBox(w,size,pos){
   const mesh=new T.Mesh(new T.BoxGeometry(Math.max(.02,size.x),Math.max(.02,size.y),Math.max(.02,size.z)),proxyMaterial());
-  mesh.position.copy(pos);mesh.userData.physicsProxy=true;w.root.add(mesh);w.physics.add(mesh);return mesh;
+  mesh.position.copy(pos);mesh.visible=false;mesh.userData.physicsProxy=true;w.root.add(mesh);w.physics.add(mesh);return mesh;
 }
 function stairCollision(w,mesh){
   const geo=mesh.geometry;geo.computeBoundingBox();const bb=geo.boundingBox;if(!bb)return false;
@@ -91,6 +92,13 @@ function prepareVisual(id,root){
     if(!o.isMesh||!o.geometry)return;
     o.frustumCulled=true;o.receiveShadow=true;
     o.castShadow=OPENFIRE.has(id)||id==="resoforge";
+    if(EXTERNAL.has(id)){
+      const color=SKETCHFAB_COLORS[id]?.[o.name];
+      if(color!==undefined){
+        const recolor=m=>{const c=m?.clone?.()||new T.MeshStandardMaterial();c.color?.set?.(color);c.roughness=Math.max(.62,c.roughness??.8);c.metalness=Math.min(.08,c.metalness??0);return c;};
+        o.material=Array.isArray(o.material)?o.material.map(recolor):recolor(o.material);
+      }
+    }
     const mats=Array.isArray(o.material)?o.material:[o.material];
     for(const m of mats){if(!m)continue;if(m.map)m.map.colorSpace=T.SRGBColorSpace;if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;}
     if(o.isLight){

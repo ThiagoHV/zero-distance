@@ -33,7 +33,8 @@ export class Game {
     });
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.setSize(innerWidth, innerHeight);
-    this.scene.add(new T.HemisphereLight(0xd9ecff, 0x293645, 2.2));
+    this.hemi = new T.HemisphereLight(0xd9ecff, 0x293645, 2.2);
+    this.scene.add(this.hemi);
     this.sun = new T.DirectionalLight(0xffd8a5, 2.8);
     this.sun.position.set(25, 60, 20);
     this.sun.shadow.camera.left = -55;
@@ -166,8 +167,8 @@ export class Game {
       this.sun.shadow.mapSize.set(size, size);
     }
     this.camera.far = s.drawDistance;
-    this.scene.fog.far = s.drawDistance * 0.88;
-    this.scene.fog.near = s.drawDistance * 0.25;
+    this.scene.fog.far = this.world.meta.fogFar ?? s.drawDistance * 0.88;
+    this.scene.fog.near = this.world.meta.fogNear ?? s.drawDistance * 0.25;
     if (this.world.stripes) this.world.stripes.visible = s.textures !== "low";
     const detailCount = s.textures === "high" ? 36 : s.textures === "medium" ? 28 : 18;
     this.world.decor.forEach((m) => {
@@ -202,6 +203,14 @@ export class Game {
     this.scene.background.set(meta.fog);
     this.scene.fog.color.set(meta.fog);
     this.sun.color.set(meta.sun);
+    this.sun.intensity = meta.sunIntensity ?? 2.8;
+    if (this.hemi) {
+      this.hemi.color.set(meta.hemiSky ?? 0xd9ecff);
+      this.hemi.groundColor.set(meta.hemiGround ?? 0x293645);
+      this.hemi.intensity = meta.hemiIntensity ?? 2.2;
+    }
+    this.renderer.toneMapping = this.world.id === "breakwater" ? T.AgXToneMapping : T.NoToneMapping;
+    this.renderer.toneMappingExposure = 1;
     if (this.sky?.material?.uniforms) {
       this.sky.material.uniforms.top.value.set(meta.skyTop);
       this.sky.material.uniforms.bottom.value.set(meta.skyBottom);

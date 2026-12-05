@@ -3,7 +3,7 @@ import * as T from "../../vendor/three.module.js";
 import { dressArena, animateArena } from "./ArtDirection.js";
 import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
-import { buildBreakwater, animateBreakwater } from "./Breakwater.js";
+import { buildCompound, animateCompound } from "./Compound.js";
 export class Skybreak {
   constructor(scene, mapId = "skybreak") {
     this.scene = scene;
@@ -29,7 +29,7 @@ export class Skybreak {
     this.spawnYaw = -0.6;
     this.courseYaw = -Math.PI / 2;
     if (this.id === "breakwater") {
-      buildBreakwater(this);
+      buildCompound(this);
       this.connectNodes();
     } else {
       this.build();
@@ -47,7 +47,7 @@ export class Skybreak {
   }
 
   update(time, settings) {
-    if (this.id === "breakwater") animateBreakwater(this, time, settings);
+    if (this.id === "breakwater") animateCompound(this, time, settings);
     else animateArena(this, time, settings);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {

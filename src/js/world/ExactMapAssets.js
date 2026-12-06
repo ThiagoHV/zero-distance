@@ -352,43 +352,31 @@ function repairOpenFireSlopes(id,root){
     }
   }
   root.updateMatrixWorld(true);
-}function orientSpireDishesOutward(root){
-  if(root.userData.dishesOutward)return;root.userData.dishesOutward=true;root.updateMatrixWorld(true);
+}function removeSpireDishes(root){
+  if(root.userData.dishesRemoved)return;root.userData.dishesRemoved=true;root.updateMatrixWorld(true);
   const centers=[
     new T.Vector3(-31,0,-25),new T.Vector3(31,0,-25),
     new T.Vector3(-31,0,25),new T.Vector3(31,0,25)
-  ],axis=new T.Vector3(0,1,0);
+  ],dishMaterials=new Set(["MI_Trim_01","MI_Trim_02","MI_Trim_03_Dark"]);
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),centroid=new T.Vector3();
   root.traverse(o=>{
-    if(!o.isMesh||!o.geometry?.attributes?.position)return;
-    const mats=[o.material].flat(),dishMat=mats.some(m=>["MI_Decal_Grey","MI_Trim_03","MI_Trim_03_Dark"].includes(m?.name));
-    if(!dishMat)return;
-    let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
-    const pos=g.attributes.position,norm=g.attributes.normal,inv=o.matrixWorld.clone().invert();
-    const worldNormal=new T.Matrix3().getNormalMatrix(o.matrixWorld),localNormal=new T.Matrix3().getNormalMatrix(inv);
-    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),centroid=new T.Vector3(),v=new T.Vector3(),n=new T.Vector3();
-    let changed=false;
-    for(let i=0;i+2<pos.count;i+=3){
-      a.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);
-      b.fromBufferAttribute(pos,i+1).applyMatrix4(o.matrixWorld);
-      c.fromBufferAttribute(pos,i+2).applyMatrix4(o.matrixWorld);
+    if(!o.isMesh||!o.geometry?.attributes?.position||!dishMaterials.has(o.material?.name))return;
+    const g=o.geometry,index=g.index,pos=g.attributes.position;if(!index)return;
+    const src=index.array,keep=[];
+    for(let i=0;i+2<src.length;i+=3){
+      a.fromBufferAttribute(pos,src[i]).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(pos,src[i+1]).applyMatrix4(o.matrixWorld);
+      c.fromBufferAttribute(pos,src[i+2]).applyMatrix4(o.matrixWorld);
       centroid.copy(a).add(b).add(c).multiplyScalar(1/3);
-      let center=null;
-      for(const cc of centers){
-        const dx=centroid.x-cc.x,dz=centroid.z-cc.z;
-        if(dx*dx+dz*dz<3.55*3.55&&centroid.y>-.05&&centroid.y<5.35){center=cc;break;}
-      }
-      if(!center)continue;changed=true;
-      for(let k=0;k<3;k++){
-        v.fromBufferAttribute(pos,i+k).applyMatrix4(o.matrixWorld).sub(center).applyAxisAngle(axis,Math.PI).add(center).applyMatrix4(inv);
-        pos.setXYZ(i+k,v.x,v.y,v.z);
-        if(norm){
-          n.fromBufferAttribute(norm,i+k).applyMatrix3(worldNormal).normalize().applyAxisAngle(axis,Math.PI).applyMatrix3(localNormal).normalize();
-          norm.setXYZ(i+k,n.x,n.y,n.z);
-        }
-      }
+      const dish=centers.some(cc=>
+        Math.abs(centroid.x-cc.x)<=1.08&&
+        Math.abs(centroid.z-cc.z)<=1.65&&
+        centroid.y>=-.08&&centroid.y<=5.9
+      );
+      if(!dish)keep.push(src[i],src[i+1],src[i+2]);
     }
-    if(changed){pos.needsUpdate=true;if(norm)norm.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g;}
-    else g.dispose();
+    if(keep.length===src.length)return;
+    const clone=g.clone();clone.setIndex(keep);clone.computeBoundingBox();clone.computeBoundingSphere();o.geometry=clone;
   });
 }
 function prepareVisual(id,root){
@@ -408,13 +396,36 @@ function prepareVisual(id,root){
   });
   if(OPENFIRE.has(id))polishOpenFireMaterials(id,root);
 }
+function ionfallRampSideGeometry(spec){
+  const f=ionfallSurface(spec),horiz=f.high.clone().sub(f.low).setY(0);
+  if(horiz.lengthSq()<1e-8)horiz.set(0,0,1);horiz.normalize();
+  const side=new T.Vector3(-horiz.z,0,horiz.x).multiplyScalar(f.width*.5);
+  const low=f.low.clone(),high=f.high.clone(),baseY=Math.min(-.03,low.y-.03);
+  const ll=low.clone().add(side),lr=low.clone().sub(side),hl=high.clone().add(side),hr=high.clone().sub(side);
+  const bll=new T.Vector3(ll.x,baseY,ll.z),blr=new T.Vector3(lr.x,baseY,lr.z),
+        bhl=new T.Vector3(hl.x,baseY,hl.z),bhr=new T.Vector3(hr.x,baseY,hr.z);
+  const v=[
+    // left side only
+    ...bll.toArray(),...bhl.toArray(),...ll.toArray(), ...ll.toArray(),...bhl.toArray(),...hl.toArray(),
+    // right side only
+    ...lr.toArray(),...hr.toArray(),...blr.toArray(), ...blr.toArray(),...hr.toArray(),...bhr.toArray(),
+  ];
+  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(v,3));
+  g.computeBoundingBox();g.computeBoundingSphere();return g;
+}
 function registerIonfallRampCollision(w,_root,id){
   if(id!=="spire"&&id!=="foundry")return;
+  const sideGeos=[];
   for(const spec of IONFALL_RAMP_SPECS[id]||[]){
     const f=ionfallSurface(spec),dir=f.high.clone().sub(f.low).setY(0).normalize(),
           high=f.high.clone().addScaledVector(dir,-.36);
     high.y=f.high.y;
     w.physics.addLiftSlope(f.low,high,f.width);
+    sideGeos.push(ionfallRampSideGeometry(spec));
+  }
+  if(sideGeos.length){
+    const merged=mergeGeometries(sideGeos,false);sideGeos.forEach(g=>g.dispose());
+    if(merged)w.physics.setDetailCollider(merged);
   }
 }
 function registerOpenFireCollision(w,root,id){
@@ -493,7 +504,7 @@ function configureExternal(w,root,id){
 export function attachExactMap(w,id,{openfireCollision=false,externalCollision=false}={}){
   const task=sourceFor(id).then(source=>{
     if(!w.root?.parent)return null;
-    const root=source;prepareVisual(id,root);if(id==="spire")orientSpireDishesOutward(root);repairIonfallRamps(id,root);repairOpenFireSlopes(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
+    const root=source;prepareVisual(id,root);if(id==="spire")removeSpireDishes(root);repairIonfallRamps(id,root);repairOpenFireSlopes(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
     if(openfireCollision)registerOpenFireCollision(w,root,id);
     if(externalCollision)configureExternal(w,root,id);
     if(id==="spire"||id==="foundry")registerIonfallRampCollision(w,root,id);

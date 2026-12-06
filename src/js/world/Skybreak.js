@@ -517,7 +517,6 @@ export class Skybreak {
     this.physics.triangleCollider?.dispose?.();
     this.physics.triangleCollider = null;
     this.physics.boxes.length = 0;
-    this.physics.slopes.length = 0;
     this.physics.grid.clear();
     this.surfaces.length = 0;
     this.nodes.length = 0;

@@ -28,9 +28,8 @@ function rampProxy(w,size,pos,rot){
  const useZ=Math.abs(az.y)>=Math.abs(ax.y),run=useZ?sz.z:sz.x,width=useZ?sz.x:sz.z,local=useZ?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
  const p0=center.clone().addScaledVector(local,-run*.5).applyMatrix4(m.matrixWorld),p1=center.clone().addScaledVector(local,run*.5).applyMatrix4(m.matrixWorld),up=ay.normalize().multiplyScalar(sz.y*.5);
  let low=p0.clone().add(up),high=p1.clone().add(up);if(low.y>high.y)[low,high]=[high,low];
- w.physics.addSlope(low,high,width);
- const rise=high.y-low.y,dx=high.x-low.x,dz=high.z-low.z,steps=Math.max(3,Math.ceil(Math.hypot(dx,dz)/1.6));
- for(let i=0;i<=steps;i++){const f=i/steps;w.node(low.x+dx*f,low.y+rise*f+.03,low.z+dz*f,"HIGH_GROUND");}
+ const rise=high.y-low.y,dx=high.x-low.x,dz=high.z-low.z,horiz=Math.hypot(dx,dz),steps=Math.max(2,Math.ceil(Math.max(.08,rise)/.28)),seg=horiz/steps,base=low.y-.035;
+ for(let i=0;i<steps;i++){const f=(i+.5)/steps,top=low.y+rise*(i+1)/steps,cx=low.x+dx*f,cz=low.z+dz*f,h=Math.max(.04,top-base),sx=Math.abs(dx)>=Math.abs(dz)?seg+.08:width,zz=Math.abs(dx)>=Math.abs(dz)?width:seg+.08;physicsProxy(w,new T.Vector3(sx,h,zz),new T.Vector3(cx,base+h*.5,cz));w.node(cx,top+.03,cz,"HIGH_GROUND");}
  return m;
 }
 function box(w,kind,pos,size,rotDeg=new T.Vector3(),collision=true,_visible=true){

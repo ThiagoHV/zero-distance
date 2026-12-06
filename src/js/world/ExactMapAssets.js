@@ -37,6 +37,7 @@ const IONFALL_RAMP_SPECS=Object.freeze({
 });
 
 const OPENFIRE_SLOPES=Object.freeze({
+  breakwater:[{bottom:[8.5,0,6],top:[6.5,5.2,6],width:3}],
   highlands:[
     {bottom:[0,0,16],top:[0,2,9],width:5},
     {bottom:[9,2,0],top:[5,4,0],width:4},
@@ -158,38 +159,48 @@ function stripBrokenRampTriangles(root,specs){
     const clone=g.clone();clone.setIndex(keep);clone.computeBoundingBox();clone.computeBoundingSphere();o.geometry=clone;
   });
 }
+function solidSupportGeometry(low,high,width,baseY){
+  const dir=high.clone().sub(low).setY(0);if(dir.lengthSq()<1e-8)dir.set(0,0,1);dir.normalize();
+  const side=new T.Vector3(-dir.z,0,dir.x).multiplyScalar(width*.5+.025);
+  const inset=.035;
+  const lo=low.clone();lo.y-=inset;
+  const hi=high.clone();hi.y-=inset;
+  const ll=lo.clone().add(side),lr=lo.clone().sub(side),hl=hi.clone().add(side),hr=hi.clone().sub(side);
+  const bll=new T.Vector3(ll.x,baseY,ll.z),blr=new T.Vector3(lr.x,baseY,lr.z),
+        bhl=new T.Vector3(hl.x,baseY,hl.z),bhr=new T.Vector3(hr.x,baseY,hr.z);
+  const v=[
+    ...ll.toArray(),...hl.toArray(),...lr.toArray(), ...lr.toArray(),...hl.toArray(),...hr.toArray(),
+    ...bll.toArray(),...bhl.toArray(),...ll.toArray(), ...ll.toArray(),...bhl.toArray(),...hl.toArray(),
+    ...lr.toArray(),...hr.toArray(),...blr.toArray(), ...blr.toArray(),...hr.toArray(),...bhr.toArray(),
+    ...bhl.toArray(),...bhr.toArray(),...hl.toArray(), ...hl.toArray(),...bhr.toArray(),...hr.toArray(),
+    ...bll.toArray(),...ll.toArray(),...blr.toArray(), ...blr.toArray(),...ll.toArray(),...lr.toArray(),
+    ...bll.toArray(),...blr.toArray(),...bhl.toArray(), ...bhl.toArray(),...blr.toArray(),...bhr.toArray(),
+  ];
+  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(v,3));g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();return g;
+}
+function supportMaterial(material){
+  const c=material?.color?.clone?.()||new T.Color(0x323843);c.multiplyScalar(.62);
+  return new T.MeshStandardMaterial({color:c,roughness:.94,metalness:.015,side:T.DoubleSide});
+}
+function makeOpenFireSupport(spec,material){
+  const low=new T.Vector3(...spec.bottom),high=new T.Vector3(...spec.top),baseY=Math.min(low.y,high.y)-.06;
+  const m=new T.Mesh(solidSupportGeometry(low,high,spec.width,baseY),supportMaterial(material));
+  m.name="ZD_RampSupport";m.userData.exactMapAsset=true;m.userData.rampSupport=true;m.receiveShadow=true;m.castShadow=true;return m;
+}
 function makeRampUnderfill(spec,material){
   const size=new T.Vector3(...spec.size),pos=new T.Vector3(...spec.pos);
-  const euler=new T.Euler(
-    T.MathUtils.degToRad(spec.rot[0]||0),
-    T.MathUtils.degToRad(spec.rot[1]||0),
-    T.MathUtils.degToRad(spec.rot[2]||0)
-  );
-  const q=new T.Quaternion().setFromEuler(euler);
+  const q=new T.Quaternion().setFromEuler(new T.Euler(
+    T.MathUtils.degToRad(spec.rot[0]||0),T.MathUtils.degToRad(spec.rot[1]||0),T.MathUtils.degToRad(spec.rot[2]||0)
+  ));
   const ax=new T.Vector3(1,0,0).applyQuaternion(q),ay=new T.Vector3(0,1,0).applyQuaternion(q),az=new T.Vector3(0,0,1).applyQuaternion(q);
-  const runAxis=Math.abs(az.y)>=Math.abs(ax.y)?az:ax;
-  const sideAxis=Math.abs(az.y)>=Math.abs(ax.y)?ax:az;
-  const run=Math.abs(az.y)>=Math.abs(ax.y)?size.z:size.x;
-  const width=Math.abs(az.y)>=Math.abs(ax.y)?size.x:size.z;
+  const useZ=Math.abs(az.y)>=Math.abs(ax.y),runAxis=useZ?az:ax,run=useZ?size.z:size.x,width=useZ?size.x:size.z;
   const topOffset=ay.clone().multiplyScalar(size.y*.5);
-  let a=pos.clone().addScaledVector(runAxis,-run*.5).add(topOffset);
-  let b=pos.clone().addScaledVector(runAxis, run*.5).add(topOffset);
-  if(a.y>b.y)[a,b]=[b,a];
-  const underA=a.clone().addScaledVector(ay,-size.y*.98),underB=b.clone().addScaledVector(ay,-size.y*.98);
-  const side=sideAxis.clone().normalize().multiplyScalar(width*.5);
-  const baseY=Math.min(a.y,underA.y,underB.y)-.05;
-  const al=underA.clone().add(side),ar=underA.clone().sub(side),bl=underB.clone().add(side),br=underB.clone().sub(side);
-  const abl=new T.Vector3(bl.x,baseY,bl.z),abr=new T.Vector3(br.x,baseY,br.z);
-  const verts=[
-    ...al.toArray(),...ar.toArray(),...bl.toArray(), ...ar.toArray(),...br.toArray(),...bl.toArray(),
-    ...al.toArray(),...bl.toArray(),...abl.toArray(), ...al.toArray(),...abl.toArray(),...new T.Vector3(al.x,baseY,al.z).toArray(),
-    ...ar.toArray(),...new T.Vector3(ar.x,baseY,ar.z).toArray(),...abr.toArray(), ...ar.toArray(),...abr.toArray(),...br.toArray(),
-    ...bl.toArray(),...br.toArray(),...abr.toArray(), ...bl.toArray(),...abr.toArray(),...abl.toArray(),
-  ];
-  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(verts,3));g.computeVertexNormals();
-  const c=material?.color?.clone?.()||new T.Color(0x202630);c.multiplyScalar(.55);
-  const m=new T.Mesh(g,new T.MeshStandardMaterial({color:c,roughness:.92,metalness:.02,side:T.DoubleSide}));
-  m.name="ZD_RampUnderfill";m.userData.exactMapAsset=true;m.userData.rampUnderfill=true;m.receiveShadow=true;return m;
+  let low=pos.clone().addScaledVector(runAxis,-run*.5).add(topOffset);
+  let high=pos.clone().addScaledVector(runAxis,run*.5).add(topOffset);
+  if(low.y>high.y)[low,high]=[high,low];
+  const baseY=low.y-.08;
+  const m=new T.Mesh(solidSupportGeometry(low,high,width,baseY),supportMaterial(material));
+  m.name="ZD_RampSupport";m.userData.exactMapAsset=true;m.userData.rampSupport=true;m.receiveShadow=true;m.castShadow=false;return m;
 }
 function repairIonfallRamps(id,root){
   const specs=IONFALL_RAMP_SPECS[id];if(!specs||root.userData.rampsRepaired)return;
@@ -204,7 +215,7 @@ function repairIonfallRamps(id,root){
     m.name="ZD_RampRepair";m.position.set(...spec.pos);
     m.rotation.set(T.MathUtils.degToRad(spec.rot[0]||0),T.MathUtils.degToRad(spec.rot[1]||0),T.MathUtils.degToRad(spec.rot[2]||0));
     m.receiveShadow=true;m.castShadow=false;m.userData.exactMapAsset=true;m.userData.rampRepair=true;root.add(m);
-    if(id==="spire"||id==="foundry")root.add(makeRampUnderfill(spec,material));
+    root.add(makeRampUnderfill(spec,material));
   }
 }
 function polishOpenFireMaterials(id,root){
@@ -274,9 +285,10 @@ function repairOpenFireSlopes(id,root){
       best.visible=true;best.userData.visualRepairHidden=false;best.userData.rampRepair=true;
       best.userData.rampCollision={bottom:[...spec.bottom],top:[...spec.top],width:spec.width};
       best.updateMatrixWorld(true);
+      root.add(makeOpenFireSupport(spec,Array.isArray(best.material)?best.material[0]:best.material));
     }else{
       const mat=fallbackMat?.clone?.()||new T.MeshStandardMaterial({color:0x6546a8,roughness:.82,metalness:.02});
-      const m=makeSlopeMesh(spec,mat);if(m)root.add(m);
+      const m=makeSlopeMesh(spec,mat);if(m){root.add(m);root.add(makeOpenFireSupport(spec,mat));}
     }
   }
   for(const o of unused){
@@ -312,25 +324,11 @@ function registerOpenFireCollision(w,root){
   if(!merged)throw new Error("No collision geometry for OpenFire map");
   w.physics.setTriangleCollider(merged);
 }
-function slopeCollisionGeometry(data){
-  const a=new T.Vector3(...data.bottom),b=new T.Vector3(...data.top),delta=b.clone().sub(a);
-  const len=delta.length();if(len<.1)return null;
-  const fwd=delta.clone().normalize();
-  let right=new T.Vector3(0,1,0).cross(fwd);if(right.lengthSq()<1e-8)right.set(1,0,0);right.normalize();
-  const overlap=.12,half=data.width*.5+.04;
-  const aa=a.clone().addScaledVector(fwd,-overlap),bb=b.clone().addScaledVector(fwd,overlap),side=right.multiplyScalar(half);
-  const al=aa.clone().add(side),ar=aa.clone().sub(side),bl=bb.clone().add(side),br=bb.clone().sub(side);
-  const verts=[...al.toArray(),...ar.toArray(),...bl.toArray(), ...ar.toArray(),...br.toArray(),...bl.toArray()];
-  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(verts,3));return g;
-}
 function mergedCollisionGeometry(root){
   const geos=[];
   root.updateMatrixWorld(true);
   root.traverse(o=>{
     if(!o.isMesh||!o.geometry?.attributes?.position||o.userData?.visualRepairHidden)return;
-    if(o.userData?.rampRepair&&o.userData?.rampCollision){
-      const g=slopeCollisionGeometry(o.userData.rampCollision);if(g)geos.push(g);return;
-    }
     let g=o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if(g.index){const n=g.toNonIndexed();g.dispose();g=n;}

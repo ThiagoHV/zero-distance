@@ -101,7 +101,6 @@ export class Physics {
     this.cell = 8;
     this.candidates = new Set();
     this.triangleCollider=null;
-    this.slopes=[];
   }
   setTriangleCollider(geometry){
     this.triangleCollider?.dispose?.();
@@ -109,22 +108,6 @@ export class Physics {
     return this.triangleCollider;
   }
   raycast(origin,dir,max=200){return this.triangleCollider?.raycast(origin,dir,max)||null;}
-  addSlope(bottom,top,width){
-    const a=bottom.clone(),b=top.clone(),h=new T.Vector3(b.x-a.x,0,b.z-a.z),len=h.length();
-    if(len<.05)return null;
-    const dir=h.multiplyScalar(1/len),side=new T.Vector3(-dir.z,0,dir.x);
-    const slope={a,b,width,len,dir,side,rise:b.y-a.y};this.slopes.push(slope);return slope;
-  }
-  slopeHeightAt(pos,r=.34){
-    let best=null;
-    for(const s of this.slopes){
-      const dx=pos.x-s.a.x,dz=pos.z-s.a.z,t=dx*s.dir.x+dz*s.dir.z,side=Math.abs(dx*s.side.x+dz*s.side.z);
-      if(t<-r*.55||t>s.len+r*.55||side>s.width*.5+r*.7)continue;
-      const u=Math.max(0,Math.min(1,t/s.len)),y=s.a.y+s.rise*u;
-      if(best==null||y>best)best=y;
-    }
-    return best;
-  }
   add(mesh) {
     mesh.updateMatrixWorld(true);
     const b = new T.Box3().setFromObject(mesh);
@@ -166,8 +149,7 @@ export class Physics {
     const supported = a.grounded;
     let landed = 0;
     a.grounded = false;
-    for (let i = 0; i < steps; i++) {
-      const previousY=a.pos.y;
+    for (let i = 0; i < steps; i++)
       for (const axis of ["x", "z", "y"]) {
         if (Math.abs(a.vel[axis]) < 1e-9) continue;
         a.pos[axis] += a.vel[axis] * h;
@@ -210,11 +192,6 @@ export class Physics {
           }
         }
       }
-      const slopeY=this.slopeHeightAt(a.pos,r);
-      if(slopeY!=null&&a.vel.y<=0&&previousY>=slopeY-.18&&a.pos.y<=slopeY+.38){
-        landed=Math.min(landed,a.vel.y);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
-      }
-    }
     return landed;
   }
 }

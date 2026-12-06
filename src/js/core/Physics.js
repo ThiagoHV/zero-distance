@@ -132,7 +132,7 @@ export class Physics {
     let best=null;
     for(const s of this.liftSlopes){
       const dx=pos.x-s.a.x,dz=pos.z-s.a.z,t=dx*s.dir.x+dz*s.dir.z,lat=Math.abs(dx*s.side.x+dz*s.side.z);
-      if(t<-r*.35||t>s.len+r*.35||lat>s.width*.5+r*.35)continue;
+      if(t<-r||t>s.len+r||lat>s.width*.5+r)continue;
       const u=Math.max(0,Math.min(1,t/s.len)),y=s.a.y+s.rise*u;
       if(best==null||y>best)best=y;
     }
@@ -242,7 +242,7 @@ export class Physics {
         landed=Math.min(landed,a.vel.y);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
       }
       const liftY=this.liftSlopeHeightAt(a.pos,r);
-      if(liftY!=null&&a.pos.y<liftY&&a.pos.y>=liftY-.5&&a.vel.y<=1.2){
+      if(liftY!=null&&a.pos.y<liftY&&a.pos.y>=liftY-.65&&a.vel.y<=1.2){
         landed=Math.min(landed,a.vel.y);a.pos.y=liftY;if(a.vel.y<0)a.vel.y=0;a.grounded=true;
       }
       if(this.detailCollider){

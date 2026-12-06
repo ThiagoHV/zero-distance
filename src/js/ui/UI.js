@@ -725,7 +725,7 @@ export class UI {
   }
   credits() {
     this.shell(
-      `<section class="page credits"><div class="eyebrow">FEITO PARA JOGAR LOCALMENTE</div><h2>${esc(CONFIG.NAME)}</h2><p>FPS de sniper com movimento, bots e progressão local.<br>SKYBREAK é original. COMPOUND, ARENA, FACILITY, HIGHLANDS, WAREHOUSE, RUINS e WASTELAND usam cenas geradas diretamente pelo código original do OpenFire. MERIDIAN STATION, HALCYON SPIRE e VESPER FOUNDRY usam as cenas oficiais exportadas da release IONFALL 0.9.7. RESOFORGE TDM e LOW-POLY FPS MAP usam os modelos originais do Sketchfab, sem remodelagem. Pickups incompatíveis não são exibidos como itens falsos.<br>Design e integração: OpenAI, sob direção do solicitante.</p><h3>TECNOLOGIA & LICENÇAS</h3><p>Three.js r170 — MIT, em vendor/THREE-LICENSE.txt.<br>three-mesh-bvh — MIT, em vendor/THREE-MESH-BVH-LICENSE.txt.<br>OpenFire — MIT, em vendor/OPENFIRE-LICENSE.txt; assets Kenney usados pelo projeto são CC0.<br>IONFALL 0.9.7 — MIT, em vendor/IONFALL-LICENSE.txt.<br>LOWPOLY | FPS | TDM | GAME | MAP — ResoForge, Sketchfab UID d41a19f699ea421a9aa32b407cb7537b, CC BY 4.0.<br>low-poly Fps Map — Konstantinos.Simantiras, Sketchfab UID ab86dda978264d86becaafd9073a6f72, CC BY 4.0.<br>Créditos completos: assets/exact/sketchfab/CREDITS.txt.<br>HTML, CSS, JavaScript, WebGL, Web Audio e localStorage. Sem conta ou telemetria.</p><h3>CONTROLES PADRÃO</h3><p>WASD · mover / SHIFT · correr / SPACE · pular / CTRL · glide<br>Segurar Q · lançar e puxar grapple; soltar · retrair / E · dash / R · recarregar<br>F · trocar faca/sniper / C · inspecionar<br>Mouse esquerdo · tiro/golpe / direito · mira / TAB · placar / ESC · pausa</p><p class="hint">Jogo desenvolvido para teclado e mouse. Ranking e saves são locais.</p></section>`,
+      `<section class="page credits"><div class="eyebrow">FEITO PARA JOGAR LOCALMENTE</div><h2>${esc(CONFIG.NAME)}</h2><p>FPS de sniper com movimento, bots e progressão local.<br>SKYBREAK é original. COMPOUND, FACILITY, HIGHLANDS, WAREHOUSE, ARENA (Ruins), WASTELAND, OUTPOST e BADLANDS usam cenas geradas diretamente pelo código original do OpenFire. MERIDIAN STATION, HALCYON SPIRE e VESPER FOUNDRY usam as cenas oficiais exportadas da release IONFALL 0.9.7. Pickups incompatíveis não são exibidos como itens falsos.<br>Design e integração: OpenAI, sob direção do solicitante.</p><h3>TECNOLOGIA & LICENÇAS</h3><p>Three.js r170 — MIT, em vendor/THREE-LICENSE.txt.<br>three-mesh-bvh — MIT, em vendor/THREE-MESH-BVH-LICENSE.txt.<br>OpenFire — MIT, em vendor/OPENFIRE-LICENSE.txt; assets Kenney usados pelo projeto são CC0.<br>IONFALL 0.9.7 — MIT, em vendor/IONFALL-LICENSE.txt.<br>LOWPOLY | FPS | TDM | GAME | MAP — ResoForge, Sketchfab UID d41a19f699ea421a9aa32b407cb7537b, CC BY 4.0.<br>low-poly Fps Map — Konstantinos.Simantiras, Sketchfab UID ab86dda978264d86becaafd9073a6f72, CC BY 4.0.<br>Créditos completos: assets/exact/sketchfab/CREDITS.txt.<br>HTML, CSS, JavaScript, WebGL, Web Audio e localStorage. Sem conta ou telemetria.</p><h3>CONTROLES PADRÃO</h3><p>WASD · mover / SHIFT · correr / SPACE · pular / CTRL · glide<br>Segurar Q · lançar e puxar grapple; soltar · retrair / E · dash / R · recarregar<br>F · trocar faca/sniper / C · inspecionar<br>Mouse esquerdo · tiro/golpe / direito · mira / TAB · placar / ESC · pausa</p><p class="hint">Jogo desenvolvido para teclado e mouse. Ranking e saves são locais.</p></section>`,
     );
   }
   hud() {
@@ -861,20 +861,12 @@ export class UI {
         : `${p.kills} K / ${p.deaths} D`,
     );
     const sec = m.phase !== "playing" ? m.phaseLeft : m.mode === "hunt" ? m.huntLeft : m.mode === "challenges" ? Math.max(0,CHALLENGES[m.options.challenge].duration-m.time) : ["sandbox", "movement", "survival"].includes(m.mode) ? m.time : Math.max(0,m.duration-m.time);
-    text("phase-banner",m.phase === "warmup" ? `AQUECIMENTO · ${g.world.meta.name} · ${Math.ceil(m.phaseLeft)}s · SEM PONTUAÇÃO` : m.phase === "countdown" ? `${Math.max(1,Math.ceil(m.phaseLeft))}` : m.time < 1.4 ? "VALENDO!" : "");
+    const clock=Math.floor(sec/60).toString().padStart(2,"0")+":"+Math.floor(sec%60).toString().padStart(2,"0");
+    text("phase-banner",m.phase === "warmup" ? "AQUECIMENTO - "+clock : m.phase === "countdown" ? String(Math.max(1,Math.ceil(m.phaseLeft))) : "");
     n["phase-banner"].classList.toggle("countdown",m.phase === "countdown");
     text("flow-combo",g.flow.combo>=2&&g.time<g.flow.until?`FLOW ×${g.flow.combo} · ${g.flow.moves.map(a=>a.name.toUpperCase()).join(" → ")}`:"");
     text("rival-status",m.rival?`RIVAL: ${m.rival} · ${m.rivals.get(m.rival)} ABATES EM VOCÊ`:"");
-    text(
-      "hud-time",
-      Math.floor(sec / 60)
-        .toString()
-        .padStart(2, "0") +
-        ":" +
-        Math.floor(sec % 60)
-          .toString()
-          .padStart(2, "0"),
-    );
+    text("hud-time",clock);
     text("medal", g.time - g.medalAt < 2.3 ? g.medal : "");
     if (this.lastMedal !== g.medalAt) {
       this.lastMedal = g.medalAt;

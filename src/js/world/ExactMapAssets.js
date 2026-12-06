@@ -5,20 +5,36 @@ import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
 const ASSET_BASE=new URL("../../assets/exact/maps/",import.meta.url).href;
 const DIRECT=Object.freeze({
   breakwater:ASSET_BASE+"compound.glb",
-  arena:ASSET_BASE+"arena.glb",
   facility:ASSET_BASE+"facility.glb",
   highlands:ASSET_BASE+"highlands.glb",
   warehouse:ASSET_BASE+"warehouse.glb",
   ruins:ASSET_BASE+"ruins.glb",
   wasteland:ASSET_BASE+"wasteland.glb",
+  outpost:ASSET_BASE+"outpost.glb",
+  badlands:ASSET_BASE+"badlands.glb",
   meridian:ASSET_BASE+"station.glb",
   spire:ASSET_BASE+"spire.glb",
   foundry:ASSET_BASE+"foundry.glb",
-  resoforge:ASSET_BASE+"resoforge.glb",
-  simantiras:ASSET_BASE+"simantiras.glb",
 });
-const OPENFIRE=new Set(["breakwater","arena","facility","highlands","warehouse","ruins","wasteland"]);
-const EXTERNAL=new Set(["resoforge","simantiras"]);
+const OPENFIRE=new Set(["breakwater","facility","highlands","warehouse","ruins","wasteland","outpost","badlands"]);
+const EXTERNAL=new Set();
+const IONFALL=new Set(["meridian","spire","foundry"]);
+const IONFALL_LIGHT_BUDGET=Object.freeze({meridian:4,spire:8,foundry:8});
+const IONFALL_RAMP_SPECS=Object.freeze({
+  meridian:Array.from({length:4},(_,i)=>{
+    const sx=i<2?-1:1,sz=i%2===0?-1:1;
+    return {pos:[19.5*sx,1.011,10*sz],size:[4,.5,8.38],rot:[-17.35*sz,0,0]};
+  }),
+  spire:[
+    ...[-1,1].map(sx=>({pos:[33.375*sx,1.776,-3.388],size:[3.75,.5,8.944],rot:[-26.565,0,0]})),
+    ...[-1,1].flatMap(sx=>[-1,1].map(sz=>({pos:[6*sx,1.776,11.888*sz],size:[4,.5,8.944],rot:[26.565*sz,0,0]}))),
+    ...[-1,1].flatMap(sx=>[-1,1].map(sz=>({pos:[22*sx,1.776,15.888*sz],size:[4,.5,8.944],rot:[-26.565*sz,0,0]}))),
+  ],
+  foundry:[
+    ...[-1,1].flatMap(sx=>[-1,1].map(sz=>({pos:[25.75*sx,1.776,(10.25-.1118)*sz],size:[3.5,.5,8.944],rot:[26.565*sz,0,0]}))),
+    ...[-1,1].flatMap(sx=>[-1,1].map(sz=>({pos:[(16-.1118)*sx,1.776,9*sz],size:[8.944,.5,4],rot:[0,0,-26.565*sx]}))),
+  ],
+});
 const loader=new GLTFLoader(),cache=new Map(),MAX_SCENE_CACHE=3;
 let sketchfabColorsCache=null,sketchfabColorsPromise=null;
 function loadSketchfabColors(){
@@ -94,35 +110,60 @@ function stairCollision(w,mesh){
   }
   return true;
 }
+
+function rampContainsWorldPoint(spec,p,pad=.55){
+  const c=new T.Vector3(...spec.pos),q=new T.Quaternion().setFromEuler(new T.Euler(
+    T.MathUtils.degToRad(spec.rot[0]||0),T.MathUtils.degToRad(spec.rot[1]||0),T.MathUtils.degToRad(spec.rot[2]||0)));
+  const local=p.clone().sub(c).applyQuaternion(q.invert()),sz=spec.size;
+  return Math.abs(local.x)<=sz[0]*.5+pad&&Math.abs(local.y)<=Math.max(2.4,sz[1]*.5+pad)&&Math.abs(local.z)<=sz[2]*.5+pad;
+}
+function stripBrokenRampTriangles(root,specs){
+  root.updateMatrixWorld(true);
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),centroid=new T.Vector3();
+  root.traverse(o=>{
+    if(!o.isMesh||!o.geometry||!o.name.startsWith("Kit"))return;
+    const g=o.geometry,pos=g.getAttribute("position"),index=g.index;if(!pos||!index)return;
+    const src=index.array,keep=[];
+    for(let i=0;i+2<src.length;i+=3){
+      a.fromBufferAttribute(pos,src[i]).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(pos,src[i+1]).applyMatrix4(o.matrixWorld);
+      c.fromBufferAttribute(pos,src[i+2]).applyMatrix4(o.matrixWorld);
+      centroid.copy(a).add(b).add(c).multiplyScalar(1/3);
+      if(!specs.some(spec=>rampContainsWorldPoint(spec,centroid)))keep.push(src[i],src[i+1],src[i+2]);
+    }
+    if(keep.length===src.length)return;
+    const clone=g.clone();clone.setIndex(keep);clone.computeBoundingBox();clone.computeBoundingSphere();o.geometry=clone;
+  });
+}
+function repairIonfallRamps(id,root){
+  const specs=IONFALL_RAMP_SPECS[id];if(!specs||root.userData.rampsRepaired)return;
+  root.userData.rampsRepaired=true;
+  if(id==="meridian"){const broken=root.getObjectByName("Ramp");if(broken)broken.visible=false;}
+  else stripBrokenRampTriangles(root,specs);
+  let source=root.getObjectByName(id==="meridian"?"Ramp":"Slab");
+  let material=Array.isArray(source?.material)?source.material[0]:source?.material;
+  material=material?.clone?.()||new T.MeshStandardMaterial({color:0x858c99,roughness:.7,metalness:.05});
+  for(const spec of specs){
+    const m=new T.Mesh(new T.BoxGeometry(...spec.size),material);
+    m.name="ZD_RampRepair";m.position.set(...spec.pos);
+    m.rotation.set(T.MathUtils.degToRad(spec.rot[0]||0),T.MathUtils.degToRad(spec.rot[1]||0),T.MathUtils.degToRad(spec.rot[2]||0));
+    m.receiveShadow=true;m.castShadow=false;m.userData.exactMapAsset=true;m.userData.rampRepair=true;root.add(m);
+  }
+}
 function prepareVisual(id,root){
   root.userData.exactMapRoot=true;
+  let accentLights=0;const lightBudget=IONFALL_LIGHT_BUDGET[id]??Infinity;
   root.traverse(o=>{
     o.userData.exactMapAsset=true;
     if(o.isLight){
-      // Preserve the lights exported with the official IONFALL presentation.
-      // Only the sun may cast realtime shadows; accent lights remain shadowless
-      // so Meridian/Spire/Foundry keep their source look without a large GPU hit.
-      o.castShadow=!!o.isDirectionalLight;
-      if("decay" in o)o.decay=2;
-      return;
+      if(IONFALL.has(id)&&o.isDirectionalLight){o.visible=false;o.castShadow=false;return;}
+      if(IONFALL.has(id)&&!o.isDirectionalLight&&accentLights++>=lightBudget){o.visible=false;o.castShadow=false;return;}
+      o.castShadow=false;if("decay" in o)o.decay=2;return;
     }
     if(!o.isMesh||!o.geometry)return;
-    o.frustumCulled=true;
-    o.receiveShadow=true;
-    o.castShadow=OPENFIRE.has(id)||id==="resoforge";
-    if(EXTERNAL.has(id)){
-      const rgb=sketchfabColorsCache?.[id]?.[o.name];
-      if(rgb){
-        const recolor=m=>{const c=m?.clone?.()||new T.MeshStandardMaterial();c.color?.setRGB?.(rgb[0],rgb[1],rgb[2],T.SRGBColorSpace);c.roughness=Math.max(.62,c.roughness??.8);c.metalness=Math.min(.08,c.metalness??0);return c;};
-        o.material=Array.isArray(o.material)?o.material.map(recolor):recolor(o.material);
-      }
-    }
+    o.frustumCulled=true;o.receiveShadow=true;o.castShadow=OPENFIRE.has(id);
     const mats=Array.isArray(o.material)?o.material:[o.material];
-    for(const m of mats){
-      if(!m)continue;
-      if(m.map)m.map.colorSpace=T.SRGBColorSpace;
-      if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;
-    }
+    for(const m of mats){if(!m)continue;if(m.map)m.map.colorSpace=T.SRGBColorSpace;if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;}
   });
 }
 function registerOpenFireCollision(w,root){
@@ -200,7 +241,7 @@ function configureExternal(w,root,id){
 export function attachExactMap(w,id,{openfireCollision=false,externalCollision=false}={}){
   const task=sourceFor(id).then(source=>{
     if(!w.root?.parent)return null;
-    const root=source;prepareVisual(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
+    const root=source;prepareVisual(id,root);repairIonfallRamps(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
     if(openfireCollision)registerOpenFireCollision(w,root);
     if(externalCollision)configureExternal(w,root,id);
     return root;

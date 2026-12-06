@@ -550,6 +550,7 @@ void main(){
     this.ui.result();
   }
   toast(msg) {
+    if(this.running&&!this.paused)return;
     const el = document.querySelector("#toast");
     el.textContent = msg;
     el.classList.add("on");

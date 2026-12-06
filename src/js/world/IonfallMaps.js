@@ -28,9 +28,14 @@ function rampProxy(w,size,pos,rot){
  const useZ=Math.abs(az.y)>=Math.abs(ax.y),run=useZ?sz.z:sz.x,width=useZ?sz.x:sz.z,local=useZ?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
  const p0=center.clone().addScaledVector(local,-run*.5).applyMatrix4(m.matrixWorld),p1=center.clone().addScaledVector(local,run*.5).applyMatrix4(m.matrixWorld),up=ay.normalize().multiplyScalar(sz.y*.5);
  let low=p0.clone().add(up),high=p1.clone().add(up);if(low.y>high.y)[low,high]=[high,low];
+ const targeted=w.id==="spire"||w.id==="foundry";
+ const dx0=high.x-low.x,dz0=high.z-low.z,rise0=high.y-low.y,nodes=12;
+ if(targeted){
+   for(let i=0;i<=nodes;i++){const f=i/nodes;w.node(low.x+dx0*f,low.y+rise0*f+.03,low.z+dz0*f,"HIGH_GROUND");}
+   return m;
+ }
  w.physics.addSlope(low,high,width);
- // Solid collision under the ramp. Its flat column tops stay below the
- // smooth slope, so the player never feels them as stairs.
+ // Other maps keep their existing collision behavior unchanged.
  const h=new T.Vector3(high.x-low.x,0,high.z-low.z),hLen=h.length(),dir=hLen>.001?h.multiplyScalar(1/hLen):new T.Vector3(0,0,1);
  const yaw=Math.atan2(dir.x,dir.z),segments=Math.max(4,Math.ceil(hLen/.7)),baseY=Math.min(low.y,high.y)-.06,rise=high.y-low.y;
  for(let i=0;i<segments;i++){
@@ -107,7 +112,7 @@ function station(w){
  finish(w,[48,40],[new T.Vector3(11,2.5,0),new T.Vector3(-11,2.5,0)]);
 }
 function spireProps(){
- const q=[["essentials/Prop_Crate_Large",[16,0,17],0],["essentials/Prop_Crate",[28,0,12],0],["essentials/Prop_Crate_Tarp_Large",[29,0,19],90],["megakit/Prop_Barrel_Large",[33.5,0,12.5],0],["megakit/Prop_Barrel_Large",[34.2,0,13.4],0],["essentials/Prop_SatelliteDish",[31,0,25],0],["essentials/Prop_Desk_Medium",[26,0,5],90],["essentials/Prop_Locker",[30,0,7.25],0],["megakit/Prop_Crate4",[2.6,0,4],0],["megakit/Prop_Crate4",[10.5,0,9.2],0],["megakit/Prop_Barrel_Large",[11.4,0,8.6],0]],out=[];for(const p of q)for(const sx of [-1,1])for(const sz of [-1,1]){const dish=p[0]==="essentials/Prop_SatelliteDish",yaw=dish?(sz>0?180:0):(sx*sz>0?p[2]:-p[2]);out.push([p[0],new T.Vector3(p[1][0]*sx,p[1][1],p[1][2]*sz),yaw]);}return out;
+ const q=[["essentials/Prop_Crate_Large",[16,0,17],0],["essentials/Prop_Crate",[28,0,12],0],["essentials/Prop_Crate_Tarp_Large",[29,0,19],90],["megakit/Prop_Barrel_Large",[33.5,0,12.5],0],["megakit/Prop_Barrel_Large",[34.2,0,13.4],0],["essentials/Prop_SatelliteDish",[31,0,25],0],["essentials/Prop_Desk_Medium",[26,0,5],90],["essentials/Prop_Locker",[30,0,7.25],0],["megakit/Prop_Crate4",[2.6,0,4],0],["megakit/Prop_Crate4",[10.5,0,9.2],0],["megakit/Prop_Barrel_Large",[11.4,0,8.6],0]],out=[];for(const p of q)for(const sx of [-1,1])for(const sz of [-1,1]){const dish=p[0]==="essentials/Prop_SatelliteDish",yaw=dish?(sz<0?180:0):(sx*sz>0?p[2]:-p[2]);out.push([p[0],new T.Vector3(p[1][0]*sx,p[1][1],p[1][2]*sz),yaw]);}return out;
 }
 const PROP_SIZE={"essentials/Prop_Crate_Large":[3.47,1.5,1.5],"essentials/Prop_Crate":[1.57,1.5,1.5],"essentials/Prop_Crate_Tarp_Large":[3.22,1.57,1.72],"essentials/Prop_SatelliteDish":[1.84,5.79,2.78],"essentials/Prop_Desk_Medium":[2.84,.94,1.03],"essentials/Prop_Locker":[.98,2.67,.5],"megakit/Prop_Crate4":[1.12,1.12,1.12],"megakit/Prop_Barrel_Large":[.51,1.1,.53]};
 function propBoxes(w,props){for(const p of props){const s=PROP_SIZE[p[0]].slice();box(w,"prop",p[1].clone().add(new T.Vector3(0,s[1]*.5,0)),new T.Vector3(...s),new T.Vector3(0,p[2],0),true,true);}}

@@ -183,7 +183,36 @@ function solidSupportGeometry(low,high,width,baseY){
   const c=material?.color?.clone?.()||new T.Color(fallback);
   if(c.r+c.g+c.b>2.55)c.setHex(fallback);else c.multiplyScalar(.72);
   return new T.MeshStandardMaterial({color:c,roughness:.94,metalness:.015,side:T.DoubleSide});
-}function makeOpenFireSupport(spec,material){
+}function makeFlushSupport(low,high,width,material,fallback=0x343b46){
+  const horiz=high.clone().sub(low).setY(0);if(horiz.lengthSq()<1e-8)horiz.set(0,0,1);horiz.normalize();
+  const side=new T.Vector3(-horiz.z,0,horiz.x).multiplyScalar(width*.5+.015);
+  const lo=low.clone(),hi=high.clone();lo.y-=.055;hi.y-=.055;
+  const baseY=Math.min(-.035,lo.y-.035);
+  const ll=lo.clone().add(side),lr=lo.clone().sub(side),hl=hi.clone().add(side),hr=hi.clone().sub(side);
+  const bll=new T.Vector3(ll.x,baseY,ll.z),blr=new T.Vector3(lr.x,baseY,lr.z),bhl=new T.Vector3(hl.x,baseY,hl.z),bhr=new T.Vector3(hr.x,baseY,hr.z);
+  const v=[
+    ...ll.toArray(),...hl.toArray(),...lr.toArray(), ...lr.toArray(),...hl.toArray(),...hr.toArray(),
+    ...bll.toArray(),...bhl.toArray(),...ll.toArray(), ...ll.toArray(),...bhl.toArray(),...hl.toArray(),
+    ...lr.toArray(),...hr.toArray(),...blr.toArray(), ...blr.toArray(),...hr.toArray(),...bhr.toArray(),
+    ...bhl.toArray(),...bhr.toArray(),...hl.toArray(), ...hl.toArray(),...bhr.toArray(),...hr.toArray(),
+    ...bll.toArray(),...ll.toArray(),...blr.toArray(), ...blr.toArray(),...ll.toArray(),...lr.toArray(),
+    ...bll.toArray(),...blr.toArray(),...bhl.toArray(), ...bhl.toArray(),...blr.toArray(),...bhr.toArray(),
+  ];
+  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(v,3));g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  const c=material?.color?.clone?.()||new T.Color(fallback);if(c.r+c.g+c.b>2.55)c.setHex(fallback);else c.multiplyScalar(.82);
+  const m=new T.Mesh(g,new T.MeshStandardMaterial({color:c,roughness:.92,metalness:.015,side:T.DoubleSide}));
+  m.name="ZD_RampSupport";m.userData.exactMapAsset=true;m.userData.rampSupport=true;m.receiveShadow=true;m.castShadow=false;return m;
+}
+function ionfallSurface(spec){
+  const size=new T.Vector3(...spec.size),pos=new T.Vector3(...spec.pos),q=new T.Quaternion().setFromEuler(new T.Euler(
+    T.MathUtils.degToRad(spec.rot[0]||0),T.MathUtils.degToRad(spec.rot[1]||0),T.MathUtils.degToRad(spec.rot[2]||0)
+  ));
+  const ax=new T.Vector3(1,0,0).applyQuaternion(q),ay=new T.Vector3(0,1,0).applyQuaternion(q),az=new T.Vector3(0,0,1).applyQuaternion(q);
+  const useZ=Math.abs(az.y)>=Math.abs(ax.y),runAxis=useZ?az:ax,run=useZ?size.z:size.x,width=useZ?size.x:size.z,topOffset=ay.clone().multiplyScalar(size.y*.5);
+  let low=pos.clone().addScaledVector(runAxis,-run*.5).add(topOffset),high=pos.clone().addScaledVector(runAxis,run*.5).add(topOffset);
+  if(low.y>high.y)[low,high]=[high,low];return {low,high,width};
+}
+function makeOpenFireSupport(spec,material){
   const low=new T.Vector3(...spec.bottom),high=new T.Vector3(...spec.top),baseY=Math.min(low.y,high.y)-.06;
   const m=new T.Mesh(solidSupportGeometry(low,high,spec.width,baseY),supportMaterial(material,0x4b356f));
   m.name="ZD_RampSupport";m.userData.exactMapAsset=true;m.userData.rampSupport=true;m.receiveShadow=true;m.castShadow=true;return m;
@@ -216,7 +245,8 @@ function repairIonfallRamps(id,root){
     m.name="ZD_RampRepair";m.position.set(...spec.pos);
     m.rotation.set(T.MathUtils.degToRad(spec.rot[0]||0),T.MathUtils.degToRad(spec.rot[1]||0),T.MathUtils.degToRad(spec.rot[2]||0));
     m.receiveShadow=true;m.castShadow=false;m.userData.exactMapAsset=true;m.userData.rampRepair=true;root.add(m);
-    root.add(makeRampUnderfill(spec,material));
+    if(id==="spire"||id==="foundry"){const f=ionfallSurface(spec);root.add(makeFlushSupport(f.low,f.high,f.width,material,0x343b46));}
+    else root.add(makeRampUnderfill(spec,material));
   }
 }
 function polishOpenFireMaterials(id,root){
@@ -265,6 +295,16 @@ function repairOpenFireSlopes(id,root){
     if(Math.max(Math.abs(ax.y),Math.abs(az.y))>=.035)candidates.push(o);
   });
   const unused=new Set(candidates);let fallbackMat=null;
+  if(id==="highlands"||id==="outpost"){
+    for(const o of candidates){fallbackMat ||= Array.isArray(o.material)?o.material[0]:o.material;o.visible=false;o.userData.visualRepairHidden=true;}
+    const mat=fallbackMat?.clone?.()||new T.MeshStandardMaterial({color:0x6546a8,roughness:.82,metalness:.02});
+    for(const spec of specs){
+      const m=makeSlopeMesh(spec,mat);if(!m)continue;
+      m.userData.includeRampCollision=true;root.add(m);
+      root.add(makeFlushSupport(new T.Vector3(...spec.bottom),new T.Vector3(...spec.top),spec.width,mat,0x4b356f));
+    }
+    root.updateMatrixWorld(true);return;
+  }
   for(const spec of specs){
     const f=slopeFrame(spec,.5);if(!f)continue;
     let best=null,bestD=Infinity;
@@ -288,23 +328,29 @@ function repairOpenFireSlopes(id,root){
   root.updateMatrixWorld(true);
 }function orientSpireDishesOutward(root){
   if(root.userData.dishesOutward)return;root.userData.dishesOutward=true;root.updateMatrixWorld(true);
-  const centers=[new T.Vector3(-31,0,25),new T.Vector3(31,0,25)],axis=new T.Vector3(0,1,0);
+  const centers=[new T.Vector3(-31,0,-25),new T.Vector3(31,0,-25)],axis=new T.Vector3(0,1,0);
   root.traverse(o=>{
     if(!o.isMesh||!o.geometry?.attributes?.position)return;
     const mats=[o.material].flat(),dishMat=mats.some(m=>["MI_Decal_Grey","MI_Trim_03","MI_Trim_03_Dark"].includes(m?.name));
     if(!dishMat)return;
-    const g=o.geometry.clone(),pos=g.attributes.position,norm=g.attributes.normal,inv=o.matrixWorld.clone().invert();
-    let changed=false;const lp=new T.Vector3(),wp=new T.Vector3(),wn=new T.Vector3(),normalMatrix=new T.Matrix3().getNormalMatrix(o.matrixWorld),invNormal=new T.Matrix3().getNormalMatrix(inv);
-    for(let i=0;i<pos.count;i++){
-      lp.fromBufferAttribute(pos,i);wp.copy(lp).applyMatrix4(o.matrixWorld);
-      let c=null;for(const cc of centers){const dx=wp.x-cc.x,dz=wp.z-cc.z;if(dx*dx+dz*dz<2.65*2.65&&wp.y>.08&&wp.y<6.3){c=cc;break;}}
-      if(!c)continue;changed=true;wp.sub(c).applyAxisAngle(axis,Math.PI).add(c).applyMatrix4(inv);pos.setXYZ(i,wp.x,wp.y,wp.z);
-      if(norm){wn.fromBufferAttribute(norm,i).applyMatrix3(normalMatrix).normalize().applyAxisAngle(axis,Math.PI).applyMatrix3(invNormal).normalize();norm.setXYZ(i,wn.x,wn.y,wn.z);}
+    let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+    const pos=g.attributes.position,norm=g.attributes.normal,inv=o.matrixWorld.clone().invert();
+    const worldNormal=new T.Matrix3().getNormalMatrix(o.matrixWorld),localNormal=new T.Matrix3().getNormalMatrix(inv);
+    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),centroid=new T.Vector3(),v=new T.Vector3(),n=new T.Vector3();
+    let changed=false;
+    for(let i=0;i+2<pos.count;i+=3){
+      a.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);b.fromBufferAttribute(pos,i+1).applyMatrix4(o.matrixWorld);c.fromBufferAttribute(pos,i+2).applyMatrix4(o.matrixWorld);
+      centroid.copy(a).add(b).add(c).multiplyScalar(1/3);
+      let center=null;for(const cc of centers){const dx=centroid.x-cc.x,dz=centroid.z-cc.z;if(dx*dx+dz*dz<2.7*2.7&&centroid.y>.05&&centroid.y<6.35){center=cc;break;}}
+      if(!center)continue;changed=true;
+      for(let k=0;k<3;k++){
+        v.fromBufferAttribute(pos,i+k).applyMatrix4(o.matrixWorld).sub(center).applyAxisAngle(axis,Math.PI).add(center).applyMatrix4(inv);pos.setXYZ(i+k,v.x,v.y,v.z);
+        if(norm){n.fromBufferAttribute(norm,i+k).applyMatrix3(worldNormal).normalize().applyAxisAngle(axis,Math.PI).applyMatrix3(localNormal).normalize();norm.setXYZ(i+k,n.x,n.y,n.z);}
+      }
     }
     if(changed){pos.needsUpdate=true;if(norm)norm.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g;}else g.dispose();
   });
-}
-function prepareVisual(id,root){
+}function prepareVisual(id,root){
   root.userData.exactMapRoot=true;
   let accentLights=0;const lightBudget=IONFALL_LIGHT_BUDGET[id]??Infinity;
   root.traverse(o=>{
@@ -321,7 +367,28 @@ function prepareVisual(id,root){
   });
   if(OPENFIRE.has(id))polishOpenFireMaterials(id,root);
 }
-function registerOpenFireCollision(w,root,id){
+function registerIonfallRampCollision(w,root,id){
+  if(id!=="spire"&&id!=="foundry")return;
+  for(const spec of IONFALL_RAMP_SPECS[id]||[]){
+    const f=ionfallSurface(spec),dir=f.high.clone().sub(f.low).setY(0).normalize(),high=f.high.clone().addScaledVector(dir,-.36);high.y=f.high.y;
+    w.physics.addLiftSlope(f.low,high,f.width);
+  }
+  const geos=[];root.updateMatrixWorld(true);
+  root.traverse(o=>{
+    if(!o.isMesh||!o.userData?.rampSupport||!o.geometry?.attributes?.position)return;
+    let g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);if(g.index){const n=g.toNonIndexed();g.dispose();g=n;}
+    const src=g.attributes.position;
+    // makeFlushSupport is non-indexed: first 6 vertices are the sloped roof.
+    // Exclude that roof from collision so it cannot push X/Z; keep solid sides/ends/bottom.
+    if(src.count>6){
+      const arr=src.array.slice(6*3),sideGeo=new T.BufferGeometry();
+      sideGeo.setAttribute("position",new T.Float32BufferAttribute(arr,3));geos.push(sideGeo);
+    }
+    g.dispose();
+  });
+  if(!geos.length)return;
+  const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());if(merged)w.physics.setDetailCollider(merged);
+}function registerOpenFireCollision(w,root,id){
   // Use the exported visual mesh itself as collision geometry. This keeps ramp
   // pitch/direction and cover dimensions identical to the original OpenFire
   // scene instead of approximating tilted ramps with axis-aligned steps.
@@ -330,13 +397,13 @@ function registerOpenFireCollision(w,root,id){
   const merged=mergedCollisionGeometry(root);
   if(!merged)throw new Error("No collision geometry for OpenFire map");
   w.physics.setTriangleCollider(merged);
-  for(const spec of OPENFIRE_SLOPES[id]||[])w.physics.addSlope(new T.Vector3(...spec.bottom),new T.Vector3(...spec.top),spec.width);
+  if(id!=="highlands"&&id!=="outpost")for(const spec of OPENFIRE_SLOPES[id]||[])w.physics.addSlope(new T.Vector3(...spec.bottom),new T.Vector3(...spec.top),spec.width);
 }
 function mergedCollisionGeometry(root){
   const geos=[];
   root.updateMatrixWorld(true);
   root.traverse(o=>{
-    if(!o.isMesh||!o.geometry?.attributes?.position||o.userData?.visualRepairHidden||o.userData?.rampRepair)return;
+    if(!o.isMesh||!o.geometry?.attributes?.position||o.userData?.visualRepairHidden||(o.userData?.rampRepair&&!o.userData?.includeRampCollision))return;
     let g=o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if(g.index){const n=g.toNonIndexed();g.dispose();g=n;}
@@ -400,6 +467,7 @@ export function attachExactMap(w,id,{openfireCollision=false,externalCollision=f
     const root=source;prepareVisual(id,root);if(id==="spire")orientSpireDishesOutward(root);repairIonfallRamps(id,root);repairOpenFireSlopes(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
     if(openfireCollision)registerOpenFireCollision(w,root,id);
     if(externalCollision)configureExternal(w,root,id);
+    if(id==="spire"||id==="foundry")registerIonfallRampCollision(w,root,id);
     return root;
   });
   w.ready=Promise.all([w.ready||Promise.resolve(),task]).then(()=>w);return task;

@@ -101,19 +101,42 @@ export class Physics {
     this.cell = 8;
     this.candidates = new Set();
     this.triangleCollider=null;
+    this.detailCollider=null;
     this.slopes=[];
+    this.liftSlopes=[];
   }
   setTriangleCollider(geometry){
     this.triangleCollider?.dispose?.();
     this.triangleCollider=geometry?new TriangleSpatialCollider(geometry):null;
     return this.triangleCollider;
   }
-  raycast(origin,dir,max=200){return this.triangleCollider?.raycast(origin,dir,max)||null;}
+  setDetailCollider(geometry){
+    this.detailCollider?.dispose?.();
+    this.detailCollider=geometry?new TriangleSpatialCollider(geometry):null;
+    return this.detailCollider;
+  }
+  raycast(origin,dir,max=200){return this.triangleCollider?.raycast(origin,dir,max)||this.detailCollider?.raycast(origin,dir,max)||null;}
   addSlope(bottom,top,width){
     const a=bottom.clone(),b=top.clone(),h=new T.Vector3(b.x-a.x,0,b.z-a.z),len=h.length();
     if(len<.05)return null;
     const dir=h.multiplyScalar(1/len),side=new T.Vector3(-dir.z,0,dir.x);
     const slope={a,b,width,len,dir,side,rise:b.y-a.y};this.slopes.push(slope);return slope;
+  }
+  addLiftSlope(bottom,top,width){
+    const a=bottom.clone(),b=top.clone(),h=new T.Vector3(b.x-a.x,0,b.z-a.z),len=h.length();
+    if(len<.05)return null;
+    const dir=h.multiplyScalar(1/len),side=new T.Vector3(-dir.z,0,dir.x);
+    const slope={a,b,width,len,dir,side,rise:b.y-a.y};this.liftSlopes.push(slope);return slope;
+  }
+  liftSlopeHeightAt(pos,r=.34){
+    let best=null;
+    for(const s of this.liftSlopes){
+      const dx=pos.x-s.a.x,dz=pos.z-s.a.z,t=dx*s.dir.x+dz*s.dir.z,lat=Math.abs(dx*s.side.x+dz*s.side.z);
+      if(t<-r*.35||t>s.len+r*.35||lat>s.width*.5+r*.35)continue;
+      const u=Math.max(0,Math.min(1,t/s.len)),y=s.a.y+s.rise*u;
+      if(best==null||y>best)best=y;
+    }
+    return best;
   }
   slopeHeightAt(pos,r=.34){
     let best=null;
@@ -217,6 +240,15 @@ export class Physics {
       const slopeY=this.slopeHeightAt(a.pos,r);
       if(slopeY!=null&&a.vel.y<=1.2&&previousY>=slopeY-.22&&a.pos.y<=slopeY+.42){
         landed=Math.min(landed,a.vel.y);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
+      }
+      const liftY=this.liftSlopeHeightAt(a.pos,r);
+      if(liftY!=null&&a.pos.y<liftY&&a.pos.y>=liftY-.5&&a.vel.y<=1.2){
+        landed=Math.min(landed,a.vel.y);a.pos.y=liftY;if(a.vel.y<0)a.vel.y=0;a.grounded=true;
+      }
+      if(this.detailCollider){
+        const vy=a.vel.y,hit=this.detailCollider.resolveCapsule(a.pos,r,height,a.vel);
+        if(hit.grounded&&vy<=1.2){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
+        if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
       }
     }
     return landed;

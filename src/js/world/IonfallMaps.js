@@ -28,8 +28,9 @@ function rampProxy(w,size,pos,rot){
  const useZ=Math.abs(az.y)>=Math.abs(ax.y),run=useZ?sz.z:sz.x,width=useZ?sz.x:sz.z,local=useZ?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
  const p0=center.clone().addScaledVector(local,-run*.5).applyMatrix4(m.matrixWorld),p1=center.clone().addScaledVector(local,run*.5).applyMatrix4(m.matrixWorld),up=ay.normalize().multiplyScalar(sz.y*.5);
  let low=p0.clone().add(up),high=p1.clone().add(up);if(low.y>high.y)[low,high]=[high,low];
- const rise=high.y-low.y,dx=high.x-low.x,dz=high.z-low.z,horiz=Math.hypot(dx,dz),steps=Math.max(2,Math.ceil(Math.max(.08,rise)/.28)),seg=horiz/steps,base=low.y-.035;
- for(let i=0;i<steps;i++){const f=(i+.5)/steps,top=low.y+rise*(i+1)/steps,cx=low.x+dx*f,cz=low.z+dz*f,h=Math.max(.04,top-base),sx=Math.abs(dx)>=Math.abs(dz)?seg+.08:width,zz=Math.abs(dx)>=Math.abs(dz)?width:seg+.08;physicsProxy(w,new T.Vector3(sx,h,zz),new T.Vector3(cx,base+h*.5,cz));w.node(cx,top+.03,cz,"HIGH_GROUND");}
+ w.physics.addSlope(low,high,width);
+ const rise=high.y-low.y,dx=high.x-low.x,dz=high.z-low.z,steps=Math.max(3,Math.ceil(Math.hypot(dx,dz)/1.6));
+ for(let i=0;i<=steps;i++){const f=i/steps;w.node(low.x+dx*f,low.y+rise*f+.03,low.z+dz*f,"HIGH_GROUND");}
  return m;
 }
 function box(w,kind,pos,size,rotDeg=new T.Vector3(),collision=true,_visible=true){
@@ -99,7 +100,7 @@ function spireProps(){
  const q=[["essentials/Prop_Crate_Large",[16,0,17],0],["essentials/Prop_Crate",[28,0,12],0],["essentials/Prop_Crate_Tarp_Large",[29,0,19],90],["megakit/Prop_Barrel_Large",[33.5,0,12.5],0],["megakit/Prop_Barrel_Large",[34.2,0,13.4],0],["essentials/Prop_SatelliteDish",[31,0,25],0],["essentials/Prop_Desk_Medium",[26,0,5],90],["essentials/Prop_Locker",[30,0,7.25],0],["megakit/Prop_Crate4",[2.6,0,4],0],["megakit/Prop_Crate4",[10.5,0,9.2],0],["megakit/Prop_Barrel_Large",[11.4,0,8.6],0]],out=[];for(const p of q)for(const sx of [-1,1])for(const sz of [-1,1])out.push([p[0],new T.Vector3(p[1][0]*sx,p[1][1],p[1][2]*sz),sx*sz>0?p[2]:-p[2]]);return out;
 }
 const PROP_SIZE={"essentials/Prop_Crate_Large":[3.47,1.5,1.5],"essentials/Prop_Crate":[1.57,1.5,1.5],"essentials/Prop_Crate_Tarp_Large":[3.22,1.57,1.72],"essentials/Prop_SatelliteDish":[1.84,5.79,2.78],"essentials/Prop_Desk_Medium":[2.84,.94,1.03],"essentials/Prop_Locker":[.98,2.67,.5],"megakit/Prop_Crate4":[1.12,1.12,1.12],"megakit/Prop_Barrel_Large":[.51,1.1,.53]};
-function propBoxes(w,props){for(const p of props){let s=PROP_SIZE[p[0]].slice();if(Math.abs(p[2]%180)>45)[s[0],s[2]]=[s[2],s[0]];box(w,"prop",p[1].clone().add(new T.Vector3(0,s[1]*.5,0)),new T.Vector3(...s),new T.Vector3(0,p[2],0),true,true);}}
+function propBoxes(w,props){for(const p of props){const s=PROP_SIZE[p[0]].slice();box(w,"prop",p[1].clone().add(new T.Vector3(0,s[1]*.5,0)),new T.Vector3(...s),new T.Vector3(0,p[2],0),true,true);}}
 function spire(w){
  box(w,"floor",new T.Vector3(0,-.5,0),new T.Vector3(80,1,64));box(w,"slab",new T.Vector3(0,3.75,0),new T.Vector3(20,.5,16));box(w,"spire",new T.Vector3(0,10,0),new T.Vector3(3,20,3));
  const walls=[];

@@ -19,7 +19,7 @@ const DIRECT=Object.freeze({
 const OPENFIRE=new Set(["breakwater","facility","highlands","warehouse","ruins","wasteland","outpost","badlands"]);
 const EXTERNAL=new Set();
 const IONFALL=new Set(["meridian","spire","foundry"]);
-const IONFALL_LIGHT_BUDGET=Object.freeze({meridian:4,spire:8,foundry:8});
+const IONFALL_LIGHT_BUDGET=Object.freeze({meridian:3,spire:5,foundry:5});
 const IONFALL_RAMP_SPECS=Object.freeze({
   meridian:Array.from({length:4},(_,i)=>{
     const sx=i<2?-1:1,sz=i%2===0?-1:1;
@@ -35,6 +35,29 @@ const IONFALL_RAMP_SPECS=Object.freeze({
     ...[-1,1].flatMap(sx=>[-1,1].map(sz=>({pos:[(16-.1118)*sx,1.776,9*sz],size:[8.944,.5,4],rot:[0,0,-26.565*sx]}))),
   ],
 });
+
+const OPENFIRE_SLOPES=Object.freeze({
+  highlands:[
+    {bottom:[0,0,16],top:[0,2,9],width:5},
+    {bottom:[9,2,0],top:[5,4,0],width:4},
+    {bottom:[0,4,-6],top:[0,6,-2.5],width:3.5},
+    {bottom:[-20,0,-10],top:[-20,3,-15.5],width:4},
+    {bottom:[20,0,10],top:[20,3,15.5],width:4},
+  ],
+  ruins:[
+    {bottom:[0,0,15],top:[0,2.5,8],width:5},
+    {bottom:[0,0,-15],top:[0,2.5,-8],width:5},
+  ],
+  outpost:[
+    {bottom:[42,0,28],top:[42,3,33],width:5},
+    {bottom:[-46,0,-36],top:[-46,2.5,-40],width:5},
+  ],
+});
+const OPENFIRE_LIGHT_TINT=Object.freeze({
+  breakwater:0x74818d,facility:0x71808a,highlands:0x7a827f,warehouse:0x6f7a82,
+  ruins:0x7d7c79,wasteland:0x7d7469,outpost:0x787872,badlands:0x7b756c,
+});
+
 const loader=new GLTFLoader(),cache=new Map(),MAX_SCENE_CACHE=3;
 let sketchfabColorsCache=null,sketchfabColorsPromise=null;
 function loadSketchfabColors(){
@@ -150,6 +173,57 @@ function repairIonfallRamps(id,root){
     m.receiveShadow=true;m.castShadow=false;m.userData.exactMapAsset=true;m.userData.rampRepair=true;root.add(m);
   }
 }
+
+function polishOpenFireMaterials(id,root){
+  const tint=OPENFIRE_LIGHT_TINT[id];if(!tint)return;
+  const cache=new Map();
+  root.traverse(o=>{
+    if(!o.isMesh||!o.material)return;
+    const mats=[o.material].flat();
+    let changed=false;
+    const next=mats.map(m=>{
+      const texName=(m?.map?.name||"").toLowerCase();
+      if(texName!=="texture_132")return m;
+      changed=true;
+      if(cache.has(m.uuid))return cache.get(m.uuid);
+      const c=m.clone();c.color.setHex(tint);c.roughness=Math.max(.78,c.roughness??.8);c.metalness=Math.min(.04,c.metalness??0);
+      cache.set(m.uuid,c);return c;
+    });
+    if(changed)o.material=Array.isArray(o.material)?next:next[0];
+  });
+}
+function makeSlopeMesh(spec,material){
+  const a=new T.Vector3(...spec.bottom),b=new T.Vector3(...spec.top),delta=b.clone().sub(a);
+  const len=delta.length();if(len<.1)return null;
+  const fwd=delta.clone().normalize(),inset=Math.min(.12,len*.04);
+  const aa=a.clone().addScaledVector(fwd,inset),bb=b.clone().addScaledVector(fwd,-inset);
+  const run=aa.distanceTo(bb),mid=aa.clone().add(bb).multiplyScalar(.5);
+  const right=new T.Vector3(0,1,0).cross(fwd).normalize();
+  const up=fwd.clone().cross(right).normalize();
+  const basis=new T.Matrix4().makeBasis(right,up,fwd);
+  const m=new T.Mesh(new T.BoxGeometry(spec.width,.28,run),material);
+  m.name="ZD_OpenFireRampRepair";m.position.copy(mid);m.quaternion.setFromRotationMatrix(basis);
+  m.receiveShadow=true;m.castShadow=true;m.userData.exactMapAsset=true;m.userData.rampRepair=true;
+  return m;
+}
+function repairOpenFireSlopes(id,root){
+  const specs=OPENFIRE_SLOPES[id];if(!specs||root.userData.openfireSlopesRepaired)return;
+  root.userData.openfireSlopesRepaired=true;
+  let sourceMat=null;
+  root.updateMatrixWorld(true);
+  root.traverse(o=>{
+    if(!o.isMesh||!o.geometry)return;
+    const q=o.getWorldQuaternion(new T.Quaternion());
+    const ax=new T.Vector3(1,0,0).applyQuaternion(q),az=new T.Vector3(0,0,1).applyQuaternion(q);
+    if(Math.max(Math.abs(ax.y),Math.abs(az.y))<.035)return;
+    sourceMat ||= Array.isArray(o.material)?o.material[0]:o.material;
+    o.visible=false;o.userData.visualRepairHidden=true;
+  });
+  const mat=sourceMat?.clone?.()||new T.MeshStandardMaterial({color:0x6546a8,roughness:.82,metalness:.02});
+  for(const spec of specs){const m=makeSlopeMesh(spec,mat);if(m)root.add(m);}
+  root.updateMatrixWorld(true);
+}
+
 function prepareVisual(id,root){
   root.userData.exactMapRoot=true;
   let accentLights=0;const lightBudget=IONFALL_LIGHT_BUDGET[id]??Infinity;
@@ -165,6 +239,7 @@ function prepareVisual(id,root){
     const mats=Array.isArray(o.material)?o.material:[o.material];
     for(const m of mats){if(!m)continue;if(m.map)m.map.colorSpace=T.SRGBColorSpace;if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;}
   });
+  if(OPENFIRE.has(id))polishOpenFireMaterials(id,root);
 }
 function registerOpenFireCollision(w,root){
   // Use the exported visual mesh itself as collision geometry. This keeps ramp
@@ -180,7 +255,7 @@ function mergedCollisionGeometry(root){
   const geos=[];
   root.updateMatrixWorld(true);
   root.traverse(o=>{
-    if(!o.isMesh||!o.geometry?.attributes?.position)return;
+    if(!o.isMesh||!o.geometry?.attributes?.position||o.userData?.visualRepairHidden)return;
     let g=o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if(g.index){const n=g.toNonIndexed();g.dispose();g=n;}
@@ -241,7 +316,7 @@ function configureExternal(w,root,id){
 export function attachExactMap(w,id,{openfireCollision=false,externalCollision=false}={}){
   const task=sourceFor(id).then(source=>{
     if(!w.root?.parent)return null;
-    const root=source;prepareVisual(id,root);repairIonfallRamps(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
+    const root=source;prepareVisual(id,root);repairIonfallRamps(id,root);repairOpenFireSlopes(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
     if(openfireCollision)registerOpenFireCollision(w,root);
     if(externalCollision)configureExternal(w,root,id);
     return root;

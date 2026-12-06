@@ -28,8 +28,19 @@ function rampProxy(w,size,pos,rot){
  const useZ=Math.abs(az.y)>=Math.abs(ax.y),run=useZ?sz.z:sz.x,width=useZ?sz.x:sz.z,local=useZ?new T.Vector3(0,0,1):new T.Vector3(1,0,0);
  const p0=center.clone().addScaledVector(local,-run*.5).applyMatrix4(m.matrixWorld),p1=center.clone().addScaledVector(local,run*.5).applyMatrix4(m.matrixWorld),up=ay.normalize().multiplyScalar(sz.y*.5);
  let low=p0.clone().add(up),high=p1.clone().add(up);if(low.y>high.y)[low,high]=[high,low];
- const rise=high.y-low.y,dx=high.x-low.x,dz=high.z-low.z,horiz=Math.hypot(dx,dz),steps=Math.max(2,Math.ceil(Math.max(.08,rise)/.28)),seg=horiz/steps,base=low.y-.035;
- for(let i=0;i<steps;i++){const f=(i+.5)/steps,top=low.y+rise*(i+1)/steps,cx=low.x+dx*f,cz=low.z+dz*f,h=Math.max(.04,top-base),sx=Math.abs(dx)>=Math.abs(dz)?seg+.08:width,zz=Math.abs(dx)>=Math.abs(dz)?width:seg+.08;physicsProxy(w,new T.Vector3(sx,h,zz),new T.Vector3(cx,base+h*.5,cz));w.node(cx,top+.03,cz,"HIGH_GROUND");}
+ w.physics.addSlope(low,high,width);
+ // Solid collision under the ramp. Its flat column tops stay below the
+ // smooth slope, so the player never feels them as stairs.
+ const h=new T.Vector3(high.x-low.x,0,high.z-low.z),hLen=h.length(),dir=hLen>.001?h.multiplyScalar(1/hLen):new T.Vector3(0,0,1);
+ const yaw=Math.atan2(dir.x,dir.z),segments=Math.max(4,Math.ceil(hLen/.7)),baseY=Math.min(low.y,high.y)-.06,rise=high.y-low.y;
+ for(let i=0;i<segments;i++){
+   const f=(i+.5)/segments,topY=low.y+rise*f-.16,height=topY-baseY;
+   if(height<=.06)continue;
+   const c=low.clone().lerp(high,f);c.y=baseY+height*.5;
+   const proxy=new T.Mesh(new T.BoxGeometry(width+.16,height,hLen/segments+.12),proxyMaterial());
+   proxy.position.copy(c);proxy.rotation.y=yaw;proxy.visible=false;proxy.userData.physicsProxy=true;w.root.add(proxy);w.physics.add(proxy);
+ }
+ const dx=high.x-low.x,dz=high.z-low.z;for(let i=0;i<=segments;i++){const f=i/segments;w.node(low.x+dx*f,low.y+rise*f+.03,low.z+dz*f,"HIGH_GROUND");}
  return m;
 }
 function box(w,kind,pos,size,rotDeg=new T.Vector3(),collision=true,_visible=true){
@@ -73,7 +84,7 @@ function addPadVisual(w,p){
  const light=new T.PointLight(color,1.2,3);light.position.y=.5;root.add(light);
  w.mapAnimated.push({type:"pad",root,disc,rings,phase:(p.x+p.z)*.07});
 }
-function padTo(w,pos,target,label){const t=.9,g=24,dx=target.x-pos.x,dz=target.z-pos.z,dy=target.y-pos.y,vy=(dy+.5*g*t*t)/t;const p=w.pad(pos.x,pos.y,pos.z,dx/t,vy,dz/t,label,target);addPadVisual(w,p);return p;}
+function padTo(w,pos,target,label){const t=.9,g=24,dx=target.x-pos.x,dz=target.z-pos.z,dy=target.y-pos.y,vy=(dy+.5*g*t*t)/t;const p=w.pad(pos.x,pos.y,pos.z,dx/t,vy,dz/t,label,target);p.radius=1;addPadVisual(w,p);return p;}
 function finish(w,bounds,highs=[]){
  w.aiBounds={x:bounds[0]*.5-.8,z:bounds[1]*.5-.8};w.waterZones=[];w.voidStartY=-8;w.voidSeconds=4;w.spawnYaw=Math.PI*.75;w.courseYaw=-Math.PI/2;const a=w.spawns[0]||new T.Vector3(0,.05,0);w.trainingSpawn=a.clone();w.trainingYaw=0;w.trainingTargets=[...highs,...w.spawns.slice(1)].slice(0,7).map(v=>v.clone());while(w.trainingTargets.length<7)w.trainingTargets.push(new T.Vector3((w.trainingTargets.length-3)*4,.05,0));w.courseSpawn=a.clone();const sx=bounds[0]*.34,sz=bounds[1]*.34;const pts=[[-sx,1,sz],[-sx*.5,1,sz],[0,1,sz*.65],[sx*.25,Math.min(6,highs[0]?.y||2),0],[sx*.65,Math.min(5,highs[1]?.y||2),-sz*.35],[sx,1,-sz]];w.checkpoints=pts.map((p,i)=>({p:new T.Vector3(...p),label:["SPRINT","PULO","DASH","GRAPPLE","GLIDE","COMBO • CHEGADA"][i],action:["sprint","jump","dash","grapple","glide","combo"][i]}));const rm=new T.MeshBasicMaterial({color:0x66eaff});w.rings=w.checkpoints.map(c=>{const r=new T.Mesh(new T.TorusGeometry(1.25,.08,6,24),rm);r.position.copy(c.p);r.visible=false;w.root.add(r);return r;});w.regions=[["CENTRO",0,.05,0],["NORTE",0,.05,-bounds[1]*.32],["SUL",0,.05,bounds[1]*.32],["OESTE",-bounds[0]*.32,.05,0],["LESTE",bounds[0]*.32,.05,0]];
  for(let x=-bounds[0]*.4;x<=bounds[0]*.4;x+=10)for(let z=-bounds[1]*.4;z<=bounds[1]*.4;z+=10){const p=new T.Vector3(x,.05,z);let blocked=false;for(const b of w.physics.query(p,.5))if(b.containsPoint(new T.Vector3(x,1,z))){blocked=true;break;}if(!blocked)w.node(x,.05,z,"PATROL");}
@@ -96,7 +107,7 @@ function station(w){
  finish(w,[48,40],[new T.Vector3(11,2.5,0),new T.Vector3(-11,2.5,0)]);
 }
 function spireProps(){
- const q=[["essentials/Prop_Crate_Large",[16,0,17],0],["essentials/Prop_Crate",[28,0,12],0],["essentials/Prop_Crate_Tarp_Large",[29,0,19],90],["megakit/Prop_Barrel_Large",[33.5,0,12.5],0],["megakit/Prop_Barrel_Large",[34.2,0,13.4],0],["essentials/Prop_SatelliteDish",[31,0,25],0],["essentials/Prop_Desk_Medium",[26,0,5],90],["essentials/Prop_Locker",[30,0,7.25],0],["megakit/Prop_Crate4",[2.6,0,4],0],["megakit/Prop_Crate4",[10.5,0,9.2],0],["megakit/Prop_Barrel_Large",[11.4,0,8.6],0]],out=[];for(const p of q)for(const sx of [-1,1])for(const sz of [-1,1])out.push([p[0],new T.Vector3(p[1][0]*sx,p[1][1],p[1][2]*sz),sx*sz>0?p[2]:-p[2]]);return out;
+ const q=[["essentials/Prop_Crate_Large",[16,0,17],0],["essentials/Prop_Crate",[28,0,12],0],["essentials/Prop_Crate_Tarp_Large",[29,0,19],90],["megakit/Prop_Barrel_Large",[33.5,0,12.5],0],["megakit/Prop_Barrel_Large",[34.2,0,13.4],0],["essentials/Prop_SatelliteDish",[31,0,25],0],["essentials/Prop_Desk_Medium",[26,0,5],90],["essentials/Prop_Locker",[30,0,7.25],0],["megakit/Prop_Crate4",[2.6,0,4],0],["megakit/Prop_Crate4",[10.5,0,9.2],0],["megakit/Prop_Barrel_Large",[11.4,0,8.6],0]],out=[];for(const p of q)for(const sx of [-1,1])for(const sz of [-1,1]){const dish=p[0]==="essentials/Prop_SatelliteDish",yaw=dish?(sz>0?180:0):(sx*sz>0?p[2]:-p[2]);out.push([p[0],new T.Vector3(p[1][0]*sx,p[1][1],p[1][2]*sz),yaw]);}return out;
 }
 const PROP_SIZE={"essentials/Prop_Crate_Large":[3.47,1.5,1.5],"essentials/Prop_Crate":[1.57,1.5,1.5],"essentials/Prop_Crate_Tarp_Large":[3.22,1.57,1.72],"essentials/Prop_SatelliteDish":[1.84,5.79,2.78],"essentials/Prop_Desk_Medium":[2.84,.94,1.03],"essentials/Prop_Locker":[.98,2.67,.5],"megakit/Prop_Crate4":[1.12,1.12,1.12],"megakit/Prop_Barrel_Large":[.51,1.1,.53]};
 function propBoxes(w,props){for(const p of props){const s=PROP_SIZE[p[0]].slice();box(w,"prop",p[1].clone().add(new T.Vector3(0,s[1]*.5,0)),new T.Vector3(...s),new T.Vector3(0,p[2],0),true,true);}}

@@ -101,6 +101,7 @@ export class Physics {
     this.cell = 8;
     this.candidates = new Set();
     this.triangleCollider=null;
+    this.slopes=[];
   }
   setTriangleCollider(geometry){
     this.triangleCollider?.dispose?.();
@@ -108,6 +109,22 @@ export class Physics {
     return this.triangleCollider;
   }
   raycast(origin,dir,max=200){return this.triangleCollider?.raycast(origin,dir,max)||null;}
+  addSlope(bottom,top,width){
+    const a=bottom.clone(),b=top.clone(),h=new T.Vector3(b.x-a.x,0,b.z-a.z),len=h.length();
+    if(len<.05)return null;
+    const dir=h.multiplyScalar(1/len),side=new T.Vector3(-dir.z,0,dir.x);
+    const slope={a,b,width,len,dir,side,rise:b.y-a.y};this.slopes.push(slope);return slope;
+  }
+  slopeHeightAt(pos,r=.34){
+    let best=null;
+    for(const s of this.slopes){
+      const dx=pos.x-s.a.x,dz=pos.z-s.a.z,t=dx*s.dir.x+dz*s.dir.z,lat=Math.abs(dx*s.side.x+dz*s.side.z);
+      if(t<-r*.65||t>s.len+r*.65||lat>s.width*.5+r*.55)continue;
+      const u=Math.max(0,Math.min(1,t/s.len)),y=s.a.y+s.rise*u;
+      if(best==null||y>best)best=y;
+    }
+    return best;
+  }
   add(mesh) {
     mesh.updateMatrixWorld(true);
     const b = new T.Box3().setFromObject(mesh);
@@ -133,10 +150,14 @@ export class Physics {
     const steps=Math.max(1,Math.ceil((a.vel.length()*dt)/.18)),h=dt/steps,r=a.radius||.34,height=a.height||1.75;
     let landed=0;a.grounded=false;
     for(let i=0;i<steps;i++){
-      const vy=a.vel.y;a.pos.addScaledVector(a.vel,h);
+      const vy=a.vel.y,previousY=a.pos.y;a.pos.addScaledVector(a.vel,h);
       const hit=this.triangleCollider.resolveCapsule(a.pos,r,height,a.vel);
       if(hit.grounded&&vy<=0){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
       if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
+      const slopeY=this.slopeHeightAt(a.pos,r);
+      if(slopeY!=null&&a.vel.y<=1.2&&previousY>=slopeY-.24&&a.pos.y<=slopeY+.44){
+        landed=Math.min(landed,vy);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
+      }
     }
     return landed;
   }
@@ -149,7 +170,8 @@ export class Physics {
     const supported = a.grounded;
     let landed = 0;
     a.grounded = false;
-    for (let i = 0; i < steps; i++)
+    for (let i = 0; i < steps; i++) {
+      const previousY=a.pos.y;
       for (const axis of ["x", "z", "y"]) {
         if (Math.abs(a.vel[axis]) < 1e-9) continue;
         a.pos[axis] += a.vel[axis] * h;
@@ -192,6 +214,11 @@ export class Physics {
           }
         }
       }
+      const slopeY=this.slopeHeightAt(a.pos,r);
+      if(slopeY!=null&&a.vel.y<=1.2&&previousY>=slopeY-.22&&a.pos.y<=slopeY+.42){
+        landed=Math.min(landed,a.vel.y);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
+      }
+    }
     return landed;
   }
 }

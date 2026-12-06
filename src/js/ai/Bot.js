@@ -459,8 +459,7 @@ export class Bot {
     for (const pad of g.world.pads)
       if (
         this.pos.y < 0.4 &&
-        Math.abs(this.pos.x - pad.x) < 1.5 &&
-        Math.abs(this.pos.z - pad.z) < 1.5
+        (this.pos.x-pad.x)*(this.pos.x-pad.x)+(this.pos.z-pad.z)*(this.pos.z-pad.z) < (pad.radius??1.5)*(pad.radius??1.5)
       ) {
         if (pad.directional) {
           this.vel.x = pad.velocity.x;

@@ -266,8 +266,7 @@ export class Player {
     if (this.padCD <= 0)
       for (const p of g.world.pads)
         if (
-          Math.abs(this.pos.x - p.x) < 1.7 &&
-          Math.abs(this.pos.z - p.z) < 1.7 &&
+          (this.pos.x-p.x)*(this.pos.x-p.x)+(this.pos.z-p.z)*(this.pos.z-p.z) < (p.radius??1.7)*(p.radius??1.7) &&
           this.pos.y < 0.7
         ) {
           if (p.directional) {

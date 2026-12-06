@@ -68,6 +68,7 @@ export class Skybreak {
     p.velocity = new T.Vector3(vx, vy, vz);
     p.directional = Math.abs(vx) + Math.abs(vz) > 0.01;
     p.label = label;
+    p.radius = 1.7;
     p.target = target?.clone?.() || null;
     this.pads.push(p);
     this.node(x, y + 0.02, z, "JUMP_PAD");
@@ -517,6 +518,7 @@ export class Skybreak {
     this.physics.triangleCollider?.dispose?.();
     this.physics.triangleCollider = null;
     this.physics.boxes.length = 0;
+    this.physics.slopes.length = 0;
     this.physics.grid.clear();
     this.surfaces.length = 0;
     this.nodes.length = 0;

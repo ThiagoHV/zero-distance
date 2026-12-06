@@ -352,32 +352,58 @@ function repairOpenFireSlopes(id,root){
     }
   }
   root.updateMatrixWorld(true);
-}function removeSpireDishes(root){
-  if(root.userData.dishesRemoved)return;root.userData.dishesRemoved=true;root.updateMatrixWorld(true);
+}function restoreSpireDishesOutward(root){
+  if(root.userData.dishesRestored)return;root.userData.dishesRestored=true;root.updateMatrixWorld(true);
   const centers=[
     new T.Vector3(-31,0,-25),new T.Vector3(31,0,-25),
     new T.Vector3(-31,0,25),new T.Vector3(31,0,25)
-  ],dishMaterials=new Set(["MI_Trim_01","MI_Trim_02","MI_Trim_03_Dark"]);
-  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),centroid=new T.Vector3();
+  ],dishMaterials=new Set(["MI_Trim_01","MI_Trim_02","MI_Trim_03_Dark"]),axis=new T.Vector3(0,1,0);
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),centroid=new T.Vector3(),wp=new T.Vector3(),wn=new T.Vector3();
+  const additions=[];
   root.traverse(o=>{
     if(!o.isMesh||!o.geometry?.attributes?.position||!dishMaterials.has(o.material?.name))return;
     const g=o.geometry,index=g.index,pos=g.attributes.position;if(!index)return;
-    const src=index.array,keep=[];
+    const src=index.array,keep=[],selected=centers.map(()=>[]);
     for(let i=0;i+2<src.length;i+=3){
       a.fromBufferAttribute(pos,src[i]).applyMatrix4(o.matrixWorld);
       b.fromBufferAttribute(pos,src[i+1]).applyMatrix4(o.matrixWorld);
       c.fromBufferAttribute(pos,src[i+2]).applyMatrix4(o.matrixWorld);
       centroid.copy(a).add(b).add(c).multiplyScalar(1/3);
-      const dish=centers.some(cc=>
-        Math.abs(centroid.x-cc.x)<=1.08&&
-        Math.abs(centroid.z-cc.z)<=1.65&&
-        centroid.y>=-.08&&centroid.y<=5.9
-      );
-      if(!dish)keep.push(src[i],src[i+1],src[i+2]);
+      let ci=-1;
+      for(let j=0;j<centers.length;j++){
+        const cc=centers[j];
+        if(Math.abs(centroid.x-cc.x)<=1.08&&Math.abs(centroid.z-cc.z)<=1.65&&centroid.y>=-.08&&centroid.y<=5.9){ci=j;break;}
+      }
+      if(ci<0)keep.push(src[i],src[i+1],src[i+2]);
+      else selected[ci].push(src[i],src[i+1],src[i+2]);
     }
-    if(keep.length===src.length)return;
-    const clone=g.clone();clone.setIndex(keep);clone.computeBoundingBox();clone.computeBoundingSphere();o.geometry=clone;
+    if(selected.every(x=>!x.length))return;
+
+    const remain=g.clone();remain.setIndex(keep);remain.computeBoundingBox();remain.computeBoundingSphere();o.geometry=remain;
+
+    const inv=o.matrixWorld.clone().invert(),worldNormal=new T.Matrix3().getNormalMatrix(o.matrixWorld),
+          localNormal=new T.Matrix3().getNormalMatrix(inv);
+    for(let ci=0;ci<centers.length;ci++){
+      const inds=selected[ci];if(!inds.length)continue;
+      const dg=g.clone();dg.setIndex(inds);
+      const dpos=dg.attributes.position,dnorm=dg.attributes.normal,used=new Set(inds),cc=centers[ci];
+      for(const vi of used){
+        wp.fromBufferAttribute(dpos,vi).applyMatrix4(o.matrixWorld).sub(cc).applyAxisAngle(axis,Math.PI).add(cc).applyMatrix4(inv);
+        dpos.setXYZ(vi,wp.x,wp.y,wp.z);
+        if(dnorm){
+          wn.fromBufferAttribute(dnorm,vi).applyMatrix3(worldNormal).normalize().applyAxisAngle(axis,Math.PI).applyMatrix3(localNormal).normalize();
+          dnorm.setXYZ(vi,wn.x,wn.y,wn.z);
+        }
+      }
+      dpos.needsUpdate=true;if(dnorm)dnorm.needsUpdate=true;dg.computeBoundingBox();dg.computeBoundingSphere();
+      const dish=new T.Mesh(dg,o.material);
+      dish.name="ZD_SpireDish";dish.position.copy(o.position);dish.quaternion.copy(o.quaternion);dish.scale.copy(o.scale);
+      dish.castShadow=o.castShadow;dish.receiveShadow=o.receiveShadow;dish.userData.exactMapAsset=true;dish.userData.spireDish=true;
+      additions.push([o.parent,dish]);
+    }
   });
+  for(const [parent,dish] of additions)parent.add(dish);
+  root.updateMatrixWorld(true);
 }
 function prepareVisual(id,root){
   root.userData.exactMapRoot=true;
@@ -404,11 +430,15 @@ function ionfallRampSideGeometry(spec){
   const ll=low.clone().add(side),lr=low.clone().sub(side),hl=high.clone().add(side),hr=high.clone().sub(side);
   const bll=new T.Vector3(ll.x,baseY,ll.z),blr=new T.Vector3(lr.x,baseY,lr.z),
         bhl=new T.Vector3(hl.x,baseY,hl.z),bhr=new T.Vector3(hr.x,baseY,hr.z);
+  const capHl=hl.clone(),capHr=hr.clone();capHl.y-=.08;capHr.y-=.08;
   const v=[
-    // left side only
+    // left side
     ...bll.toArray(),...bhl.toArray(),...ll.toArray(), ...ll.toArray(),...bhl.toArray(),...hl.toArray(),
-    // right side only
+    // right side
     ...lr.toArray(),...hr.toArray(),...blr.toArray(), ...blr.toArray(),...hr.toArray(),...bhr.toArray(),
+    // rear/high wall; stops slightly below the walkable top so it cannot snag
+    // the capsule when transitioning from ramp to the upper platform.
+    ...bhl.toArray(),...bhr.toArray(),...capHl.toArray(), ...capHl.toArray(),...bhr.toArray(),...capHr.toArray(),
   ];
   const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(v,3));
   g.computeBoundingBox();g.computeBoundingSphere();return g;
@@ -504,7 +534,7 @@ function configureExternal(w,root,id){
 export function attachExactMap(w,id,{openfireCollision=false,externalCollision=false}={}){
   const task=sourceFor(id).then(source=>{
     if(!w.root?.parent)return null;
-    const root=source;prepareVisual(id,root);if(id==="spire")removeSpireDishes(root);repairIonfallRamps(id,root);repairOpenFireSlopes(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
+    const root=source;prepareVisual(id,root);if(id==="spire")restoreSpireDishesOutward(root);repairIonfallRamps(id,root);repairOpenFireSlopes(id,root);w.root.add(root);root.updateMatrixWorld(true);w.exactMapVisual=root;
     if(openfireCollision)registerOpenFireCollision(w,root,id);
     if(externalCollision)configureExternal(w,root,id);
     if(id==="spire"||id==="foundry")registerIonfallRampCollision(w,root,id);

@@ -1,9 +1,10 @@
 import * as T from '../../vendor/three.module.js';
 import { KNIVES } from '../config.js';
 import { createKnife, knifeForRoot } from './knives/KnifeFactory.js';
-import {animateKnife,drawDuration,inspectDuration,resetKnifePose,selectAttack,selectDraw,selectInspect} from './knives/KnifeAnimations.js';
+import * as V1Animations from './knives/KnifeAnimations.js';
+import * as V2Animations from './knives/KnifeAnimationsV2.js';
 export { createKnife } from './knives/KnifeFactory.js';
-export function buildKnife(type, skin='default') { return createKnife(type,typeof skin==='string'?skin:'default').root; }
+export function buildKnife(type, skin='default', version='v1') { return createKnife(type,typeof skin==='string'?skin:'default',version).root; }
 export function disposeModel(root) {
  const knife=knifeForRoot(root);if(knife){knife.dispose();return;}
  const geometries=new Set(),materials=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of [o.material].flat())materials.add(m);});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
@@ -11,36 +12,44 @@ export function disposeModel(root) {
 export class Knife {
  constructor(g){this.g=g;this.group=new T.Group();g.camera.add(this.group);this.ray=new T.Raycaster();this.direction=new T.Vector3();this.reset();}
  reset(){
-  if(this.asset){this.group.remove(this.asset.root);this.asset.dispose();}
-  this.type=this.g.profile.data.knife;this.spec=KNIVES[this.type];this.asset=createKnife(this.type,this.g.profile.data.knifeSkin);this.root=this.model=this.asset.root;this.group.add(this.root);
-  this.cooldown=0;this.attackAge=99;this.attackDuration=.42;this.attackName=null;this.drawName=selectDraw(this.type,0);this.inspectName=selectInspect(this.type,0);
-  this.drawCount=0;this.inspectCount=0;this.attackCount=0;this.wasDrawActive=false;this.wasInspectActive=false;this.group.visible=false;resetKnifePose(this);
+  if(this.asset){if(this.mountRoot)this.group.remove(this.mountRoot);else this.group.remove(this.asset.root);this.asset.dispose();}
+  this.group.position.set(0,0,0);this.group.rotation.set(0,0,0);
+  this.type=this.g.profile.data.knife;this.version=this.g.profile.data.knifeVersion==='v2'?'v2':'v1';this.animations=this.version==='v2'?V2Animations:V1Animations;
+  this.spec=KNIVES[this.type];this.asset=createKnife(this.type,this.g.profile.data.knifeSkin,this.version);this.root=this.model=this.asset.root;
+  if(this.version==='v2'){
+    this.spinPivot=new T.Group();this.spinPivot.name='knife.v2.pivot';
+    const p=this.type==='karambit'&&this.asset.ring?this.asset.ring.position.clone():new T.Vector3();
+    this.spinPivot.position.copy(p);this.root.position.copy(p).multiplyScalar(-1);this.spinPivot.add(this.root);this.group.add(this.spinPivot);this.mountRoot=this.spinPivot;
+  }else{this.spinPivot=null;this.root.position.set(0,0,0);this.group.add(this.root);this.mountRoot=this.root;}
+  this.cooldown=0;this.attackAge=99;this.attackDuration=.42;this.attackName=null;this.drawName=this.animations.selectDraw(this.type,0);this.inspectName=this.animations.selectInspect(this.type,0);
+  this.drawCount=0;this.inspectCount=0;this.attackCount=0;this.wasDrawActive=false;this.wasInspectActive=false;this.group.visible=false;this.animations.resetKnifePose(this);
  }
  setSkin(id){this.asset.setSkin(id);}
- getDrawDuration(){return drawDuration(this.type);}
- getInspectDuration(){return inspectDuration(this.type);}
+ getDrawDuration(){return this.animations.drawDuration(this.type);}
+ getInspectDuration(){return this.animations.inspectDuration(this.type);}
  update(dt,active,inspectPhase,drawPhase,drawActive=false,inspectActive=false){
   this.cooldown=Math.max(0,this.cooldown-dt);this.attackAge+=dt;this.group.visible=active&&this.g.player.alive;if(!this.group.visible){this.wasDrawActive=drawActive;this.wasInspectActive=inspectActive;return;}
   const reduced=this.g.profile.data.settings.reduceMotion;
-  if(drawActive&&!this.wasDrawActive){this.drawName=selectDraw(this.type,this.drawCount++);}
-  if(inspectActive&&!this.wasInspectActive){this.inspectName=selectInspect(this.type,this.inspectCount++);}
+  this._animDt=dt;
+  if(drawActive&&!this.wasDrawActive){this.drawName=this.animations.selectDraw(this.type,this.drawCount++);}
+  if(inspectActive&&!this.wasInspectActive){this.inspectName=this.animations.selectInspect(this.type,this.inspectCount++);}
   this.wasDrawActive=drawActive;this.wasInspectActive=inspectActive;
 
   if(this.attackName&&this.attackAge<this.attackDuration){
-    animateKnife(this,this.attackName,this.attackAge/this.attackDuration,reduced);
+    this.animations.animateKnife(this,this.attackName,this.attackAge/this.attackDuration,reduced);
   }else if(inspectActive){
-    animateKnife(this,this.inspectName,inspectPhase,reduced);
+    this.animations.animateKnife(this,this.inspectName,inspectPhase,reduced);
   }else if(drawActive){
-    animateKnife(this,this.drawName,drawPhase,reduced);
+    this.animations.animateKnife(this,this.drawName,drawPhase,reduced);
   }else{
-    resetKnifePose(this);
+    this.animations.resetKnifePose(this);
   }
   if(this.g.input.held('fire')||this.g.input.tap('fire'))this.fire();
  }
  fire(){
   const g=this.g,p=g.player;
   if(this.cooldown||g.weapon.swapLeft>0||!p.alive)return;
-  g.weapon.inspectLeft=0;this.wasInspectActive=false;this.attackName=selectAttack(this.type,this.attackCount++);this.attackAge=0;this.attackDuration=Math.min(.58,Math.max(.30,this.spec.interval*.9));this.cooldown=this.spec.interval;p.spawnProtection=0;
+  g.weapon.inspectLeft=0;this.wasInspectActive=false;this.attackName=this.animations.selectAttack(this.type,this.attackCount++);this.attackAge=0;this.attackDuration=Math.min(.58,Math.max(.30,this.spec.interval*.9));this.cooldown=this.spec.interval;p.spawnProtection=0;
   g.audio.play('dash',0.25);g.match.stats.shots++;
   g.camera.getWorldDirection(this.direction);this.ray.set(g.camera.position,this.direction);this.ray.far=this.spec.range;
   g.scene.updateMatrixWorld(true);

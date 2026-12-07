@@ -12,6 +12,7 @@ export const freshProfile = () => ({
   skin: "mint",
   knife: "tactical",
   knifeSkin: "default",
+  knifeVersion: "v1",
   mastery: {},
   ghost: null,
   ghosts: {},
@@ -59,6 +60,9 @@ export function validateSave(x) {
   d.knife = x.knife ?? "tactical";
   if (!Object.hasOwn(KNIVES, d.knife)) throw Error("Faca inválida.");
   d.knifeSkin = resolveKnifeSkin(d.knife, x.knifeSkin);
+  const knifeVersion=x.knifeVersion??'v1';
+  if(!['v1','v2'].includes(knifeVersion))throw Error('Versão de modelo da faca inválida.');
+  d.knifeVersion=knifeVersion;
   for (const id of Object.keys(WEAPONS)) {
     const value = x.mastery?.[id] ?? 0;
     if (!Number.isInteger(value) || value < 0 || value > 10000000) throw Error("Domínio inválido.");

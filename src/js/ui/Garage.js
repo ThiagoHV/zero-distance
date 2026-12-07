@@ -8,7 +8,7 @@ export class Garage {
   this.scene.add(new T.HemisphereLight(0xdbf6ff,0x17232d,3));const key=new T.DirectionalLight(0x9cffee,4);key.position.set(2,3,2);this.scene.add(key);const rim=new T.DirectionalLight(0xa48fff,3);rim.position.set(-2,1,-3);this.scene.add(rim);
   game.weapon.reset();
   if(knife){
-   this.knifeAsset=createKnife(game.profile.data.knife,game.profile.data.knifeSkin);
+   this.knifeAsset=createKnife(game.profile.data.knife,game.profile.data.knifeSkin,game.profile.data.knifeVersion||'v1');
    this.model=new T.Group();this.model.add(this.knifeAsset.root);
    const bounds=new T.Box3().setFromObject(this.knifeAsset.root),center=bounds.getCenter(new T.Vector3());this.knifeAsset.root.position.sub(center);
    this.camera.position.set(0,.12,1.75);this.camera.lookAt(0,.02,0);

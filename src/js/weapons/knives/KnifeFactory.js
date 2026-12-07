@@ -1,10 +1,12 @@
 import {T,compact} from './ModelUtils.js';
 import {KNIFE_SKINS,resolveKnifeSkin} from './KnifeSkins.js';
 import {KarambitModel} from './KarambitModel.js';
+import {KarambitModelV2} from './KarambitModelV2.js';
 import {ButterflyModel} from './ButterflyModel.js';
 import {TantoModel} from './TantoModel.js';
 import {TacticalModel} from './TacticalModel.js';
-const builders={karambit:KarambitModel,butterfly:ButterflyModel,tanto:TantoModel,tactical:TacticalModel};
+const buildersV1={karambit:KarambitModel,butterfly:ButterflyModel,tanto:TantoModel,tactical:TacticalModel};
+const buildersV2={...buildersV1,karambit:KarambitModelV2};
 const owners=new WeakMap();
 function texture(s,grip=false){
  const size=128,data=new Uint8Array(size*size*4),colors=s.colors.map(c=>new T.Color(c));
@@ -20,15 +22,16 @@ function texture(s,grip=false){
  }
  const tex=new T.DataTexture(data,size,size,T.RGBAFormat);tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.needsUpdate=true;return tex;
 }
-export function createKnife(type='tactical',skinId='default'){
+export function createKnife(type='tactical',skinId='default',version='v1'){
+ version=version==='v2'?'v2':'v1';const builders=version==='v2'?buildersV2:buildersV1;
  if(!Object.hasOwn(builders,type))type='tactical';
- const root=new T.Group();root.name=type;root.userData.knifeType=type;
+ const root=new T.Group();root.name=type;root.userData.knifeType=type;root.userData.knifeVersion=version;
  const material=(color,metalness,roughness)=>new T.MeshStandardMaterial({color,metalness,roughness,side:T.DoubleSide});
  const materials={blade:material(0xffffff,.78,.32),edge:material(0xd7e3e9,.85,.23),grip:material(0x20242a,.15,.73),insert:material(0x30353a,.25,.62),hardware:material(0x89969f,.72,.35),channel:material(0x252a30,.65,.41)};
  const gripTexture=texture(KNIFE_SKINS[type].default,true);gripTexture.repeat.set(9,9);materials.grip.map=gripTexture;
  const parts=builders[type](root,materials);compact(root);
  let bladeTexture=null,disposed=false;
- const knife={root,...parts,materials,type,skinId:'default',setSkin(id){
+ const knife={root,...parts,materials,type,version,skinId:'default',setSkin(id){
   if(disposed)return;this.skinId=resolveKnifeSkin(type,id);const s=KNIFE_SKINS[type][this.skinId];
   bladeTexture?.dispose();bladeTexture=texture(s);materials.blade.map=bladeTexture;materials.blade.roughness=s.roughness;materials.blade.needsUpdate=true;
   materials.grip.color.set(s.grip);materials.insert.color.set(type==='butterfly'?s.accent:s.grip).multiplyScalar(type==='butterfly'?1:1.3);materials.hardware.color.set(s.accent);

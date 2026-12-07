@@ -2027,3 +2027,9 @@ kbd {
   .setting.setting-card{grid-template-columns:1fr;gap:10px}.setting.setting-card select,.setting.setting-card>input[type=checkbox]{justify-self:stretch}
   .settings-status>span{min-width:0;flex:1}.data-actions{grid-template-columns:1fr}
 }
+
+
+.knife-version-toggle{display:flex;align-items:center;justify-content:space-between;gap:22px;margin:18px 0;padding:16px 18px;background:#0d202b;border:1px solid #35505f;border-radius:7px}
+.knife-version-copy{display:flex;flex-direction:column;gap:5px}.knife-version-copy small{font-size:9px;letter-spacing:1.8px;color:#87aaa9}.knife-version-copy strong{font-size:17px;letter-spacing:2px;color:#e3f2f6}.knife-version-copy span{font-size:10px;color:#91a9b4}
+.knife-version-buttons{display:grid;grid-template-columns:repeat(2,minmax(92px,1fr));gap:8px}.knife-version-buttons button{min-width:100px;padding:11px 15px;text-align:left;background:#101f2b;border:1px solid #35505f;border-radius:5px}.knife-version-buttons button.selected{border-color:#a9e6cf;background:#1c3941;box-shadow:inset 0 -2px #a9e6cf}.knife-version-buttons b,.knife-version-buttons small{display:block}.knife-version-buttons b{font-size:15px}.knife-version-buttons small{margin-top:4px;font-size:8px;letter-spacing:1.3px;color:#8ea7b2}
+@media(max-width:650px){.knife-version-toggle{align-items:stretch;flex-direction:column}.knife-version-buttons{width:100%}.knife-version-buttons button{min-width:0}}

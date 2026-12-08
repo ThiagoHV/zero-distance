@@ -72,7 +72,7 @@ export class AudioEngine {
     if (!this.ctx) return Promise.resolve([]);
     return Promise.allSettled([...new Set(urls)].map((url) => this.loadSample(url)));
   }
-  _playSampleBuffer(buffer, volume = 1, pan = 0, delay = 0) {
+  _playSampleBuffer(buffer, volume = 1, pan = 0, delay = 0, offset = 0, duration = Infinity) {
     if (!buffer || !this.ctx || this.ctx.state !== "running" || this.voices > 80) return;
     const s = this.profile.data.settings;
     const level = s.master * s.effectsVolume * volume;
@@ -89,17 +89,34 @@ export class AudioEngine {
     source.onended = () => {
       source.disconnect(); gain.disconnect(); panner.disconnect(); this.voices--;
     };
-    source.start(when);
+    const startOffset = Math.max(0, Math.min(buffer.duration - 0.001, offset));
+    const playDuration = Math.min(Math.max(0.001, duration), buffer.duration - startOffset);
+    source.start(when, startOffset, playDuration);
+    return { source, gain };
   }
-  playSample(url, volume = 1, pan = 0, delay = 0) {
-    if (!url) return;
+  getSampleDuration(url) {
+    return this.samples.get(url)?.duration || 0;
+  }
+  stopSample(handle, fade = 0.035) {
+    if (!handle?.source || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      handle.gain.gain.cancelScheduledValues(now);
+      handle.gain.gain.setValueAtTime(handle.gain.gain.value, now);
+      handle.gain.gain.linearRampToValueAtTime(0, now + Math.max(0.005, fade));
+      handle.source.stop(now + Math.max(0.005, fade));
+    } catch {}
+  }
+  playSample(url, volume = 1, pan = 0, delay = 0, offset = 0, duration = Infinity) {
+    if (!url) return null;
     const buffer = this.samples.get(url);
-    if (buffer) { this._playSampleBuffer(buffer, volume, pan, delay); return; }
+    if (buffer) return this._playSampleBuffer(buffer, volume, pan, delay, offset, duration);
     const requestedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
     this.loadSample(url).then((loaded) => {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-      if (loaded && now - requestedAt < 450) this._playSampleBuffer(loaded, volume, pan, delay);
+      if (loaded && now - requestedAt < 450) this._playSampleBuffer(loaded, volume, pan, delay, offset, duration);
     });
+    return null;
   }
   environment(active) {
     if (this.ctx)

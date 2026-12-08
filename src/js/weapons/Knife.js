@@ -40,7 +40,8 @@ export class Knife {
       if(this.mountRoot)this.group.remove(this.mountRoot);else this.group.remove(this.asset.root);
       this.asset.dispose();
     }
-    this.group.position.set(0.48,-0.26,0.18);
+    this.group.position.set(0.25,-0.05,0.18);
+    this.group.scale.setScalar(1.18);
     this.group.rotation.set(0,0,0);
     this.type=this.g.profile.data.knife;
     const requested=this.g.profile.data.knifeVersion;

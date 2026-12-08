@@ -141,6 +141,9 @@ export function animateKnife(knife, name, t) {
 }
 
 export function resetKnifePose(knife) {
+  stopAnimationAudio(knife);
+  knife._v3AudioIntent = null;
+  knife._v3HitIntent = null;
   knife.asset?.sampleIdle?.();
 }
 
@@ -179,6 +182,15 @@ function beginAnimationAudio(knife, clipName, phase) {
     playAnimationSample(knife, clipName, url, knife.type === "butterfly" ? 0.62 : 0.5, phase);
     return;
   }
+  if (clipName.startsWith("light_") || clipName.startsWith("heavy_")) {
+    const url = knife.attackCount % 2 ? AUDIO.swing1 : AUDIO.swing2;
+    playAnimationSample(knife, clipName, url, clipName.startsWith("heavy_") ? 0.55 : 0.46, phase);
+    if (knife._v3HitIntent) {
+      playAnimationSample(knife, clipName, knife._v3HitIntent === "wall" ? AUDIO.wall : knife._v3HitIntent === "stab" ? AUDIO.stab : AUDIO.hit, 0.66, phase);
+      knife._v3HitIntent = null;
+    }
+    return;
+  }
   if (knife.type !== "butterfly" || !clipName.startsWith("lookat")) return;
   const pair = clipName.includes("lookat02")
     ? [AUDIO.butterflyLook2A, AUDIO.butterflyLook2B]
@@ -191,7 +203,7 @@ function beginAnimationAudio(knife, clipName, phase) {
   if (phase < 0.58) {
     const engine = knife.g?.audio;
     const secondDelay = Math.max(0, secondStart - clipDuration * phase);
-    const handle = engine?.playSample?.(pair[1], 0.42, 0, secondDelay);
+    const handle = engine?.playSample?.(pair[1], 0.42, 0, secondDelay, 0, Math.max(0.01, clipDuration * 0.42));
     if (handle) (knife._v3AnimationAudio ||= []).push(handle);
   }
 }
@@ -205,15 +217,13 @@ export function onInspect(knife, name) {
 }
 
 export function onAttack(knife, name) {
-  const url = knife.attackCount % 2 ? AUDIO.swing1 : AUDIO.swing2;
-  knife.g?.audio?.playSample?.(url, name?.startsWith("heavy_") ? 0.55 : 0.46);
+  knife._v3AudioIntent = { name, phase: 0 };
 }
 
 export function onHit(knife, name) {
-  const url = name?.startsWith("heavy_") ? AUDIO.stab : AUDIO.hit;
-  knife.g?.audio?.playSample?.(url, 0.66);
+  knife._v3HitIntent = name?.startsWith("heavy_") ? "stab" : "hit";
 }
 
 export function onWall(knife) {
-  knife.g?.audio?.playSample?.(AUDIO.wall, 0.46);
+  knife._v3HitIntent = "wall";
 }

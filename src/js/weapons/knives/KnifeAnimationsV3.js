@@ -127,7 +127,17 @@ function sampleWithFallback(knife, name, phase) {
 }
 
 export function animateKnife(knife, name, t) {
-  if (!sampleWithFallback(knife, name, t)) knife.asset?.sampleIdle?.();
+  if (sampleWithFallback(knife, name, t)) {
+    if (knife._v3AudioIntent?.name === name) {
+      beginAnimationAudio(knife, name, t);
+      knife._v3AudioIntent = null;
+    } else if (knife._v3AudioClip !== name) {
+      beginAnimationAudio(knife, name, t);
+    }
+  } else {
+    stopAnimationAudio(knife);
+    knife.asset?.sampleIdle?.();
+  }
 }
 
 export function resetKnifePose(knife) {
@@ -138,24 +148,60 @@ export function preloadAudio(engine) {
   engine?.preloadSamples?.(Object.values(AUDIO));
 }
 
-export function onDraw(knife) {
+function stopAnimationAudio(knife) {
   const engine = knife.g?.audio;
-  if (!engine) return;
-  engine.playSample(knife.type === "butterfly" ? AUDIO.butterflyDraw : AUDIO.deploy, knife.type === "butterfly" ? 0.62 : 0.5);
+  for (const handle of knife._v3AnimationAudio || []) engine?.stopSample?.(handle, 0.025);
+  knife._v3AnimationAudio = [];
+  knife._v3AudioClip = "";
+}
+
+function playAnimationSample(knife, clipName, url, volume, phase = 0, delay = 0) {
+  const engine = knife.g?.audio;
+  if (!engine?.playSample || !knife.asset?.ready) return false;
+  const clipDuration = Math.max(0.01, assetDuration(knife, clipName) || NATIVE_DURATION[clipName] || 1);
+  const progress = Math.max(0, Math.min(0.999, phase));
+  const sampleDuration = engine.getSampleDuration?.(url) || 0;
+  const offset = sampleDuration * progress;
+  const remainingAnimation = clipDuration * (1 - progress);
+  const remainingAudio = sampleDuration ? sampleDuration - offset : remainingAnimation;
+  const duration = Math.max(0.01, Math.min(remainingAnimation, remainingAudio));
+  const handle = engine.playSample(url, volume, 0, delay, offset, duration);
+  if (handle) (knife._v3AnimationAudio ||= []).push(handle);
+  return !!handle;
+}
+
+function beginAnimationAudio(knife, clipName, phase) {
+  if (knife._v3AudioClip === clipName) return;
+  stopAnimationAudio(knife);
+  knife._v3AudioClip = clipName;
+  if (clipName.startsWith("draw_") || clipName.startsWith("draw2_")) {
+    const url = knife.type === "butterfly" ? AUDIO.butterflyDraw : AUDIO.deploy;
+    playAnimationSample(knife, clipName, url, knife.type === "butterfly" ? 0.62 : 0.5, phase);
+    return;
+  }
+  if (knife.type !== "butterfly" || !clipName.startsWith("lookat")) return;
+  const pair = clipName.includes("lookat02")
+    ? [AUDIO.butterflyLook2A, AUDIO.butterflyLook2B]
+    : clipName.includes("lookat03")
+      ? [AUDIO.butterflyLook3A, AUDIO.butterflyLook3B]
+      : [AUDIO.butterflyLook1A, AUDIO.butterflyLook1B];
+  const clipDuration = Math.max(0.01, assetDuration(knife, clipName) || inspectDuration(knife.type, clipName, knife));
+  const secondStart = clipDuration * 0.58;
+  playAnimationSample(knife, clipName, pair[0], 0.52, phase);
+  if (phase < 0.58) {
+    const engine = knife.g?.audio;
+    const secondDelay = Math.max(0, secondStart - clipDuration * phase);
+    const handle = engine?.playSample?.(pair[1], 0.42, 0, secondDelay);
+    if (handle) (knife._v3AnimationAudio ||= []).push(handle);
+  }
+}
+
+export function onDraw(knife, name) {
+  knife._v3AudioIntent = { name, phase: 0 };
 }
 
 export function onInspect(knife, name) {
-  if (knife.type !== "butterfly") return;
-  const engine = knife.g?.audio;
-  if (!engine) return;
-  const pair = name.includes("lookat02")
-    ? [AUDIO.butterflyLook2A, AUDIO.butterflyLook2B]
-    : name.includes("lookat03")
-      ? [AUDIO.butterflyLook3A, AUDIO.butterflyLook3B]
-      : [AUDIO.butterflyLook1A, AUDIO.butterflyLook1B];
-  const duration = inspectDuration(knife.type, name, knife);
-  engine.playSample(pair[0], 0.52, 0, 0.05);
-  engine.playSample(pair[1], 0.42, 0, duration * 0.58);
+  knife._v3AudioIntent = { name, phase: 0 };
 }
 
 export function onAttack(knife, name) {

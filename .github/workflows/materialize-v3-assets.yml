@@ -1,4 +1,5 @@
 name: Materialize V3 knife assets
+
 on:
   push:
     paths:
@@ -9,62 +10,46 @@ permissions:
 
 jobs:
   materialize:
-    if: github.event.head_commit.message == 'chore: materialize V3 assets'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Download validated V3 assets
+
+      - name: Download V3 assets
         shell: bash
         run: |
           set -euo pipefail
           base=src/assets/knives/v3
           mkdir -p "$base/models" "$base/textures" "$base/rare" "$base/audio"
+
           for k in karambit butterfly tactical cord canis kukri falchion talon; do
-            curl -L --fail --silent --show-error "https://cs2.cs2inspects.com/data/weapons/models/knife/knife_${k}/weapon_knife_${k}.glb" -o "$base/models/${k}.glb"
+            curl -LfsS "https://cs2.cs2inspects.com/data/weapons/models/knife/knife_${k}/weapon_knife_${k}.glb" -o "$base/models/${k}.glb"
           done
+
           for k in karambit butterfly tactical kukri; do
             for suffix in "" "_normal" "_orm"; do
-              curl -L --fail --silent --show-error "https://raw.githubusercontent.com/zh667/ScCsgoKnives/main/src/ScCsgoKnives/Assets/Textures/ScCsgoKnives/${k}_cs2${suffix}.png" -o "$base/textures/${k}${suffix}.png"
+              curl -LfsS "https://raw.githubusercontent.com/zh667/ScCsgoKnives/main/src/ScCsgoKnives/Assets/Textures/ScCsgoKnives/${k}_cs2${suffix}.png" -o "$base/textures/${k}${suffix}.png"
             done
           done
+
           for k in butterfly canis kukri; do
-            curl -L --fail --silent --show-error "https://raw.githubusercontent.com/zh667/ScCsgoKnives/main/src/ScCsgoKnives/AnimationData/${k}.cs2.animation.json" -o "/tmp/${k}.cs2.animation.json"
+            curl -LfsS "https://raw.githubusercontent.com/zh667/ScCsgoKnives/main/src/ScCsgoKnives/AnimationData/${k}.cs2.animation.json" -o "/tmp/${k}.json"
           done
-          python3 - <<'PY'
-          import json, pathlib
-          out=pathlib.Path('src/assets/knives/v3/rare')
-          for k,clip in [('butterfly','draw2_butterfly'),('canis','draw2_canis'),('kukri','draw2_kukri')]:
-              d=json.load(open(f'/tmp/{k}.cs2.animation.json'))
-              (out/f'{clip}.json').write_text(json.dumps({'Skeleton':d['Skeleton'],'Clip':d['Clips'][clip]},separators=(',',':')),encoding='utf-8')
-          manifest={
-              'version':1,
-              'visibleModels':{
-                  'karambit':'CS2 Karambit (knife_karambit)',
-                  'butterfly':'CS2 Butterfly (knife_butterfly)',
-                  'tanto':'CS2 Huntsman (knife_tactical)',
-                  'tactical':'CS2 Kukri (knife_kukri)'
-              },
-              'animationFamilies':{
-                  'karambit':['knife_karambit','knife_talon'],
-                  'butterfly':['knife_butterfly'],
-                  'tanto':['knife_tactical','knife_cord'],
-                  'tactical':['knife_kukri','knife_canis','knife_falchion']
-              },
-              'modelSource':'https://cs2.cs2inspects.com/data/weapons/models/knife/',
-              'rareAnimationSource':'https://github.com/zh667/ScCsgoKnives/tree/main/src/ScCsgoKnives/AnimationData',
-              'audioSource':'https://github.com/3kh0/cs2go/tree/main/packages/assets/public/audio/source',
-              'note':'V3 assets are loaded on demand so V1/V2 startup remains unchanged.'
-          }
-          pathlib.Path('src/assets/knives/v3/SOURCES.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
-          PY
+          jq -c '{Skeleton:.Skeleton,Clip:.Clips.draw2_butterfly}' /tmp/butterfly.json > "$base/rare/draw2_butterfly.json"
+          jq -c '{Skeleton:.Skeleton,Clip:.Clips.draw2_canis}' /tmp/canis.json > "$base/rare/draw2_canis.json"
+          jq -c '{Skeleton:.Skeleton,Clip:.Clips.draw2_kukri}' /tmp/kukri.json > "$base/rare/draw2_kukri.json"
+
           audio_base="https://raw.githubusercontent.com/3kh0/cs2go/main/packages/assets/public/audio/source"
           for f in knife-deploy knife-hit knife-stab knife-swing1 knife-swing2 knife-wall butterfly-draw butterfly-look1-a butterfly-look1-b butterfly-look2-a butterfly-look2-b butterfly-look3-a butterfly-look3-b; do
-            curl -L --fail --silent --show-error "$audio_base/${f}.ogg" -o "$base/audio/${f}.ogg"
+            curl -LfsS "$audio_base/${f}.ogg" -o "$base/audio/${f}.ogg"
           done
+
+          printf '%s\n' '{"version":1,"visibleModels":{"karambit":"CS2 Karambit (knife_karambit)","butterfly":"CS2 Butterfly (knife_butterfly)","tanto":"CS2 Huntsman (knife_tactical)","tactical":"CS2 Kukri (knife_kukri)"},"animationFamilies":{"karambit":["knife_karambit","knife_talon"],"butterfly":["knife_butterfly"],"tanto":["knife_tactical","knife_cord"],"tactical":["knife_kukri","knife_canis","knife_falchion"]},"modelSource":"https://cs2.cs2inspects.com/data/weapons/models/knife/","rareAnimationSource":"https://github.com/zh667/ScCsgoKnives/tree/main/src/ScCsgoKnives/AnimationData","audioSource":"https://github.com/3kh0/cs2go/tree/main/packages/assets/public/audio/source"}' > "$base/SOURCES.json"
+
           test "$(find "$base" -type f | wc -l)" -eq 37
-      - name: Commit assets
+
+      - name: Commit V3 assets
         shell: bash
         run: |
           set -euo pipefail

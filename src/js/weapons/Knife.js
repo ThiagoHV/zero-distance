@@ -108,6 +108,7 @@ export class Knife {
     this.attackAge+=dt;
     this.group.visible=active&&this.g.player.alive;
     if(!this.group.visible){
+      if(this.version==='v3')this.animations.resetKnifePose(this);
       this.wasDrawActive=drawActive;
       this.wasInspectActive=inspectActive;
       return;

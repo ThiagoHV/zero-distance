@@ -1,4 +1,5 @@
 import { createKnife } from '../weapons/knives/KnifeFactory.js';
+import { createKnifeV3 } from '../weapons/knives/KnifeV3Asset.js';
 import * as T from '../../vendor/three.module.js';
 export class Garage {
  constructor(game,canvas,knife=false){
@@ -8,9 +9,23 @@ export class Garage {
   this.scene.add(new T.HemisphereLight(0xdbf6ff,0x17232d,3));const key=new T.DirectionalLight(0x9cffee,4);key.position.set(2,3,2);this.scene.add(key);const rim=new T.DirectionalLight(0xa48fff,3);rim.position.set(-2,1,-3);this.scene.add(rim);
   game.weapon.reset();
   if(knife){
-   this.knifeAsset=createKnife(game.profile.data.knife,game.profile.data.knifeSkin,game.profile.data.knifeVersion||'v1');
+   const version=game.profile.data.knifeVersion||'v1';
+   this.knifeAsset=version==='v3'?createKnifeV3(game.profile.data.knife,game.profile.data.knifeSkin):createKnife(game.profile.data.knife,game.profile.data.knifeSkin,version);
    this.model=new T.Group();this.model.add(this.knifeAsset.root);
-   const bounds=new T.Box3().setFromObject(this.knifeAsset.root),center=bounds.getCenter(new T.Vector3());this.knifeAsset.root.position.sub(center);
+   const centerKnife=()=>{
+    if(this.disposed)return;
+    this.knifeAsset.sampleIdle?.();
+    this.knifeAsset.root.updateMatrixWorld(true);
+    const bounds=new T.Box3().setFromObject(this.knifeAsset.root);
+    if(bounds.isEmpty())return;
+    const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+    this.knifeAsset.root.position.sub(center);
+    if(version==='v3'){
+      const max=Math.max(size.x,size.y,size.z)||1;
+      this.model.scale.setScalar(Math.min(3.2,.82/max));
+    }
+   };
+   if(version==='v3')this.knifeAsset.promise.then(centerKnife);else centerKnife();
    this.camera.position.set(0,.12,1.75);this.camera.lookAt(0,.02,0);
    this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.15;
    // Local studio reflection panels; no remote environment map.
@@ -26,7 +41,7 @@ export class Garage {
   canvas.onpointerdown=e=>{this.drag=true;this.lastX=e.clientX;canvas.setPointerCapture(e.pointerId)};
   canvas.onpointerup=canvas.onpointercancel=()=>this.drag=false;
   canvas.onpointermove=e=>{if(this.drag){this.angle+=(e.clientX-this.lastX)*0.012;this.lastX=e.clientX;}};
-  const render=()=>{if(!canvas.isConnected){this.dispose();return;}const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==Math.round(w*this.renderer.getPixelRatio())||canvas.height!==Math.round(h*this.renderer.getPixelRatio())){this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}if(!this.drag&&!game.profile.data.settings.reduceMotion)this.angle+=0.0025;this.model.rotation.y=this.angle;this.model.rotation.z=knife?-.85:0;this.renderer.render(this.scene,this.camera);this.frame=requestAnimationFrame(render);};render();
+  const render=()=>{if(!canvas.isConnected){this.dispose();return;}this.knifeAsset?.sampleIdle?.();const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==Math.round(w*this.renderer.getPixelRatio())||canvas.height!==Math.round(h*this.renderer.getPixelRatio())){this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}if(!this.drag&&!game.profile.data.settings.reduceMotion)this.angle+=0.0025;this.model.rotation.y=this.angle;this.model.rotation.z=knife?-.85:0;this.renderer.render(this.scene,this.camera);this.frame=requestAnimationFrame(render);};render();
  }
  setKnifeSkin(id){this.knifeAsset?.setSkin(id);}
  dispose(){if(this.disposed)return;this.disposed=true;cancelAnimationFrame(this.frame);this.floor.geometry.dispose();this.floor.material.dispose();this.ring.geometry.dispose();this.ring.material.dispose();this.knifeAsset?.dispose();this.environment?.dispose();this.canvas.onpointerdown=this.canvas.onpointerup=this.canvas.onpointercancel=this.canvas.onpointermove=null;this.renderer.dispose();this.renderer.forceContextLoss();}

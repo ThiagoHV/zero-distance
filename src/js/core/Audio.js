@@ -4,6 +4,9 @@ export class AudioEngine {
     this.ctx = null;
     this.ambient = null;
     this.voices = 0;
+    this.samples = new Map();
+    this.samplePending = new Map();
+    this.sampleWarm = new Set();
   }
   start() {
     try {
@@ -36,7 +39,67 @@ export class AudioEngine {
         source.start();
       }
       this.ctx.resume().catch(() => {});
+      if (this.sampleWarm.size) this.preloadSamples([...this.sampleWarm]);
     } catch {}
+  }
+  async loadSample(url) {
+    if (!url) return null;
+    this.sampleWarm.add(url);
+    if (!this.ctx) return null;
+    if (this.samples.has(url)) return this.samples.get(url);
+    if (this.samplePending.has(url)) return this.samplePending.get(url);
+    const pending = fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error("Falha ao carregar áudio: " + url);
+        return r.arrayBuffer();
+      })
+      .then((data) => this.ctx.decodeAudioData(data.slice(0)))
+      .then((buffer) => {
+        this.samples.set(url, buffer);
+        this.samplePending.delete(url);
+        return buffer;
+      })
+      .catch((error) => {
+        this.samplePending.delete(url);
+        console.warn(error);
+        return null;
+      });
+    this.samplePending.set(url, pending);
+    return pending;
+  }
+  preloadSamples(urls = []) {
+    for (const url of urls) this.sampleWarm.add(url);
+    if (!this.ctx) return Promise.resolve([]);
+    return Promise.allSettled([...new Set(urls)].map((url) => this.loadSample(url)));
+  }
+  _playSampleBuffer(buffer, volume = 1, pan = 0, delay = 0) {
+    if (!buffer || !this.ctx || this.ctx.state !== "running" || this.voices > 80) return;
+    const s = this.profile.data.settings;
+    const level = s.master * s.effectsVolume * volume;
+    if (level <= 0) return;
+    const source = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    const panner = this.ctx.createStereoPanner();
+    const when = this.ctx.currentTime + Math.max(0, delay);
+    source.buffer = buffer;
+    gain.gain.value = Math.max(0.0001, level);
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    source.connect(gain).connect(panner).connect(this.bus);
+    this.voices++;
+    source.onended = () => {
+      source.disconnect(); gain.disconnect(); panner.disconnect(); this.voices--;
+    };
+    source.start(when);
+  }
+  playSample(url, volume = 1, pan = 0, delay = 0) {
+    if (!url) return;
+    const buffer = this.samples.get(url);
+    if (buffer) { this._playSampleBuffer(buffer, volume, pan, delay); return; }
+    const requestedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+    this.loadSample(url).then((loaded) => {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (loaded && now - requestedAt < 450) this._playSampleBuffer(loaded, volume, pan, delay);
+    });
   }
   environment(active) {
     if (this.ctx)

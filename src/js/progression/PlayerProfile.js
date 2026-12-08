@@ -61,7 +61,7 @@ export function validateSave(x) {
   if (!Object.hasOwn(KNIVES, d.knife)) throw Error("Faca inválida.");
   d.knifeSkin = resolveKnifeSkin(d.knife, x.knifeSkin);
   const knifeVersion=x.knifeVersion??'v1';
-  if(!['v1','v2'].includes(knifeVersion))throw Error('Versão de modelo da faca inválida.');
+  if(!['v1','v2','v3'].includes(knifeVersion))throw Error('Versão de modelo da faca inválida.');
   d.knifeVersion=knifeVersion;
   for (const id of Object.keys(WEAPONS)) {
     const value = x.mastery?.[id] ?? 0;

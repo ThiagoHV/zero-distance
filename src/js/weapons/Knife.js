@@ -41,7 +41,7 @@ export class Knife {
       this.asset.dispose();
     }
     this.group.position.set(0.35,-0.17,0.18);
-    this.group.scale.setScalar(1.4);
+    this.group.scale.setScalar(2);
     this.group.rotation.set(0,0,0);
     this.type=this.g.profile.data.knife;
     const requested=this.g.profile.data.knifeVersion;

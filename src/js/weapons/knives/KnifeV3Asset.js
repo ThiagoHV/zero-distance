@@ -127,11 +127,8 @@ export function compileRareClip(doc, targetScene) {
 
   for (const [boneName, channels] of Object.entries(clip.Bones || {})) {
     let target = targetScene.getObjectByName(boneName);
-    let attachmentBasis = false;
-    if (!target && (boneName === "root_motion" || boneName === "wpn")) {
-      target = targetScene.getObjectByName("vmrig_" + boneName);
-      attachmentBasis = !!target;
-    }
+    if (!target) target = targetScene.getObjectByName("vmrig_" + boneName);
+    const attachmentBasis = !!target && (boneName === "root_motion" || boneName === "wpn");
     const rest = sourceRest.get(boneName);
     if (!target || !rest) continue;
 
@@ -173,6 +170,7 @@ export function compileRareClip(doc, targetScene) {
       ));
     }
   }
+  if (!tracks.length) throw new Error("Clip V3 raro sem bones compatíveis: " + (clip.SourceName || "rare"));
   return new T.AnimationClip(clip.SourceName || "rare", clip.Duration || -1, tracks);
 }
 function disposeScene(scene) {

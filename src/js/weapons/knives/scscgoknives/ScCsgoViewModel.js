@@ -1,106 +1,175 @@
 import * as T from '../../../../vendor/three.module.js';
 import { loadKnifeBundle, getPbrMaterial } from './ScCsgoKnifeLoader.js';
-import { ScCsgoRig } from './ScCsgoRig.js';
+import {
+  ScCsgoRig,
+  ScCsgoSkinRunner,
+  PLACEMENT_VIEWMODEL,
+  PLACEMENT_GARAGE,
+} from './ScCsgoRig.js';
 import { ScCsgoAnimationController } from './ScCsgoAnimationController.js';
 
-function buildSkinnedGeometry(skinData) {
+function buildDynamicMeshGeometry(skinData) {
   const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(skinData.positions, 3));
-  geo.setAttribute('normal', new T.BufferAttribute(skinData.normals, 3));
+  const posArr = new Float32Array(skinData.vertexCount * 3);
+  const normArr = new Float32Array(skinData.vertexCount * 3);
+
+  const posAttr = new T.BufferAttribute(posArr, 3);
+  const normAttr = new T.BufferAttribute(normArr, 3);
+  posAttr.setUsage(T.DynamicDrawUsage);
+  normAttr.setUsage(T.DynamicDrawUsage);
+
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('normal', normAttr);
   geo.setAttribute('uv', new T.BufferAttribute(skinData.uvs, 2));
-  geo.setAttribute('uv2', new T.BufferAttribute(skinData.uvs, 2));
-  geo.setAttribute('skinIndex', new T.Uint8BufferAttribute(skinData.skinIndices, 4));
-  geo.setAttribute('skinWeight', new T.Float32BufferAttribute(skinData.skinWeights, 4));
+  geo.setAttribute('uv1', new T.BufferAttribute(skinData.uvs, 2));
 
   const totalIndices = skinData.primitives.reduce((sum, p) => sum + p.indices.length, 0);
   const merged = new Uint32Array(totalIndices);
   let offset = 0;
-  for (const prim of skinData.primitives) {
+  for (let i = 0; i < skinData.primitives.length; i++) {
+    const prim = skinData.primitives[i];
     merged.set(prim.indices, offset);
-    geo.addGroup(offset, prim.indices.length, skinData.primitives.indexOf(prim));
+    if (skinData.primitives.length > 1) {
+      geo.addGroup(offset, prim.indices.length, i);
+    }
     offset += prim.indices.length;
   }
   geo.setIndex(new T.BufferAttribute(merged, 1));
-  return geo;
+  return { geo, posArr, normArr, posAttr, normAttr };
 }
 
 function resolveArmMaterial(materialName) {
   const lower = String(materialName || '').toLowerCase();
-  if (lower.includes('glove')) return getPbrMaterial('cs2_glove', { roughness: 1, metalness: 0.2 });
-  return getPbrMaterial('cs2_arm', { roughness: 1, metalness: 0.1 });
+  if (lower.includes('glove')) {
+    return getPbrMaterial('cs2_glove', {
+      roughness: 0.90,
+      metalness: 0.18,
+      envMapIntensity: 0.70,
+      aoMapIntensity: 0.85,
+    });
+  }
+  return getPbrMaterial('cs2_arm', {
+    roughness: 0.88,
+    metalness: 0.05,
+    envMapIntensity: 0.45,
+    aoMapIntensity: 0.85,
+  });
 }
 
 /**
- * Creates a first-person or preview ScCsgoKnives viewmodel (arms + knife + shared rig).
+ * Creates a first-person or Garage preview ScCsgoKnives viewmodel using exact CPU skinning.
  */
-export function createScCsgoViewModel(knifeId, { includeArms = true } = {}) {
+export function createScCsgoViewModel(
+  knifeId,
+  { includeArms = true, placement = 'viewmodel' } = {}
+) {
   const root = new T.Group();
   root.name = `sc_knife_${knifeId}`;
+  const placementMat = placement === 'garage' ? PLACEMENT_GARAGE : PLACEMENT_VIEWMODEL;
 
   const state = {
     knifeId,
     root,
     rig: null,
     controller: null,
-    meshes: [],
+    skinTargets: [],
+    knifeTarget: null,
     geometries: [],
-    skeletons: [],
     disposed: false,
     ready: false,
   };
 
-  state.promise = loadKnifeBundle(knifeId).then(({ armsSkin, knifeSkin, animData }) => {
+  state.applySkinning = () => {
+    if (!state.rig || state.disposed) return;
+    for (const target of state.skinTargets) {
+      target.runner.skinInto(state.rig, placementMat, target.posArr, target.normArr);
+      target.posAttr.needsUpdate = true;
+      target.normAttr.needsUpdate = true;
+    }
+  };
+
+  state.promise = loadKnifeBundle(knifeId, { includeArms }).then(({ armsSkin, knifeSkin, animData }) => {
     if (state.disposed) return state;
 
     const rig = new ScCsgoRig(animData);
     state.rig = rig;
-    state.controller = new ScCsgoAnimationController(animData);
-    root.add(rig.root);
+    state.controller = new ScCsgoAnimationController(animData, knifeId);
 
     if (includeArms && armsSkin) {
-      const armsGeo = buildSkinnedGeometry(armsSkin);
+      const built = buildDynamicMeshGeometry(armsSkin);
       const armsMats = armsSkin.primitives.map((p) => resolveArmMaterial(p.material));
-      const armsMesh = new T.SkinnedMesh(armsGeo, armsMats.length === 1 ? armsMats[0] : armsMats);
+      const armsMesh = new T.Mesh(built.geo, armsMats.length === 1 ? armsMats[0] : armsMats);
       armsMesh.name = 'cs2_arms';
       armsMesh.frustumCulled = false;
-      const armsSkel = rig.createSkeletonForSkin(armsSkin);
-      armsMesh.bind(armsSkel, new T.Matrix4());
-      rig.root.add(armsMesh);
-      state.meshes.push(armsMesh);
-      state.geometries.push(armsGeo);
-      state.skeletons.push(armsSkel);
+      armsMesh.castShadow = false;
+      armsMesh.receiveShadow = false;
+      root.add(armsMesh);
+      state.geometries.push(built.geo);
+      state.skinTargets.push({
+        runner: new ScCsgoSkinRunner(armsSkin),
+        ...built,
+      });
     }
 
-    const knifeGeo = buildSkinnedGeometry(knifeSkin);
-    const knifeMat = getPbrMaterial(`${knifeId}_cs2`, { roughness: 1, metalness: 1 });
-    const knifeMesh = new T.SkinnedMesh(knifeGeo, knifeMat);
+    const knifeBuilt = buildDynamicMeshGeometry(knifeSkin);
+    const knifeMat = getPbrMaterial(`${knifeId}_cs2`, {
+      roughness: 0.76,
+      metalness: 0.90,
+      envMapIntensity: 1.40,
+      aoMapIntensity: 0.85,
+    });
+    const knifeMesh = new T.Mesh(knifeBuilt.geo, knifeMat);
     knifeMesh.name = `cs2_knife_${knifeId}`;
     knifeMesh.frustumCulled = false;
-    const knifeSkel = rig.createSkeletonForSkin(knifeSkin);
-    knifeMesh.bind(knifeSkel, new T.Matrix4());
-    rig.root.add(knifeMesh);
-    state.meshes.push(knifeMesh);
-    state.geometries.push(knifeGeo);
-    state.skeletons.push(knifeSkel);
+    knifeMesh.castShadow = false;
+    knifeMesh.receiveShadow = false;
+    root.add(knifeMesh);
+    state.geometries.push(knifeBuilt.geo);
+    const knifeTarget = {
+      runner: new ScCsgoSkinRunner(knifeSkin),
+      ...knifeBuilt,
+    };
+    state.skinTargets.push(knifeTarget);
+    state.knifeTarget = knifeTarget;
 
     rig.resetToRest();
+    state.applySkinning();
     state.ready = true;
     return state;
   });
 
-  state.sampleIdle = () => {
+  state.updatePose = (clipName, phase, dt = 0, reducedMotion = false, audioEngine = null) => {
     if (!state.ready || state.disposed) return;
-    state.controller.sample(state.rig, null, null, 0, false);
+    state.controller.sample(state.rig, clipName, phase, dt, reducedMotion, audioEngine);
+    state.applySkinning();
+  };
+
+  state.sampleIdle = (dt = 0) => {
+    if (!state.ready || state.disposed) return;
+    state.controller.sample(state.rig, null, null, dt, false, null);
+    state.applySkinning();
+  };
+
+  state.getKnifeBounds = () => {
+    if (!state.knifeTarget) return new T.Box3();
+    state.knifeTarget.geo.computeBoundingBox();
+    return state.knifeTarget.geo.boundingBox
+      ? state.knifeTarget.geo.boundingBox.clone()
+      : new T.Box3();
+  };
+
+  state.stopAudio = (audioEngine) => {
+    state.controller?.stopAudio(audioEngine);
   };
 
   state.dispose = () => {
     if (state.disposed) return;
     state.disposed = true;
-    for (const skel of state.skeletons) skel.dispose();
+    state.controller?.stopAudio(null);
     for (const geo of state.geometries) geo.dispose();
-    state.meshes.length = 0;
     state.geometries.length = 0;
-    state.skeletons.length = 0;
+    state.skinTargets.length = 0;
+    state.knifeTarget = null;
   };
 
   return state;

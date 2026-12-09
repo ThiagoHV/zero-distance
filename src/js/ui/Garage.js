@@ -25,50 +25,37 @@ export class Garage {
 
     if (knife) {
       const knifeId = resolveKnifeId(game.profile.data.knife);
-      this.knifeAsset = createScCsgoViewModel(knifeId, { includeArms: false });
+      this.knifeAsset = createScCsgoViewModel(knifeId, {
+        includeArms: false,
+        placement: 'garage',
+      });
       this.model = new T.Group();
-      this.model.add(this.knifeAsset.root);
+      this.tiltGroup = new T.Group();
+      this.tiltGroup.rotation.z = -0.22;
+      this.tiltGroup.add(this.knifeAsset.root);
+      this.model.add(this.tiltGroup);
 
-      const centerKnife = () => {
+      this.knifeAsset.promise.then(() => {
         if (this.disposed) return;
-        this.knifeAsset.sampleIdle();
-        this.knifeAsset.root.updateMatrixWorld(true);
-        const bounds = new T.Box3().setFromObject(this.knifeAsset.root);
+        this.knifeAsset.sampleIdle(0);
+        const bounds = this.knifeAsset.getKnifeBounds();
         if (bounds.isEmpty()) return;
         const center = bounds.getCenter(new T.Vector3());
         const size = bounds.getSize(new T.Vector3());
         this.knifeAsset.root.position.sub(center);
         const max = Math.max(size.x, size.y, size.z) || 1;
-        this.model.scale.setScalar(Math.min(3.5, 0.85 / max));
-      };
+        this.tiltGroup.scale.setScalar(Math.min(3.4, 0.95 / max));
+      });
 
-      this.knifeAsset.promise.then(centerKnife);
-      this.camera.position.set(0, 0.12, 1.75);
+      this.camera.position.set(0, 0.14, 1.75);
       this.camera.lookAt(0, 0.02, 0);
       this.renderer.toneMapping = T.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.15;
-
-      const studio = new T.Scene();
-      studio.background = new T.Color(0x444b57);
-      for (const [x, y, z, w, h] of [[-2, 1, 2, 2, 4], [2, 2, 1, 1, 3], [0, 3, -2, 3, 1]]) {
-        const panel = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: 0xffffff }));
-        panel.position.set(x, y, z);
-        panel.lookAt(0, 0, 0);
-        studio.add(panel);
-      }
-      const pmrem = new T.PMREMGenerator(this.renderer);
-      this.environment = pmrem.fromScene(studio, 0.04);
-      this.scene.environment = this.environment.texture;
-      pmrem.dispose();
-      studio.traverse((o) => {
-        o.geometry?.dispose();
-        o.material?.dispose();
-      });
+      this.renderer.toneMappingExposure = 1.2;
     } else {
       this.model = game.weapon.rig.clone(true);
     }
 
-    this.model.position.set(knife ? 0.24 : 0, 0, knife ? 0 : -0.2);
+    this.model.position.set(knife ? 0.16 : 0, knife ? 0.04 : 0, knife ? 0 : -0.2);
     this.scene.add(this.model);
     this.model.traverse((o) => {
       if (o.geometry?.type === 'ConeGeometry') o.visible = false;
@@ -109,7 +96,6 @@ export class Garage {
         this.dispose();
         return;
       }
-      this.knifeAsset?.sampleIdle();
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (
@@ -117,12 +103,11 @@ export class Garage {
         canvas.height !== Math.round(h * this.renderer.getPixelRatio())
       ) {
         this.renderer.setSize(w, h, false);
-        this.camera.aspect = w / h;
+        this.camera.aspect = w / Math.max(1, h);
         this.camera.updateProjectionMatrix();
       }
-      if (!this.drag && !game.profile.data.settings.reduceMotion) this.angle += 0.0025;
+      if (!this.drag && !game.profile.data.settings.reduceMotion) this.angle += 0.004;
       this.model.rotation.y = this.angle;
-      this.model.rotation.z = knife ? -0.85 : 0;
       this.renderer.render(this.scene, this.camera);
       this.frame = requestAnimationFrame(render);
     };
@@ -138,7 +123,6 @@ export class Garage {
     this.ring.geometry.dispose();
     this.ring.material.dispose();
     this.knifeAsset?.dispose();
-    this.environment?.dispose();
     this.canvas.onpointerdown =
       this.canvas.onpointerup =
       this.canvas.onpointercancel =

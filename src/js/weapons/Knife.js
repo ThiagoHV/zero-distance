@@ -2,9 +2,13 @@ import * as T from '../../vendor/three.module.js';
 import { KNIVES } from '../config.js';
 import { createScCsgoViewModel } from './knives/scscgoknives/ScCsgoViewModel.js';
 import { resolveKnifeId } from './knives/scscgoknives/ScCsgoCatalog.js';
+import { CS2_VIEWMODEL_FOV_Y } from './knives/scscgoknives/ScCsgoRig.js';
+import { preloadKnifeAudio, SC_AUDIO } from './knives/scscgoknives/ScCsgoKnifeLoader.js';
+
+const VM_HALF_TAN = Math.tan((CS2_VIEWMODEL_FOV_Y * Math.PI) / 360);
 
 export function buildKnife(type) {
-  return createScCsgoViewModel(resolveKnifeId(type), { includeArms: true }).root;
+  return createScCsgoViewModel(resolveKnifeId(type), { includeArms: true, placement: 'viewmodel' }).root;
 }
 
 export function disposeModel(root) {
@@ -30,22 +34,25 @@ export class Knife {
 
   reset() {
     if (this.asset) {
+      this.asset.stopAudio(this.g.audio);
       this.group.remove(this.asset.root);
       this.asset.dispose();
     }
     this.group.position.set(0, 0, 0);
-    this.group.scale.setScalar(1);
+    this.group.scale.set(1, 1, 1);
     this.group.rotation.set(0, 0, 0);
 
     this.type = resolveKnifeId(this.g.profile.data.knife);
     this.spec = KNIVES[this.type];
-    this.asset = createScCsgoViewModel(this.type, { includeArms: true });
+    this.asset = createScCsgoViewModel(this.type, { includeArms: true, placement: 'viewmodel' });
     this.root = this.model = this.asset.root;
     this.group.add(this.root);
 
+    preloadKnifeAudio(this.g.audio);
+
     this.cooldown = 0;
     this.attackAge = 99;
-    this.attackDuration = 0.42;
+    this.attackDuration = 1.0;
     this.attackName = null;
     this.attackHeavy = false;
     this.drawName = null;
@@ -57,6 +64,7 @@ export class Knife {
     this.inspectPrepared = false;
     this.wasDrawActive = false;
     this.wasInspectActive = false;
+    this.wasVisible = false;
     this.group.visible = false;
   }
 
@@ -68,23 +76,39 @@ export class Knife {
   }
 
   getInspectDuration() {
-    if (!this.asset?.ready) return 4.0;
+    if (!this.asset?.ready) return 4.5;
     this.inspectName = this.asset.controller.selectInspect(this.inspectCount++);
     this.inspectPrepared = true;
     return this.asset.controller.getDuration(this.inspectName);
   }
 
+  _syncViewmodelProjection() {
+    const camFov = Number.isFinite(this.g.camera?.fov) ? this.g.camera.fov : 90;
+    const camHalfTan = Math.tan((camFov * Math.PI) / 360);
+    const xyScale = camHalfTan / VM_HALF_TAN;
+    this.group.scale.set(xyScale, xyScale, 1);
+  }
+
   update(dt, active, inspectPhase, drawPhase, drawActive = false, inspectActive = false) {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.attackAge += dt;
-    this.group.visible = active && this.g.player.alive;
+    const visible = !!(active && this.g.player.alive);
+    this.group.visible = visible;
 
-    if (!this.group.visible) {
+    if (!visible) {
+      if (this.wasVisible) {
+        this.asset?.stopAudio(this.g.audio);
+        this.attackName = null;
+        this.attackAge = 99;
+      }
+      this.wasVisible = false;
       this.wasDrawActive = drawActive;
       this.wasInspectActive = inspectActive;
       return;
     }
 
+    this.wasVisible = true;
+    this._syncViewmodelProjection();
     const reduced = this.g.profile.data.settings.reduceMotion;
 
     if (this.asset?.ready) {
@@ -92,20 +116,34 @@ export class Knife {
       if (drawActive && !this.wasDrawActive) {
         if (this.drawPrepared) this.drawPrepared = false;
         else this.drawName = ctrl.selectDraw(this.drawCount++);
+        ctrl.beginAction(this.drawName, this.g.audio);
+        if (!ctrl.animData.clips.get(this.drawName)?.events?.length) {
+          this.g.audio.playSample?.(
+            this.type === 'butterfly' ? SC_AUDIO.butterflyDraw : SC_AUDIO.deploy,
+            0.7
+          );
+        }
       }
       if (inspectActive && !this.wasInspectActive) {
         if (this.inspectPrepared) this.inspectPrepared = false;
         else this.inspectName = ctrl.selectInspect(this.inspectCount++);
+        ctrl.beginAction(this.inspectName, this.g.audio);
       }
 
       if (this.attackName && this.attackAge < this.attackDuration) {
-        ctrl.sample(this.asset.rig, this.attackName, this.attackAge / this.attackDuration, dt, reduced);
+        this.asset.updatePose(
+          this.attackName,
+          this.attackAge / this.attackDuration,
+          dt,
+          reduced,
+          this.g.audio
+        );
       } else if (inspectActive) {
-        ctrl.sample(this.asset.rig, this.inspectName, inspectPhase, dt, reduced);
+        this.asset.updatePose(this.inspectName, inspectPhase, dt, reduced, this.g.audio);
       } else if (drawActive) {
-        ctrl.sample(this.asset.rig, this.drawName, drawPhase, dt, reduced);
+        this.asset.updatePose(this.drawName, drawPhase, dt, reduced, this.g.audio);
       } else {
-        ctrl.sample(this.asset.rig, null, null, dt, reduced);
+        this.asset.updatePose(null, null, dt, reduced, null);
       }
     }
 
@@ -141,33 +179,44 @@ export class Knife {
     const attackIndex = this.attackCount++;
     this.attackHeavy = heavy;
     if (this.asset?.ready) {
-      this.attackName = this.asset.controller.selectAttack(attackIndex, { heavy, hit: connected });
-      this.attackDuration = Math.min(0.65, this.asset.controller.getDuration(this.attackName));
+      const ctrl = this.asset.controller;
+      this.attackName = ctrl.selectAttack(attackIndex, { heavy, hit: connected });
+      this.attackDuration = ctrl.getDuration(this.attackName);
+      ctrl.beginAction(this.attackName, g.audio);
+      if (!ctrl.animData.clips.get(this.attackName)?.events?.length) {
+        g.audio.playSample?.(SC_AUDIO.slash, heavy ? 0.85 : 0.65);
+      }
     } else {
       this.attackName = null;
       this.attackDuration = Math.min(0.58, Math.max(0.30, this.spec.interval * 0.9));
+      g.audio.playSample?.(SC_AUDIO.slash, heavy ? 0.85 : 0.65);
     }
+
     this.attackAge = 0;
     this.cooldown = this.spec.interval;
     p.spawnProtection = 0;
-    g.audio.play('dash', 0.25);
     g.match.stats.shots++;
+
+    const damageAmount = Math.round(this.spec.damage * (heavy ? 1.35 : 1));
 
     if (actorHit) {
       g.match.stats.hits++;
       g.hitAt = g.time;
       g.headHit = false;
-      g.lastDamageNumber = this.spec.damage;
+      g.lastDamageNumber = damageAmount;
       g.lastHitPosition = actorHit.point.clone();
       g.effects.burst(actorHit.point, this.spec.color, 12, 4, 0.4);
       g.audio.play('hit');
       g.damage(
         actorHit.object.userData.actor,
-        this.spec.damage * (g.match.upgrades?.damage || 1),
+        damageAmount * (g.match.upgrades?.damage || 1),
         p,
         'torso',
         actorHit.distance
       );
+    } else if (wall) {
+      g.effects.burst(wall.point, 0x9fb6c3, 6, 2.5, 0.25);
+      g.audio.play('bolt', 0.28);
     }
   }
 }

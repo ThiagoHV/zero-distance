@@ -57,6 +57,7 @@ export function parseCs2Animation(json) {
   const defaultIdleClip =
     clipsByAlias.get('idle')?.[0] ||
     clipsByAlias.get('idle2')?.[0] ||
+    [...clips.keys()].find((k) => k.toLowerCase().includes('idle')) ||
     clips.keys().next().value ||
     null;
 

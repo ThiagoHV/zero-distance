@@ -79,35 +79,7 @@ Flow.prototype.update=function(dt){
   flowUpdate.call(this,dt);
 };
 
-function box(w,p,x,y,z,sx,sy,sz,mat=w.dark){const m=new T.Mesh(w.boxGeo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);p.add(m);return m;}
-function cyl(w,p,x,y,z,r,len,mat=w.dark){const m=new T.Mesh(w.cylGeo,mat);m.position.set(x,y,z);m.rotation.x=Math.PI/2;m.scale.set(r,len,r);p.add(m);return m;}
-function variants(w){
-  if(w._v21Variants)return;
-  w._v21Variants={};
-  const make=id=>{const v=new T.Group();v.name="v21-"+id;w._v21Variants[id]=v;w.rig.add(v);return v;};
-  let v=make("scout");box(w,v,-.09,.015,-.72,.04,.065,.46,w.material);box(w,v,.09,.015,-.72,.04,.065,.46,w.material);box(w,v,0,.13,-.08,.035,.035,.16,w.glow);
-  v=make("ranger");box(w,v,-.12,-.03,.18,.045,.13,.28,w.material);box(w,v,.12,-.03,.18,.045,.13,.28,w.material);box(w,v,0,.19,-.28,.12,.018,.32,w.steel);
-  v=make("titan");box(w,v,0,-.03,-.68,.22,.16,.4,w.material);box(w,v,0,-.01,.29,.21,.23,.14,w.dark);box(w,v,0,.015,-1.2,.16,.12,.09,w.dark);box(w,v,.08,.015,-1.2,.025,.18,.18,w.steel);box(w,v,-.08,.015,-1.2,.025,.18,.18,w.steel);
-  v=make("viper");box(w,v,0,-.11,-.43,.17,.18,.2,w.material);box(w,v,.13,-.04,-.32,.09,.09,.27,w.dark);box(w,v,0,.135,-.36,.09,.025,.16,w.glow);
-  v=make("spectre");cyl(w,v,0,.16,-.28,.036,.62,w.dark);cyl(w,v,0,.16,-.61,.052,.055,w.steel);cyl(w,v,0,.16,.05,.052,.055,w.steel);box(w,v,0,.205,-.28,.015,.035,.52,w.glow);
-  v=make("rail");box(w,v,.13,.015,-.78,.07,.09,.75,w.steel);box(w,v,-.13,.015,-.78,.07,.09,.75,w.steel);
-  for(let z=-.58;z>=-1.08;z-=.1){const c=new T.Mesh(new T.TorusGeometry(.082,.009,5,12),w.glow);c.position.set(0,.015,z);v.add(c);}
-  box(w,v,0,-.17,-.28,.19,.25,.24,w.dark);
-}
-const sniperReset=Sniper.prototype.reset;
-Sniper.prototype.reset=function(){sniperReset.call(this);variants(this);const type=this.g.profile.data.weapon;for(const[id,m]of Object.entries(this._v21Variants))m.visible=id===type;this._v21InspectCue=false;};
-const sniperUpdate=Sniper.prototype.update;
-Sniper.prototype.update=function(dt){
-  sniperUpdate.call(this,dt);this.rig.rotation.set(0,0,0);
-  if(this.melee||!this.g.player.alive)return;
-  const phase=this.inspectLeft>0?1-this.inspectLeft/1.8:0;
-  if(this.inspectLeft>1.62)this._v21InspectCue=false;
-  if(this.inspectLeft>0&&phase>.46&&!this._v21InspectCue){this._v21InspectCue=true;this.g.audio.play("bolt",.22);}
-  if(this.inspectLeft<=0)return;
-  const arc=Math.sin(phase*Math.PI),wave=Math.sin(phase*Math.PI*2);
-  const p={scout:[.16,-.08,.03],ranger:[.1,.05,.02],titan:[-.14,.16,.015],viper:[.23,-.12,.035],spectre:[.12,-.18,.02],rail:[-.18,.2,.012]}[this.g.profile.data.weapon]||[.1,.05,.02];
-  this.group.position.x+=wave*p[2];this.group.rotation.y+=arc*p[0];this.group.rotation.z+=arc*p[1]+wave*.045;this.rig.rotation.x=arc*.035;this.rig.rotation.y=wave*.07;
-};
+// Authentic CS2 3D weapon viewmodels handle their own per-weapon meshes and inspect clips in Sniper.js.
 
 const botWeapons=["scout","ranger","titan","viper","spectre","rail"],addBot=Game.prototype.addBot;
 Game.prototype.addBot=function(training=false){const b=addBot.call(this,training);if(b&&!training){b.weapon=botWeapons[b.index%botWeapons.length];b.ammo=WEAPONS[b.weapon].mag;}return b;};

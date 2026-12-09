@@ -2033,3 +2033,888 @@ kbd {
 .knife-version-copy{display:flex;flex-direction:column;gap:5px}.knife-version-copy small{font-size:9px;letter-spacing:1.8px;color:#87aaa9}.knife-version-copy strong{font-size:17px;letter-spacing:2px;color:#e3f2f6}.knife-version-copy span{font-size:10px;color:#91a9b4}
 .knife-version-buttons{display:grid;grid-template-columns:repeat(3,minmax(82px,1fr));gap:8px}.knife-version-buttons button{min-width:100px;padding:11px 15px;text-align:left;background:#101f2b;border:1px solid #35505f;border-radius:5px}.knife-version-buttons button.selected{border-color:#a9e6cf;background:#1c3941;box-shadow:inset 0 -2px #a9e6cf}.knife-version-buttons b,.knife-version-buttons small{display:block}.knife-version-buttons b{font-size:15px}.knife-version-buttons small{margin-top:4px;font-size:8px;letter-spacing:1.3px;color:#8ea7b2}
 @media(max-width:650px){.knife-version-toggle{align-items:stretch;flex-direction:column}.knife-version-buttons{width:100%}.knife-version-buttons button{min-width:0}}
+
+
+/* ==========================================================================
+   ZERO DISTANCE v3.5 — MODERN TACTICAL FPS HUB, ARSENAL 3D & CLEAN HUD
+   ========================================================================== */
+
+:root {
+  --zd-bg-glass: rgba(8, 17, 27, 0.82);
+  --zd-bg-card: rgba(11, 24, 37, 0.88);
+  --zd-bg-elevated: rgba(16, 33, 49, 0.92);
+  --zd-border: rgba(110, 218, 206, 0.22);
+  --zd-border-strong: rgba(122, 248, 226, 0.62);
+  --zd-accent: #6ef3df;
+  --zd-lime: #dfff77;
+  --zd-text: #eef6fb;
+  --zd-muted: #8ca8ba;
+}
+
+.menu-shade {
+  background:
+    radial-gradient(circle at 72% 38%, rgba(16, 40, 58, 0.22) 0%, rgba(5, 11, 18, 0.78) 78%),
+    linear-gradient(180deg, rgba(4, 10, 17, 0.85) 0%, rgba(7, 15, 24, 0.42) 38%, rgba(4, 10, 17, 0.90) 100%) !important;
+}
+
+/* Top Tactical Bar */
+header.zd-topbar {
+  background: rgba(6, 14, 22, 0.84) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(110, 243, 223, 0.18) !important;
+  padding: 12px 32px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.36);
+}
+
+header.zd-topbar .brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+}
+
+header.zd-topbar .brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  background: linear-gradient(135deg, rgba(110, 243, 223, 0.18), rgba(223, 255, 119, 0.12));
+  border: 1px solid rgba(110, 243, 223, 0.48);
+  border-radius: 6px;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 1.5px;
+  color: #fff;
+}
+
+header.zd-topbar .brand-mark i {
+  font-style: normal;
+  color: var(--zd-lime);
+  margin: 0 2px;
+}
+
+header.zd-topbar .brand small {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  color: #cfe3ef;
+}
+
+nav.zd-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(11, 24, 36, 0.7);
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(110, 218, 206, 0.16);
+}
+
+nav.zd-nav button {
+  padding: 8px 16px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 1.8px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #9cb8c9 !important;
+  transition: all 0.16s ease;
+}
+
+nav.zd-nav button:hover {
+  color: #ffffff !important;
+  background: rgba(110, 243, 223, 0.08) !important;
+}
+
+nav.zd-nav button.active {
+  background: linear-gradient(135deg, rgba(110, 243, 223, 0.22), rgba(223, 255, 119, 0.16)) !important;
+  border-color: rgba(110, 243, 223, 0.52) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 18px rgba(110, 243, 223, 0.16);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.equipped-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px;
+  background: rgba(12, 28, 42, 0.88);
+  border: 1px solid rgba(110, 243, 223, 0.28);
+  border-radius: 8px;
+  color: #dff2fa;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.equipped-pill:hover {
+  border-color: var(--zd-lime);
+  transform: translateY(-1px);
+}
+
+.equipped-pill em {
+  font-style: normal;
+  color: var(--zd-accent);
+  font-size: 10px;
+}
+
+.equipped-pill i {
+  font-style: normal;
+  color: #5b7f91;
+}
+
+.profile-chip .rank-mini {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(223, 255, 119, 0.14);
+  color: var(--zd-lime);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+footer.zd-footer {
+  background: rgba(5, 12, 20, 0.84) !important;
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(110, 243, 223, 0.14) !important;
+}
+
+/* Home Loadout Dock & Arena Card */
+.home-loadout-dock {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 20px 0 16px;
+  max-width: 560px;
+}
+
+.dock-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 13px 16px;
+  background: rgba(9, 22, 34, 0.82);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(110, 243, 223, 0.24);
+  border-radius: 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.dock-card:hover {
+  border-color: var(--zd-accent);
+  background: rgba(14, 34, 50, 0.92);
+  transform: translateY(-2px);
+}
+
+.dock-card small {
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  color: var(--zd-muted);
+}
+
+.dock-card strong {
+  font-size: 15px;
+  letter-spacing: 1.2px;
+  color: #fff;
+}
+
+.dock-card span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--zd-accent);
+}
+
+.dock-card span i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.home-map-card {
+  background: rgba(8, 19, 30, 0.86) !important;
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(110, 243, 223, 0.28) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
+}
+
+.home-map-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin: -22px -22px 16px -22px;
+  background: linear-gradient(135deg, #0d2b36, #2b7a78);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.biome-badge {
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: rgba(5, 12, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  color: #fff;
+}
+
+.map-nav-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.map-nav-btns button {
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: rgba(6, 14, 22, 0.65) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #fff !important;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.map-nav-btns button:hover {
+  border-color: var(--zd-lime) !important;
+}
+
+.home-map-actions {
+  margin-top: 14px;
+}
+
+/* Lobby Visual Map Browser & Match Setup */
+.play-page {
+  max-width: 1360px !important;
+}
+
+.play-layout {
+  display: grid;
+  grid-template-columns: 1.45fr 0.95fr !important;
+  gap: 22px !important;
+  align-items: start;
+}
+
+.play-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lobby-map-browser {
+  background: var(--zd-bg-card) !important;
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--zd-border) !important;
+  border-radius: 12px !important;
+  padding: 18px 20px !important;
+}
+
+.lobby-map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.lobby-map-header small {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--zd-accent);
+  display: block;
+  margin-bottom: 3px;
+}
+
+.lobby-map-header h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 1.4px;
+  color: #fff;
+}
+
+.vote-toggle {
+  padding: 7px 12px !important;
+  border-radius: 6px !important;
+  font-size: 10px !important;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  background: rgba(16, 36, 52, 0.9) !important;
+  border: 1px solid rgba(110, 243, 223, 0.34) !important;
+  color: #d6eef8 !important;
+  cursor: pointer;
+}
+
+.vote-toggle.active {
+  background: rgba(223, 255, 119, 0.16) !important;
+  border-color: var(--zd-lime) !important;
+  color: var(--zd-lime) !important;
+}
+
+.comp-vote-badge {
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: rgba(223, 255, 119, 0.14);
+  border: 1px solid rgba(223, 255, 119, 0.4);
+  color: var(--zd-lime);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.visual-map-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.visual-map-card {
+  padding: 0 !important;
+  border-radius: 9px !important;
+  overflow: hidden;
+  background: rgba(10, 22, 33, 0.92) !important;
+  border: 1px solid rgba(115, 165, 185, 0.22) !important;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.visual-map-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--map-accent, #6ef3df) !important;
+}
+
+.visual-map-card.selected {
+  border: 2px solid var(--map-accent, #dfff77) !important;
+  box-shadow: 0 0 20px rgba(110, 243, 223, 0.22);
+}
+
+.vmap-art {
+  height: 54px;
+  padding: 7px 9px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  position: relative;
+}
+
+.vmap-idx {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.48);
+  color: #fff;
+}
+
+.vmap-badge {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(5, 12, 20, 0.62);
+  color: #e9f6ff;
+}
+
+.vmap-body {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vmap-body strong {
+  font-size: 12.5px;
+  letter-spacing: 1.1px;
+  color: #fff;
+}
+
+.vmap-body small {
+  font-size: 9px;
+  color: #89a7b8;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.selected-map-spotlight {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(6, 15, 24, 0.72);
+  border-left: 3px solid var(--map-accent, #6ef3df);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.selected-map-spotlight small {
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  color: var(--zd-accent);
+  display: block;
+}
+
+.selected-map-spotlight strong {
+  font-size: 13.5px;
+  color: #fff;
+}
+
+.selected-map-spotlight p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: #9cb6c7;
+}
+
+.spotlight-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spotlight-tags span {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(110, 243, 223, 0.1);
+  border: 1px solid rgba(110, 243, 223, 0.25);
+  font-size: 9.5px;
+  letter-spacing: 1px;
+  color: #cfeef2;
+}
+
+.section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.section-row h4 {
+  margin: 0 !important;
+}
+
+.link-btn {
+  padding: 4px 9px !important;
+  font-size: 10px !important;
+  letter-spacing: 1.2px;
+  border-radius: 5px;
+  background: rgba(110, 243, 223, 0.12) !important;
+  border: 1px solid rgba(110, 243, 223, 0.35) !important;
+  color: var(--zd-accent) !important;
+  cursor: pointer;
+}
+
+.share-drawer {
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: rgba(7, 16, 25, 0.6);
+  border: 1px solid rgba(110, 218, 206, 0.15);
+}
+
+.share-drawer summary {
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: #8fb1c2;
+}
+
+/* 3D Arsenal / Loadout Studio */
+.garage-page {
+  max-width: 1340px !important;
+}
+
+.arsenal-tabs {
+  display: flex;
+  gap: 10px;
+}
+
+.arsenal-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 20px !important;
+  border-radius: 9px !important;
+  background: rgba(11, 24, 37, 0.85) !important;
+  border: 1px solid rgba(110, 218, 206, 0.24) !important;
+  color: #9ab6c7 !important;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.arsenal-tab span {
+  font-size: 9.5px;
+  letter-spacing: 1.6px;
+}
+
+.arsenal-tab b {
+  font-size: 14px;
+  letter-spacing: 1.2px;
+  color: #fff;
+}
+
+.arsenal-tab.active {
+  background: linear-gradient(135deg, rgba(110, 243, 223, 0.24), rgba(223, 255, 119, 0.18)) !important;
+  border-color: var(--zd-lime) !important;
+  box-shadow: 0 0 22px rgba(110, 243, 223, 0.2);
+}
+
+.arsenal-showcase {
+  display: grid;
+  grid-template-columns: 1.55fr 0.95fr;
+  gap: 18px;
+  margin-bottom: 22px;
+  align-items: stretch;
+}
+
+.arsenal-showcase .garage-stage {
+  margin: 0 !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(110, 243, 223, 0.28) !important;
+  overflow: hidden;
+  min-height: 370px;
+}
+
+.weapon-role-chip {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: rgba(110, 243, 223, 0.14);
+  border: 1px solid rgba(110, 243, 223, 0.35);
+  color: var(--zd-accent);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  margin-bottom: 8px;
+}
+
+.active-finish-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 5px 11px;
+  border-radius: 6px;
+  background: rgba(7, 17, 27, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.active-finish-pill i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.active-finish-pill strong {
+  font-size: 11.5px;
+  letter-spacing: 1.4px;
+  color: var(--zd-lime);
+}
+
+.arsenal-specs {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px !important;
+  border-radius: 12px !important;
+  background: var(--zd-bg-card) !important;
+  border: 1px solid var(--zd-border) !important;
+}
+
+.specs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1px solid rgba(110, 218, 206, 0.15);
+  padding-bottom: 10px;
+}
+
+.specs-head small {
+  font-size: 10px;
+  letter-spacing: 1.8px;
+  color: var(--zd-accent);
+}
+
+.specs-head strong {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #cfe4f2;
+}
+
+.stat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stat-bar-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.stat-bar-top small {
+  color: #93b0c2;
+  letter-spacing: 1.3px;
+  font-size: 10px;
+}
+
+.stat-bar-top b {
+  color: #fff;
+  letter-spacing: 0.8px;
+}
+
+.stat-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.stat-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #52e5d2, #dfff77);
+}
+
+.gun-finishes-block > small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.8px;
+  color: var(--zd-muted);
+  margin-bottom: 8px;
+}
+
+.gun-finish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.gun-finish-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px !important;
+  border-radius: 8px !important;
+  background: rgba(8, 18, 28, 0.88) !important;
+  border: 1px solid rgba(110, 218, 206, 0.2) !important;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.gun-finish-card i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+.gun-finish-card strong {
+  display: block;
+  font-size: 12px;
+  color: #fff;
+}
+
+.gun-finish-card small {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  color: #7f9fb0;
+}
+
+.gun-finish-card.selected {
+  border-color: var(--zd-lime) !important;
+  background: rgba(24, 45, 58, 0.92) !important;
+}
+
+.gun-finish-card.selected small {
+  color: var(--zd-lime);
+}
+
+.mastery-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(110, 218, 206, 0.14);
+}
+
+.mastery-compact > div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.arsenal-grid-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 6px 0 12px;
+}
+
+.arsenal-grid-header h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 1.8px;
+  color: #dfeff8;
+}
+
+.arsenal-grid-header span {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  color: var(--zd-muted);
+}
+
+.garage-selector.guns-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.garage-selector.knives-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.arsenal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 15px !important;
+  border-radius: 10px !important;
+  background: rgba(10, 22, 34, 0.88) !important;
+  border: 1px solid rgba(110, 218, 206, 0.2) !important;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.arsenal-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--zd-accent) !important;
+  background: rgba(15, 34, 50, 0.94) !important;
+}
+
+.arsenal-card.selected {
+  border: 1.5px solid var(--zd-lime) !important;
+  background: linear-gradient(145deg, rgba(19, 44, 58, 0.95), rgba(12, 27, 40, 0.95)) !important;
+  box-shadow: 0 6px 22px rgba(110, 243, 223, 0.15);
+}
+
+.acard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.acard-top small {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: var(--zd-accent);
+}
+
+.equipped-tag {
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(223, 255, 119, 0.18);
+  color: var(--zd-lime);
+}
+
+.arsenal-card strong {
+  font-size: 15px;
+  letter-spacing: 0.8px;
+  color: #fff;
+}
+
+.acard-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #8eabb9;
+}
+
+.acard-meta b {
+  color: #fff;
+}
+
+/* In-Game Tactical HUD Polish */
+#hud .hud-top > div:first-child,
+#hud .timer,
+#hud .health,
+#hud .ammo,
+#hud .abilities > div {
+  background: rgba(6, 15, 24, 0.72) !important;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(110, 243, 223, 0.24) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+#hud .timer.urgent {
+  border-color: #ff7a59 !important;
+  color: #ffb199 !important;
+  box-shadow: 0 0 18px rgba(255, 102, 68, 0.35);
+}
+
+@media (max-width: 1050px) {
+  .play-layout,
+  .arsenal-showcase {
+    grid-template-columns: 1fr !important;
+  }
+  .visual-map-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .garage-selector.knives-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .equipped-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .visual-map-grid,
+  .garage-selector.guns-grid,
+  .garage-selector.knives-grid,
+  .home-loadout-dock {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

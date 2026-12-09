@@ -1,6 +1,7 @@
 import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
+import { applyExactMapTheme } from "./MapThemes.js";
 
 const ASSET_BASE=new URL("../../assets/exact/maps/",import.meta.url).href;
 const DIRECT=Object.freeze({
@@ -420,7 +421,7 @@ function prepareVisual(id,root){
     const mats=Array.isArray(o.material)?o.material:[o.material];
     for(const m of mats){if(!m)continue;if(m.map)m.map.colorSpace=T.SRGBColorSpace;if(m.emissiveMap)m.emissiveMap.colorSpace=T.SRGBColorSpace;}
   });
-  if(OPENFIRE.has(id))polishOpenFireMaterials(id,root);
+  applyExactMapTheme(id,root);
 }
 function ionfallRampSideGeometry(spec){
   const f=ionfallSurface(spec),horiz=f.high.clone().sub(f.low).setY(0);

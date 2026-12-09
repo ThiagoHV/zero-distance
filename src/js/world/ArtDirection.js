@@ -1,4 +1,5 @@
 import * as T from "../../vendor/three.module.js";
+import { applySkybreakTheme } from "./MapThemes.js";
 // All scenery is generated locally; accents are emissive, not extra point lights.
 export function dressArena(w) {
   const concrete = document.createElement("canvas");
@@ -27,6 +28,7 @@ export function dressArena(w) {
   ground.colorSpace = T.SRGBColorSpace;
   w.material(0x526766).map = ground;
   w.groundTexture = ground;
+  applySkybreakTheme(w);
   const root = w.root;
   w.animated = [];
   w.detailGroup = new T.Group();

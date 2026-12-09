@@ -10,7 +10,7 @@ export class MatchManager {
     this.mode = options.mode;
     this.options = { ...options };
     this.limit = options.score;
-    this.duration = options.minutes * 60;
+    this.duration = (options.minutes || 15) * 60;
     this.time = 0;
     const hasWarmup = [
       "casual",
@@ -124,14 +124,14 @@ export class MatchManager {
       }
       return;
     }
-    if (!["sandbox", "training", "challenges"].includes(this.mode)) {
+    if (!["challenges"].includes(this.mode)) {
       if (
         this.time >= this.duration ||
-        (this.mode !== "duel" && g.actors.some((a) => a.kills >= this.limit))
+        (!["duel", "sandbox", "training"].includes(this.mode) &&
+          g.actors.some((a) => a.kills >= this.limit))
       )
         this.finish();
-    } else if (this.mode === "training" && this.time >= this.duration)
-      this.finish();
+    }
   }
   beginLive() {
     this.phase = "playing"; this.phaseLeft = 0; this.time = 0;

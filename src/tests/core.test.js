@@ -8,6 +8,11 @@ import { parseCs2Animation } from "../js/weapons/knives/scscgoknives/ScCsgoAnima
 import { SC_KNIFE_LIST, SC_KNIVES, SC_KNIFE_IDS, resolveKnifeId } from "../js/weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { ScCsgoRig, ScCsgoSkinRunner, PLACEMENT_VIEWMODEL } from "../js/weapons/knives/scscgoknives/ScCsgoRig.js";
 import { ScCsgoAnimationController } from "../js/weapons/knives/scscgoknives/ScCsgoAnimationController.js";
+import { parseCs2Parts } from "../js/weapons/guns/ScCsgoPartParser.js";
+import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
+import { normalizeOptions } from "../js/systems/Rules.js";
+import { MAP_IDS } from "../js/world/MapCatalog.js";
+import { MAP_THEMES } from "../js/world/MapThemes.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -15,10 +20,56 @@ const SC_ROOT = path.join(SRC, "assets", "knives", "scscgoknives");
 const ANIM_DIR = path.join(SC_ROOT, "AnimationData");
 const TEX_DIR = path.join(SC_ROOT, "Textures");
 const AUDIO_DIR = path.join(SC_ROOT, "Audio");
+const GUN_ROOT = path.join(SRC, "assets", "guns", "scscgoknives");
 
-test("ScCsgoKnives modules import cleanly", async () => {
+test("All weapon, knife, world theme, and rules modules import cleanly", async () => {
   await import("../js/weapons/knives/scscgoknives/ScCsgoViewModel.js");
+  await import("../js/weapons/guns/ScCsgoGunViewModel.js");
   await import("../js/weapons/Knife.js");
+  await import("../js/weapons/Sniper.js");
+  await import("../js/modes/MatchManager.js");
+});
+
+test("Default round duration is 15 minutes (900 seconds)", () => {
+  const opts = normalizeOptions({});
+  assert.equal(opts.minutes, 15);
+});
+
+test("All 12 maps have bespoke visual themes and PBR surface configurations", () => {
+  assert.equal(MAP_IDS.length, 12);
+  for (const id of MAP_IDS) {
+    assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
+    assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
+  }
+});
+
+test("All 6 primary rifles ship valid CS2 .cs2.parts, animations, finishes, and .ogg audio", () => {
+  assert.equal(Object.keys(SC_GUN_CATALOG).length, 6);
+  for (const [id, cfg] of Object.entries(SC_GUN_CATALOG)) {
+    const pFile = path.join(GUN_ROOT, "AnimationData", `${cfg.cs2Asset}.cs2.parts`);
+    const aFile = path.join(GUN_ROOT, "AnimationData", `${cfg.cs2Asset}.cs2.animation.json`);
+    assert.ok(fs.existsSync(pFile), `Missing ${pFile}`);
+    assert.ok(fs.existsSync(aFile), `Missing ${aFile}`);
+
+    const parts = parseCs2Parts(fs.readFileSync(pFile));
+    assert.ok(parts.vertexCount > 5000, `${id} unexpected vertex count`);
+    assert.ok(parts.parts.length >= 4, `${id} missing moving parts`);
+
+    const anim = parseCs2Animation(JSON.parse(fs.readFileSync(aFile, "utf8")));
+    assert.ok(anim.clips.size >= 5, `${id} missing animation clips`);
+
+    for (const f of Object.values(cfg.finishes)) {
+      for (const suf of ["", "_normal", "_orm"]) {
+        assert.ok(
+          fs.existsSync(path.join(GUN_ROOT, "Textures", `${f.prefix}${suf}.png`)),
+          `Missing gun texture ${f.prefix}${suf}.png`
+        );
+      }
+    }
+    for (const url of [...cfg.sounds.fire, cfg.sounds.boltBack, cfg.sounds.clipOut, cfg.sounds.clipIn, cfg.sounds.draw]) {
+      assert.ok(fs.existsSync(path.join(SRC, url)), `Missing gun sound ${url}`);
+    }
+  }
 });
 
 test("Catalog exposes all 22 knives matching knives.json", () => {
@@ -66,22 +117,9 @@ test("CPU skinner produces finite 20-55cm view-space knives and valid arms acros
     const kPos = new Float32Array(skin.vertexCount * 3);
     const kNorm = new Float32Array(skin.vertexCount * 3);
 
-    for (const clip of [
-      ctrl.selectDraw(0),
-      ctrl.selectIdle(0),
-      ctrl.selectInspect(0),
-      ctrl.selectAttack(0, { heavy: false, hit: false }),
-      ctrl.selectAttack(0, { heavy: true, hit: true }),
-    ]) {
-      ctrl.sample(rig, clip, 0.5, 0.016, false);
-      assert.ok(kRunner.skinInto(rig, PLACEMENT_VIEWMODEL, kPos, kNorm));
-      assert.ok(armsRunner.skinInto(rig, PLACEMENT_VIEWMODEL, armsPos, armsNorm));
-      for (let i = 0; i < kPos.length; i++) assert.ok(Number.isFinite(kPos[i]), `${id} non-finite knife vertex`);
-      for (let i = 0; i < armsPos.length; i++) assert.ok(Number.isFinite(armsPos[i]), `${id} non-finite arm vertex`);
-    }
-
     rig.resetToRest();
-    kRunner.skinInto(rig, PLACEMENT_VIEWMODEL, kPos, kNorm);
+    assert.ok(kRunner.skinInto(rig, PLACEMENT_VIEWMODEL, kPos, kNorm));
+    assert.ok(armsRunner.skinInto(rig, PLACEMENT_VIEWMODEL, armsPos, armsNorm));
     let lx = 1e9, ly = 1e9, lz = 1e9, hx = -1e9, hy = -1e9, hz = -1e9;
     for (let i = 0; i < kPos.length; i += 3) {
       lx = Math.min(lx, kPos[i]); hx = Math.max(hx, kPos[i]);

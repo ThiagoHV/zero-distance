@@ -1,0 +1,134 @@
+[
+  {
+    "Name": "karambit",
+    "MeshParts": [],
+    "SourceReferenceScale": 9.81331,
+    "Cs2Only": true
+  },
+  {
+    "Name": "m9",
+    "MeshParts": [],
+    "SourceReferenceScale": 15.31484,
+    "Cs2Only": true
+  },
+  {
+    "Name": "butterfly",
+    "MeshParts": [],
+    "SourceReferenceScale": 13.26499,
+    "Cs2Only": true
+  },
+  {
+    "Name": "bayonet",
+    "MeshParts": [],
+    "SourceReferenceScale": 14.51761,
+    "Cs2Only": true
+  },
+  {
+    "Name": "bowie",
+    "MeshParts": [],
+    "SourceReferenceScale": 18.43457,
+    "Cs2Only": true
+  },
+  {
+    "Name": "canis",
+    "MeshParts": [],
+    "SourceReferenceScale": 13.72678,
+    "Cs2Only": true
+  },
+  {
+    "Name": "cord",
+    "MeshParts": [],
+    "SourceReferenceScale": 14.48848,
+    "Cs2Only": true
+  },
+  {
+    "Name": "css",
+    "MeshParts": [],
+    "SourceReferenceScale": 15.35879,
+    "Cs2Only": true
+  },
+  {
+    "Name": "default_ct",
+    "MeshParts": [],
+    "SourceReferenceScale": 15.1792,
+    "Cs2Only": true
+  },
+  {
+    "Name": "default_t",
+    "MeshParts": [],
+    "SourceReferenceScale": 13.31748,
+    "Cs2Only": true
+  },
+  {
+    "Name": "falchion",
+    "MeshParts": [],
+    "SourceReferenceScale": 13.65726,
+    "Cs2Only": true
+  },
+  {
+    "Name": "flip",
+    "MeshParts": [],
+    "SourceReferenceScale": 12.90516,
+    "Cs2Only": true
+  },
+  {
+    "Name": "gut",
+    "MeshParts": [],
+    "SourceReferenceScale": 14.614,
+    "Cs2Only": true
+  },
+  {
+    "Name": "kukri",
+    "MeshParts": [],
+    "SourceReferenceScale": 16.08126,
+    "Cs2Only": true
+  },
+  {
+    "Name": "navaja",
+    "MeshParts": [],
+    "SourceReferenceScale": 12.05849,
+    "Cs2Only": true
+  },
+  {
+    "Name": "outdoor",
+    "MeshParts": [],
+    "SourceReferenceScale": 13.09901,
+    "Cs2Only": true
+  },
+  {
+    "Name": "push",
+    "MeshParts": [],
+    "SourceReferenceScale": 7.15711,
+    "Cs2Only": true
+  },
+  {
+    "Name": "skeleton",
+    "MeshParts": [],
+    "SourceReferenceScale": 12.75175,
+    "Cs2Only": true
+  },
+  {
+    "Name": "stiletto",
+    "MeshParts": [],
+    "SourceReferenceScale": 13.40225,
+    "Cs2Only": true
+  },
+  {
+    "Name": "tactical",
+    "MeshParts": [],
+    "SourceReferenceScale": 16.07263,
+    "Cs2Only": true
+  },
+  {
+    "Name": "talon",
+    "MeshParts": [],
+    "SourceReferenceScale": 9.57954,
+    "Cs2Only": true
+  },
+  {
+    "Name": "ursus",
+    "MeshParts": [],
+    "SourceReferenceScale": 14.80039,
+    "Cs2Only": true
+  }
+]

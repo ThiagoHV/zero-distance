@@ -1,4 +1,4 @@
-import { resolveKnifeSkin } from "../weapons/knives/KnifeSkins.js";
+import { resolveKnifeId } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES } from "../config.js";
 import { rank } from "../ranking/RankSystem.js";
 import { MAP_IDS, resolveMapId } from "../world/MapCatalog.js";
@@ -11,8 +11,6 @@ export const freshProfile = () => ({
   weapon: "ranger",
   skin: "mint",
   knife: "tactical",
-  knifeSkin: "default",
-  knifeVersion: "v1",
   mastery: {},
   ghost: null,
   ghosts: {},
@@ -57,12 +55,8 @@ export function validateSave(x) {
     !["mint", "ember", "frost", "carbon"].includes(x.skin)
   )
     throw Error("Equipamento inválido.");
-  d.knife = x.knife ?? "tactical";
+  d.knife = resolveKnifeId(x.knife ?? "tactical");
   if (!Object.hasOwn(KNIVES, d.knife)) throw Error("Faca inválida.");
-  d.knifeSkin = resolveKnifeSkin(d.knife, x.knifeSkin);
-  const knifeVersion=x.knifeVersion??'v1';
-  if(!['v1','v2','v3'].includes(knifeVersion))throw Error('Versão de modelo da faca inválida.');
-  d.knifeVersion=knifeVersion;
   for (const id of Object.keys(WEAPONS)) {
     const value = x.mastery?.[id] ?? 0;
     if (!Number.isInteger(value) || value < 0 || value > 10000000) throw Error("Domínio inválido.");

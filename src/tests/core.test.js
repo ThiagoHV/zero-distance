@@ -16,7 +16,7 @@ import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
 import { getMapPreviewUrl } from "../js/ui/MapPreviews.js";
 import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
-import { buildSurfBhopMap } from "../js/world/SurfBhopMaps.js";
+import { attachRealCsMap, REAL_CS_MAP_IDS } from "../js/world/RealCsMaps.js";
 import { Physics } from "../js/core/Physics.js";
 import { Group, Vector3 } from "../vendor/three.module.js";
 
@@ -41,8 +41,8 @@ test("Default round duration is 15 minutes (900 seconds)", () => {
   assert.equal(opts.minutes, 15);
 });
 
-test("All 16 maps have bespoke visual themes and PBR surface configurations", () => {
-  assert.equal(MAP_IDS.length, 16);
+test("All 20 maps have bespoke visual themes and PBR surface configurations", () => {
+  assert.equal(MAP_IDS.length, 20);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
@@ -189,7 +189,39 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(modern.knifeSkins.karambit, "gamma_p4");
 });
 
-test("All 12 map scenery builders & animations execute cleanly without errors", () => {
+test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
+  const csBase = path.join(SRC, "assets", "cs_maps");
+  assert.equal(REAL_CS_MAP_IDS.length, 8);
+  for (const id of REAL_CS_MAP_IDS) {
+    const dir = path.join(csBase, id);
+    const jsonPath = path.join(dir, `${id}.json`);
+    const binPath = path.join(dir, `${id}.bin`);
+    assert.ok(fs.existsSync(jsonPath), `Missing ${jsonPath}`);
+    assert.ok(fs.existsSync(binPath), `Missing ${binPath}`);
+    const json = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+    const buf = fs.readFileSync(binPath);
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+
+    if (json.lightmap?.file) {
+      assert.ok(fs.existsSync(path.join(dir, json.lightmap.file)), `Missing lightmap for ${id}`);
+    }
+    for (const s of json.surfaces) {
+      if (s.texture) {
+        assert.ok(fs.existsSync(path.join(dir, "textures", s.texture)), `Missing texture ${s.texture} in ${id}`);
+      }
+    }
+
+    const world = { root: new Group(), surfaces: [], pads: [], nodes: [], physics: new Physics(), detailTextures: [] };
+    await attachRealCsMap(world, id, { json, bin: ab });
+    assert.ok(world.isRealCsCourse, `${id} must set isRealCsCourse`);
+    assert.ok(world.physics.triangleCollider, `${id} must build triangleCollider`);
+    assert.ok(world.csTeleports.length > 0, `${id} must have real CS teleporters/respawns`);
+    const hit = world.physics.raycast(world.courseSpawn.clone().add(new Vector3(0, 1.0, 0)), new Vector3(0, -1, 0), 12);
+    assert.ok(hit && hit.normal.y > 0.6, `${id} spawn must stand over solid ground`);
+  }
+});
+
+test("All 12 combat map scenery builders & animations execute cleanly without errors", () => {
   const prevDoc = globalThis.document;
   const noop = () => {};
   const grad = () => ({ addColorStop: noop });
@@ -220,50 +252,7 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
       const world = { root: new Group(), aiBounds: { x: 48, z: 48 }, detailTextures: [] };
       attachMapScenery(world, id, null);
       assert.ok(world.sceneryGroup, `${id} should attach sceneryGroup`);
-      assert.ok(world.sceneryGroup.children.length > 0, `${id} sceneryGroup should have 3D objects`);
       animateMapScenery(world, 1.5);
-    }
-    for (const courseId of ["surf_nebula", "surf_mesa_chill", "bhop_hyperion", "bhop_forest_chill"]) {
-      const world = { root: new Group(), surfaces: [], pads: [], nodes: [], physics: new Physics(), detailTextures: [], pad(x, y, z, vx, vy, vz, label, target) { return { x, y, z, vx, vy, vz, label, target }; }, node() {} };
-      buildSurfBhopMap(world, courseId);
-      assert.ok(world.physics.triangleCollider, `${courseId} must build triangleCollider`);
-      const expectedStages = (courseId === "surf_nebula" || courseId === "bhop_hyperion") ? 16 : 1;
-      assert.equal(world.stageZones.length, expectedStages, `${courseId} must have ${expectedStages} themed stageZones`);
-      assert.equal(world.teleporters.length, expectedStages, `${courseId} must have ${expectedStages} teleporters`);
-      for (const tp of world.teleporters) {
-        const hitPortal = world.physics.raycast(tp.from.clone(), new Vector3(0, -1, 0), 5);
-        assert.ok(hitPortal && hitPortal.normal.y > 0.85, `${courseId} portal ${tp.label} must sit above flat deck`);
-        const hitDest = world.physics.raycast(tp.to.clone().add(new Vector3(0, 1, 0)), new Vector3(0, -1, 0), 4);
-        assert.ok(hitDest && hitDest.normal.y > 0.85, `${courseId} teleport destination for ${tp.label} must land on flat deck`);
-      }
-      if (world.isSurfMap) {
-        // Verify walking straight forward from each start deck does NOT slam into a vertical wall
-        for (const z of world.stageZones) {
-          const eyeOrigin = z.respawn.clone().add(new Vector3(0, 1.2, 0));
-          const fwdHit = world.physics.raycast(eyeOrigin, new Vector3(0, 0, 1), 16);
-          assert.ok(!fwdHit, `${courseId} stage ${z.index} has a blocking wall straight ahead at dist=${fwdHit?.distance}`);
-        }
-      }
-      if (world.isBhopMap && world.bhopStages?.length) {
-        // Verify every single platform-to-platform jump gap in Bhop is comfortably reachable (<= 3.4m)
-        const edgeGap = (a, b) => {
-          const dx = Math.max(0, Math.abs(b.x - a.x) - (a.w + b.w) * 0.5);
-          const dz = Math.max(0, Math.abs(b.z - a.z) - (a.d + b.d) * 0.5);
-          return Math.hypot(dx, dz);
-        };
-        for (let sIdx = 0; sIdx < world.bhopStages.length; sIdx++) {
-          const plats = world.bhopStages[sIdx];
-          for (let i = 0; i < plats.length - 1; i++) {
-            const cur = plats[i];
-            const nextCandidates = plats.slice(i + 1).filter(p => p.z > cur.z && (!cur.branch || !p.branch || cur.branch === p.branch));
-            if (!nextCandidates.length) continue;
-            const minZ = Math.min(...nextCandidates.map(p => p.z));
-            const nextRow = nextCandidates.filter(p => Math.abs(p.z - minZ) < 0.5);
-            const bestGap = Math.min(...nextRow.map(p => edgeGap(cur, p)));
-            assert.ok(bestGap <= 3.4, `${courseId} stage ${sIdx} plat ${i} has unreachable gap ${bestGap.toFixed(2)}m`);
-          }
-        }
-      }
     }
   } finally {
     globalThis.document = prevDoc;

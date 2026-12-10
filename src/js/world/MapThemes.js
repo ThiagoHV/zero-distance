@@ -104,29 +104,53 @@ export const MAP_THEMES = Object.freeze({
     cover: { style: 'rustedSteel', base: '#543c33', alt: '#402d26', line: '#d97a54', rough: 0.74, metal: 0.22 },
     accentMat: { style: 'templeMasonry', base: '#784732', alt: '#5e3625', line: '#eba07a', rough: 0.84, metal: 0.06 },
   },
-  surf_nebula: {
-    badge: 'SURF 16 FASES',
+  surf_kitsune: {
+    badge: 'CS SURF · 9 FASES',
+    accent: '#ff4fd8',
+    gradient: 'linear-gradient(135deg, #070a14 0%, #1b1640 55%, #4a1c5e 100%)',
+    hull: { style: 'techTiles', base: '#1a1f36', alt: '#121626', line: '#ff4fd8', rough: 0.35, metal: 0.6 },
+  },
+  surf_rookie: {
+    badge: 'CS SURF · 18 FASES',
     accent: '#64d8ff',
-    gradient: 'linear-gradient(135deg, #061229 0%, #15366b 55%, #2768b3 100%)',
-    hull: { style: 'techTiles', base: '#213452', alt: '#18263d', line: '#64d8ff', rough: 0.35, metal: 0.6 },
+    gradient: 'linear-gradient(135deg, #16304d 0%, #2a598a 55%, #5b9ad4 100%)',
+    hull: { style: 'techTiles', base: '#213452', alt: '#18263d', line: '#64d8ff', rough: 0.4, metal: 0.5 },
   },
-  bhop_hyperion: {
-    badge: 'BHOP 16 FASES',
+  surf_beginner2: {
+    badge: 'CS SURF · 7 FASES',
+    accent: '#52f7b8',
+    gradient: 'linear-gradient(135deg, #0d1d2e 0%, #1c425e 55%, #2b7a78 100%)',
+    hull: { style: 'techTiles', base: '#223b4a', alt: '#182b36', line: '#52f7b8', rough: 0.4, metal: 0.5 },
+  },
+  surf_life_of_duck: {
+    badge: 'CS SURF · 5 FASES',
     accent: '#ffd166',
-    gradient: 'linear-gradient(135deg, #16102e 0%, #372569 55%, #6b499c 100%)',
-    hull: { style: 'armorPlate', base: '#2b2447', alt: '#1f1936', line: '#ffd166', rough: 0.42, metal: 0.55 },
+    gradient: 'linear-gradient(135deg, #1f4f78 0%, #3c8a5e 55%, #8ec973 100%)',
+    hull: { style: 'stoneBlocks', base: '#466b47', alt: '#345235', line: '#ffd166', rough: 0.7, metal: 0.1 },
   },
-  surf_mesa_chill: {
-    badge: 'SURF MESA CHILL',
-    accent: '#ffa63d',
-    gradient: 'linear-gradient(135deg, #2e150c 0%, #75361d 55%, #c26438 100%)',
-    hull: { style: 'stoneBlocks', base: '#8c4e35', alt: '#703d29', line: '#ffa63d', rough: 0.7, metal: 0.1 },
+  bhop_eazy: {
+    badge: 'CS BHOP · 4 FASES',
+    accent: '#5ea4ff',
+    gradient: 'linear-gradient(135deg, #101c2e 0%, #244775 55%, #4a7fc2 100%)',
+    hull: { style: 'armorPlate', base: '#23354d', alt: '#192738', line: '#5ea4ff', rough: 0.45, metal: 0.5 },
   },
-  bhop_forest_chill: {
-    badge: 'BHOP WOODLAND',
-    accent: '#82e874',
-    gradient: 'linear-gradient(135deg, #12291c 0%, #245434 55%, #3c8a4f 100%)',
-    hull: { style: 'stoneBlocks', base: '#3d5e43', alt: '#2e4733', line: '#82e874', rough: 0.72, metal: 0.08 },
+  bhop_badges: {
+    badge: 'CS BHOP · 13 FASES',
+    accent: '#b88cff',
+    gradient: 'linear-gradient(135deg, #120d26 0%, #342166 55%, #6642a8 100%)',
+    hull: { style: 'armorPlate', base: '#2b2447', alt: '#1f1936', line: '#b88cff', rough: 0.42, metal: 0.55 },
+  },
+  bhop_badges_mini: {
+    badge: 'CS BHOP · 25 TP',
+    accent: '#5ef2df',
+    gradient: 'linear-gradient(135deg, #081224 0%, #14365e 55%, #226b8c 100%)',
+    hull: { style: 'techTiles', base: '#1b314a', alt: '#132336', line: '#5ef2df', rough: 0.4, metal: 0.55 },
+  },
+  bhop_fury: {
+    badge: 'CS BHOP · FLOW',
+    accent: '#ff7854',
+    gradient: 'linear-gradient(135deg, #1c0f18 0%, #522436 55%, #94444a 100%)',
+    hull: { style: 'armorPlate', base: '#3b222c', alt: '#2b1820', line: '#ff7854', rough: 0.45, metal: 0.5 },
   },
 });
 

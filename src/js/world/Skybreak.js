@@ -6,7 +6,7 @@ import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
 import { buildOpenFireMap, animateOpenFireMap, OPENFIRE_MAP_IDS } from "./OpenFireMaps.js";
 import { buildIonfallMap, animateIonfallMap, IONFALL_MAP_IDS } from "./IonfallMaps.js";
-import { buildSurfBhopMap, SURF_BHOP_MAP_IDS } from "./SurfBhopMaps.js";
+import { attachRealCsMap, REAL_CS_MAP_IDS } from "./RealCsMaps.js";
 export class Skybreak {
   constructor(scene, mapId = "skybreak") {
     this.scene = scene;
@@ -35,13 +35,13 @@ export class Skybreak {
     this.courseYaw = -Math.PI / 2;
     this.ready = Promise.resolve(this);
     const exactMap = OPENFIRE_MAP_IDS.includes(this.id) || IONFALL_MAP_IDS.includes(this.id);
+    const isRealCs = REAL_CS_MAP_IDS.includes(this.id);
     if (OPENFIRE_MAP_IDS.includes(this.id)) {
       buildOpenFireMap(this, this.id);
     } else if (IONFALL_MAP_IDS.includes(this.id)) {
       buildIonfallMap(this, this.id);
-    } else if (SURF_BHOP_MAP_IDS.includes(this.id)) {
-      buildSurfBhopMap(this, this.id);
-      attachMapScenery(this, this.id);
+    } else if (isRealCs) {
+      attachRealCsMap(this, this.id);
     } else {
       this.build();
       addTraversal(this);
@@ -61,7 +61,7 @@ export class Skybreak {
         this.validateSpawns();
         return this;
       });
-    } else {
+    } else if (!isRealCs) {
       this.markNavigable();
       this.validateSpawns();
     }
@@ -71,7 +71,7 @@ export class Skybreak {
   update(time, settings) {
     if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
     else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
-    else if (!SURF_BHOP_MAP_IDS.includes(this.id)) animateArena(this, time, settings);
+    else if (!REAL_CS_MAP_IDS.includes(this.id)) animateArena(this, time, settings);
     animateMapScenery(this, time);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {
@@ -599,7 +599,7 @@ export class Skybreak {
     geometries.add(this.sharedGeo);
     for (const g of geometries) g?.dispose?.();
     for (const m of materials) {
-      if (m?.map) m.map.dispose?.();
+      if (!this.isRealCsCourse && m?.map) m.map.dispose?.();
       m?.dispose?.();
     }
     for (const tex of this.detailTextures || []) tex.dispose?.();

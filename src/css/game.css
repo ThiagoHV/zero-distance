@@ -3477,15 +3477,16 @@ footer.zd-footer {
   grid-template-rows: repeat(3, minmax(0, 1fr));
 }
 
-.lobby-maps-clean .photo-map-grid.grid-16 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.lobby-maps-clean .photo-map-grid.grid-20 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 7px;
 }
 
-.lobby-maps-clean .photo-map-grid.grid-4 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.lobby-maps-clean .photo-map-grid.grid-8 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 11px;
 }
 
 .lobby-maps-clean .photo-map-card {

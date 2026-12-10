@@ -7,7 +7,7 @@ class TriangleSpatialCollider {
     geometry.computeBoundingBox();
     this.bounds=geometry.boundingBox.clone();
     const size=this.bounds.getSize(new T.Vector3());
-    this.cell=Math.max(1,Math.min(6,Math.max(size.x,size.z)/32));
+    this.cell=Math.max(2,Math.min(12,Math.max(size.x,size.z)/48));
     this.grid=new Map();
     this._ids=new Set();
     this._tri=new T.Triangle();
@@ -83,14 +83,14 @@ class TriangleSpatialCollider {
           const d2=this._normal.lengthSq();
           if(d2>=r*r||d2<1e-12)continue;
           const d=Math.sqrt(d2),depth=r-d+1e-5;this._normal.multiplyScalar(1/d);
-          const isSurfSlope=surfSlide&&this._normal.y>.30&&this._normal.y<.85;
+          const isSurfSlope=surfSlide&&this._normal.y>.12&&this._normal.y<.72;
           if(isSurfSlope){
-            // Surf ramp (~45 deg): slide smoothly along the angled plane without grounding
+            // Authentic Source Engine surf ramp (<45 deg normal.y < 0.72): zero-friction ClipVelocity slide without grounding
             pos.addScaledVector(this._normal,depth);
             const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
             onSurfSlope=true;
             surfNx=this._normal.x;surfNy=this._normal.y;surfNz=this._normal.z;
-          }else if(this._normal.y>.52){
+          }else if(this._normal.y>(surfSlide?.72:.52)){
             // Walkable floor/ramp: push purely vertically so uphill movement isn't pushed backward
             // and keep horizontal velocity intact.
             pos.y+=depth/this._normal.y;
@@ -202,7 +202,7 @@ export class Physics {
       if(!a.grounded&&!a.onSurfSlope&&wasGrounded&&a.vel.y<=0.15){
         // Smooth ramp-down ground snap so descending slopes never stutters or bounces
         const downHit=this.triangleCollider.raycast(new T.Vector3(a.pos.x,a.pos.y+.25,a.pos.z),new T.Vector3(0,-1,0),.72);
-        if(downHit&&downHit.normal?.y>(a.surfSlide?.85:.52)&&downHit.point.y<=a.pos.y+.05){
+        if(downHit&&downHit.normal?.y>(a.surfSlide?.72:.52)&&downHit.point.y<=a.pos.y+.05){
           a.pos.y=downHit.point.y;a.vel.y=0;a.grounded=true;
         }
       }

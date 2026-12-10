@@ -164,42 +164,55 @@ const PREVIEWS = {
     <rect x="272" y="110" width="5" height="28" rx="2" fill="#3f6b3a"/>
     <circle cx="160" cy="86" r="18" fill="#ffc278" opacity="0.85"/>
   `),
-  surf_nebula: () => wrapSvg("#091124", "#1b2848", "#64d8ff", `
-    <rect x="0" y="130" width="320" height="50" fill="#181921"/>
-    ${[0, 40, 80, 120, 160, 200, 240, 280].map((x, i) => `
-      <rect x="${x}" y="130" width="20" height="25" fill="${i % 2 ? '#121318' : '#d8d6df'}"/>
-      <rect x="${x + 20}" y="155" width="20" height="25" fill="${i % 2 ? '#121318' : '#d8d6df'}"/>
-    `).join("")}
-    <polygon points="24,132 108,42 134,132" fill="#a81c1c" stroke="#ff6659" stroke-width="2"/>
-    <polygon points="186,132 212,42 296,132" fill="#143fa3" stroke="#5ea4ff" stroke-width="2"/>
-    <circle cx="160" cy="82" r="22" fill="#64d8ff" fill-opacity="0.25" stroke="#64d8ff" stroke-width="4"/>
-    <text x="14" y="28" fill="#64d8ff" font-family="Arial" font-weight="bold" font-size="13">16 BIOMAS · TELEPORTES</text>
+  surf_kitsune: () => wrapSvg("#050712", "#161233", "#ff4fd8", `
+    <line x1="0" y1="145" x2="320" y2="145" stroke="#ff3b5c" stroke-width="2" opacity="0.5"/>
+    <polygon points="18,156 112,56 140,156" fill="#171429" stroke="#ff3b5c" stroke-width="3"/>
+    <polygon points="180,156 208,56 302,156" fill="#171429" stroke="#00e5ff" stroke-width="3"/>
+    <polygon points="94,162 160,84 226,162" fill="#1b1433" stroke="#ff4fd8" stroke-width="2.5"/>
+    <rect x="132" y="34" width="56" height="36" fill="none" stroke="#39ff7a" stroke-width="2.5"/>
   `),
-  bhop_hyperion: () => wrapSvg("#100b24", "#3b276e", "#ffd166", `
-    <circle cx="44" cy="30" r="1.5" fill="#fff"/><circle cx="272" cy="34" r="1.5" fill="#fff"/>
-    <rect x="34" y="128" width="64" height="14" fill="#1d2b44" stroke="#5ef2df" stroke-width="2.5"/>
-    <rect x="116" y="110" width="60" height="14" fill="#2c1d4d" stroke="#ff4fd8" stroke-width="2.5"/>
-    <rect x="196" y="92" width="56" height="14" fill="#17382e" stroke="#52f7b8" stroke-width="2.5"/>
-    <rect x="128" y="68" width="68" height="12" fill="#3b2c12" stroke="#ffd166" stroke-width="2.5"/>
-    <circle cx="162" cy="48" r="18" fill="#ffd166" fill-opacity="0.25" stroke="#ffd166" stroke-width="3.5"/>
-    <text x="14" y="28" fill="#ffd166" font-family="Arial" font-weight="bold" font-size="13">16 BIOMAS · ROTAS DUPLAS</text>
+  surf_rookie: () => wrapSvg("#1d4575", "#9ec5e6", "#64d8ff", `
+    <polygon points="10,154 96,48 134,154" fill="#2c4969" stroke="#64d8ff" stroke-width="2.5"/>
+    <polygon points="186,154 224,48 310,154" fill="#26405c" stroke="#ffd166" stroke-width="2.5"/>
+    <path d="M120,154 Q160,64 200,154" fill="none" stroke="#ffffff" stroke-width="3" opacity="0.65"/>
+    <circle cx="160" cy="64" r="20" fill="#64d8ff" fill-opacity="0.22" stroke="#64d8ff" stroke-width="3"/>
   `),
-  surf_mesa_chill: () => wrapSvg("#3b4d70", "#e69c6e", "#ffa63d", `
-    <polygon points="0,150 42,60 94,150" fill="#8f422b"/>
-    <polygon points="226,150 278,60 320,150" fill="#8f422b"/>
-    <path d="M58,150 A102,78 0 0,1 262,150" fill="none" stroke="#a64e33" stroke-width="14"/>
-    <polygon points="50,158 124,78 152,158" fill="#c46b29" stroke="#ffa63d" stroke-width="2"/>
-    <polygon points="168,158 196,78 270,158" fill="#1f4d7a" stroke="#64d8ff" stroke-width="2"/>
-    <circle cx="160" cy="48" r="16" fill="#ffd488"/>
+  surf_beginner2: () => wrapSvg("#0b1829", "#375e80", "#52f7b8", `
+    <polygon points="28,158 118,52 146,158" fill="#173042" stroke="#52f7b8" stroke-width="2.5"/>
+    <polygon points="174,158 202,52 292,158" fill="#173042" stroke="#5ef2df" stroke-width="2.5"/>
+    <rect x="136" y="42" width="48" height="48" rx="24" fill="#52f7b8" fill-opacity="0.2" stroke="#52f7b8" stroke-width="3"/>
   `),
-  bhop_forest_chill: () => wrapSvg("#2b6ba3", "#cfe8d5", "#82e874", `
-    <polygon points="-10,145 55,48 135,145" fill="#3a6b35"/>
-    <polygon points="185,145 265,44 330,145" fill="#325e2e"/>
-    <rect x="0" y="132" width="320" height="48" fill="#1e5c8a"/>
-    <path d="M96,132 A64,54 0 0,1 224,132" fill="none" stroke="#556066" stroke-width="18"/>
-    <rect x="116" y="114" width="88" height="14" fill="#c86d28" stroke="#ffa63d" stroke-width="2"/>
-    <rect x="128" y="94" width="64" height="11" fill="#b55e20" stroke="#82e874" stroke-width="2"/>
-    <rect x="138" y="76" width="44" height="9" fill="#c86d28" stroke="#82e874" stroke-width="1.5"/>
+  surf_life_of_duck: () => wrapSvg("#2b6da8", "#d4ecf7", "#ffd166", `
+    <rect x="0" y="136" width="320" height="44" fill="#2c7344"/>
+    <rect x="0" y="152" width="320" height="28" fill="#1f6ca6"/>
+    <polygon points="36,144 116,66 146,144" fill="#b87333" stroke="#ffd166" stroke-width="2.5"/>
+    <polygon points="174,144 204,66 284,144" fill="#c9853e" stroke="#ffd166" stroke-width="2.5"/>
+    <circle cx="268" cy="44" r="16" fill="#ffe680"/>
+  `),
+  bhop_eazy: () => wrapSvg("#0f1c2e", "#3d628c", "#5ea4ff", `
+    <rect x="28" y="128" width="58" height="16" fill="#1e498a" stroke="#5ea4ff" stroke-width="2.5"/>
+    <rect x="104" y="108" width="58" height="16" fill="#1a5c4a" stroke="#52f7b8" stroke-width="2.5"/>
+    <rect x="180" y="88" width="58" height="16" fill="#7a3228" stroke="#ff7854" stroke-width="2.5"/>
+    <rect x="242" y="68" width="52" height="16" fill="#5c4716" stroke="#ffd166" stroke-width="2.5"/>
+  `),
+  bhop_badges: () => wrapSvg("#0e0a21", "#402d6e", "#b88cff", `
+    <rect x="26" y="132" width="52" height="14" fill="#22193d" stroke="#b88cff" stroke-width="2.5"/>
+    <rect x="96" y="114" width="52" height="14" fill="#1a2c4a" stroke="#64d8ff" stroke-width="2.5"/>
+    <rect x="166" y="96" width="52" height="14" fill="#3b1b47" stroke="#ff4fd8" stroke-width="2.5"/>
+    <rect x="236" y="76" width="56" height="14" fill="#1b3b36" stroke="#52f7b8" stroke-width="2.5"/>
+    <circle cx="160" cy="52" r="18" fill="#b88cff" fill-opacity="0.22" stroke="#b88cff" stroke-width="3"/>
+  `),
+  bhop_badges_mini: () => wrapSvg("#050a17", "#18335c", "#5ef2df", `
+    <rect x="36" y="130" width="46" height="14" fill="#102942" stroke="#5ef2df" stroke-width="2.5"/>
+    <rect x="102" y="110" width="46" height="14" fill="#102942" stroke="#00e5ff" stroke-width="2.5"/>
+    <rect x="168" y="90" width="46" height="14" fill="#102942" stroke="#52f7b8" stroke-width="2.5"/>
+    <rect x="234" y="70" width="46" height="14" fill="#102942" stroke="#dfff77" stroke-width="2.5"/>
+  `),
+  bhop_fury: () => wrapSvg("#170a14", "#5c2b3d", "#ff7854", `
+    <rect x="24" y="134" width="60" height="14" fill="#3b1822" stroke="#ff7854" stroke-width="2.5"/>
+    <rect x="104" y="112" width="60" height="14" fill="#4a1e26" stroke="#ffa63d" stroke-width="2.5"/>
+    <rect x="184" y="90" width="60" height="14" fill="#3b1822" stroke="#ff4fd8" stroke-width="2.5"/>
+    <rect x="248" y="68" width="50" height="14" fill="#4a2819" stroke="#ffd166" stroke-width="2.5"/>
   `),
 };
 

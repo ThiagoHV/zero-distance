@@ -199,8 +199,9 @@ export function syncViewmodelWorldLighting(g, asset, ls, dt) {
   const facingSun = _camFwd.x * _sunDir.x + _camFwd.z * _sunDir.z;
   const bodyBlockFactor = facingSun < -0.25 ? 1 + (facingSun + 0.25) * 0.16 * ls.sunVis : 1.0;
 
+  const minGain = world?.isRealCsCourse ? 0.56 : 0.18;
   const finalGain = Math.max(
-    0.18,
+    minGain,
     baseGain * sunShadowFactor * roofEnclosureFactor * bodyBlockFactor + ls.accentStrength * 0.25
   );
 

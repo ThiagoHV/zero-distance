@@ -106,7 +106,76 @@ export class MatchManager {
       }
       return;
     }
-    if (isCourse(this) || g.world.teleporters?.length) {
+    if (isCourse(this) || g.world.isRealCsCourse || g.world.teleporters?.length) {
+      if (g.world.isRealCsCourse) {
+        const p = g.player;
+        const r = p.radius || 0.3;
+        const h = p.height || 1.36;
+        const pMinX = p.pos.x - r, pMaxX = p.pos.x + r;
+        const pMinY = p.pos.y, pMaxY = p.pos.y + h;
+        const pMinZ = p.pos.z - r, pMaxZ = p.pos.z + r;
+
+        // Track entering a new CS Stage zone
+        if (g.world.csStages?.length) {
+          for (let si = 0; si < g.world.csStages.length; si++) {
+            const st = g.world.csStages[si];
+            const b = st.box;
+            if (b && pMaxX >= b.minX && pMinX <= b.maxX && pMaxY >= b.minY && pMinY <= b.maxY && pMaxZ >= b.minZ && pMinZ <= b.maxZ) {
+              if (this.currentStage !== si) {
+                this.currentStage = si;
+                g.medal = st.name;
+                g.medalAt = g.time;
+              }
+              break;
+            }
+          }
+        }
+
+        // Check ALL real CS trigger_teleport, respawn pits, and finish triggers
+        if (this.time - this.lastTeleportAt > 0.16 && g.world.csTeleports?.length) {
+          for (let ti = 0; ti < g.world.csTeleports.length; ti++) {
+            const tp = g.world.csTeleports[ti];
+            if (pMaxX >= tp.minX && pMinX <= tp.maxX && pMaxY >= tp.minY && pMinY <= tp.maxY && pMaxZ >= tp.minZ && pMinZ <= tp.maxZ) {
+              this.lastTeleportAt = this.time;
+              p.pos.copy(tp.dest);
+              p.vel.set(0, 0, 0);
+              p.yaw = tp.yaw;
+              p.anchor = null;
+              p.grappleState = "idle";
+              p.voidTime = 0;
+              if (tp.stageIndex >= 0) this.currentStage = tp.stageIndex;
+              if (tp.isFinish) {
+                this.loops++;
+                this.currentStage = 0;
+                g.audio.play("head");
+                g.medal = `MAPA CONCLUÍDO! · VOLTA ${this.loops}`;
+                g.medalAt = g.time;
+              } else if (tp.isStageGate && tp.label) {
+                g.audio.play("head", 0.75);
+                g.medal = tp.label;
+                g.medalAt = g.time;
+              } else {
+                g.audio.play("respawn", 0.35);
+              }
+              break;
+            }
+          }
+        }
+
+        // [R] restarts current stage (just like !r on CS Surf/Bhop servers), or void recovery
+        if (g.input.tap("reload") || p.pos.y < g.world.voidStartY) {
+          const st = g.world.csStages?.[this.currentStage] || g.world.csStages?.[0];
+          const dest = st?.dest || g.world.courseSpawn || g.world.spawns[0];
+          p.pos.copy(dest);
+          p.vel.set(0, 0, 0);
+          p.yaw = st?.yaw ?? g.world.courseYaw ?? 0;
+          p.anchor = null;
+          p.grappleState = "idle";
+          p.voidTime = 0;
+          g.audio.play("respawn", 0.4);
+        }
+        if (isCourse(this)) return;
+      }
       if (g.world.teleporters?.length) {
         const p = g.player;
         if (this.time - this.lastTeleportAt > 0.6) {

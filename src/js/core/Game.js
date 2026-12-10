@@ -199,13 +199,14 @@ void main(){
       this.sun.shadow.map = null;
       this.sun.shadow.mapSize.set(size, size);
     }
-    const isMultiStage = this.world?.stageZones?.length > 0;
-    this.camera.far = isMultiStage ? Math.max(260, s.drawDistance) : s.drawDistance;
+    const isRealCs = !!this.world?.isRealCsCourse;
+    const isMultiStage = isRealCs || this.world?.stageZones?.length > 0;
+    this.camera.far = isRealCs ? 950 : (isMultiStage ? Math.max(260, s.drawDistance) : s.drawDistance);
     if (this.scene.fog?.isFog) {
-      this.scene.fog.far = isMultiStage ? Math.max(260, this.world.meta.fogFar ?? s.drawDistance * 0.88) : (this.world.meta.fogFar ?? s.drawDistance * 0.88);
-      this.scene.fog.near = this.world.meta.fogNear ?? s.drawDistance * 0.25;
+      this.scene.fog.far = isRealCs ? 880 : (isMultiStage ? Math.max(260, this.world.meta.fogFar ?? s.drawDistance * 0.88) : (this.world.meta.fogFar ?? s.drawDistance * 0.88));
+      this.scene.fog.near = isRealCs ? 260 : (this.world.meta.fogNear ?? s.drawDistance * 0.25);
     } else if (this.scene.fog?.isFogExp2) {
-      this.scene.fog.density = isMultiStage ? 0.0008 : (this.world.meta.fogDensity ?? 0.003);
+      this.scene.fog.density = isRealCs ? 0.00022 : (isMultiStage ? 0.0008 : (this.world.meta.fogDensity ?? 0.003));
     }
     if (this.world.stripes) this.world.stripes.visible = s.textures !== "low";
     const detailCount = s.textures === "high" ? 36 : s.textures === "medium" ? 28 : 18;

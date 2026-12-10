@@ -2,6 +2,7 @@ import { Garage } from "./Garage.js";
 import { getGunConfig, getGunFinish, getActiveGunSkin } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { getKnifeFinishes, getKnifeFinish, getActiveKnifeSkin } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { MAP_THEMES } from "../world/MapThemes.js";
+import { REAL_CS_MAP_IDS, REAL_CS_SURF_IDS, REAL_CS_BHOP_IDS } from "../world/RealCsMaps.js";
 import { getMapPreviewUrl } from "./MapPreviews.js";
 import { CHALLENGES, getModeRules, isCourse, seededRandom } from "../systems/Rules.js";
 import { MAPS, BOT_VOTER_NAMES, usesMapVote, resolveMapId } from "../world/MapCatalog.js";
@@ -119,8 +120,8 @@ export class UI {
             <button class="secondary" id="home-arsenal">ARSENAL &amp; SKINS</button>
           </div>
           <div class="home-quick-row">
-            <button class="quick-pill" id="quick-surf"><small>16 FASES · RELAX</small><strong>SURFING ↗</strong></button>
-            <button class="quick-pill" id="quick-bhop"><small>16 FASES · AUTO-HOP</small><strong>BUNNY HOP ↗</strong></button>
+            <button class="quick-pill" id="quick-surf"><small>MAPAS REAIS DO CS</small><strong>SURFING ↗</strong></button>
+            <button class="quick-pill" id="quick-bhop"><small>MAPAS REAIS DO CS</small><strong>BUNNY HOP ↗</strong></button>
           </div>
         </div>
         <aside class="home-clean-map" id="home-map-card">
@@ -142,8 +143,8 @@ export class UI {
     );
     this.button("deploy", () => this.play());
     this.button("home-arsenal", () => this.loadout("sniper"));
-    this.button("quick-surf", () => { this.options.mode = "surf"; this.options.map = "surf_nebula"; this.mapFilter = "surf_bhop"; this.options.useVote = false; this.play(); });
-    this.button("quick-bhop", () => { this.options.mode = "bhop"; this.options.map = "bhop_hyperion"; this.mapFilter = "surf_bhop"; this.options.useVote = false; this.play(); });
+    this.button("quick-surf", () => { this.options.mode = "surf"; this.options.map = "surf_kitsune"; this.mapFilter = "surf_bhop"; this.options.useVote = false; this.play(); });
+    this.button("quick-bhop", () => { this.options.mode = "bhop"; this.options.map = "bhop_badges"; this.mapFilter = "surf_bhop"; this.options.useVote = false; this.play(); });
     const token = this.voteToken, ids = maps.map(m => m.id);
     let cursor = Math.max(0, ids.indexOf(this.lastHomeMap || "skybreak"));
     const showMap = (idx, resetTimer = true) => {
@@ -189,7 +190,7 @@ export class UI {
     const selectedMap = MAPS[this.options.map];
     const selectedTheme = MAP_THEMES[this.options.map] || {};
     const allMaps = Object.values(MAPS);
-    const surfBhopIds = new Set(["surf_nebula", "surf_mesa_chill", "bhop_hyperion", "bhop_forest_chill"]);
+    const surfBhopIds = new Set(REAL_CS_MAP_IDS);
     const activeFilter = this.mapFilter || (mode === "surf" || mode === "bhop" ? "surf_bhop" : "combat");
     const filteredMaps = activeFilter === "surf_bhop"
       ? allMaps.filter(m => surfBhopIds.has(m.id))
@@ -215,14 +216,14 @@ export class UI {
         <div class="lobby-map-header-clean">
           <div class="map-filter-tabs">
             <button type="button" class="map-filter-btn ${activeFilter === "combat" ? "active" : ""}" data-map-filter="combat">COMBATE (12)</button>
-            <button type="button" class="map-filter-btn ${activeFilter === "surf_bhop" ? "active" : ""}" data-map-filter="surf_bhop">SURF &amp; BHOP (4)</button>
-            <button type="button" class="map-filter-btn ${activeFilter === "all" ? "active" : ""}" data-map-filter="all">TODOS (16)</button>
+            <button type="button" class="map-filter-btn ${activeFilter === "surf_bhop" ? "active" : ""}" data-map-filter="surf_bhop">SURF &amp; BHOP (${REAL_CS_MAP_IDS.length})</button>
+            <button type="button" class="map-filter-btn ${activeFilter === "all" ? "active" : ""}" data-map-filter="all">TODOS (${allMaps.length})</button>
           </div>
           <span class="map-count-pill">${filteredMaps.length} MAPAS</span>
         </div>
         ${voteActive
           ? `<div class="map-vote-inline premium"><span>RANKED LOCAL</span><strong>VOTAÇÃO DE 4 MAPAS</strong><small>Ao iniciar, você e os bots votam na arena da partida.</small></div>`
-          : `<div class="photo-map-grid ${activeFilter === "all" ? "grid-16" : activeFilter === "surf_bhop" ? "grid-4" : "grid-12"}">${filteredMaps.map(m => {
+          : `<div class="photo-map-grid ${activeFilter === "all" ? "grid-20" : activeFilter === "surf_bhop" ? "grid-8" : "grid-12"}">${filteredMaps.map(m => {
               const th = MAP_THEMES[m.id] || {};
               const active = m.id === this.options.map;
               return `<button type="button" data-select-map="${m.id}" class="photo-map-card ${active ? "selected" : ""}" style="--map-accent:${th.accent || "#71dace"}">
@@ -289,13 +290,13 @@ export class UI {
     if (modeSelect) modeSelect.onchange = e => {
       const nextMode = e.target.value;
       this.options.mode = nextMode;
-      const surfMaps = ["surf_nebula", "surf_mesa_chill"], bhopMaps = ["bhop_hyperion", "bhop_forest_chill"];
+      const surfMaps = REAL_CS_SURF_IDS, bhopMaps = REAL_CS_BHOP_IDS;
       if (nextMode === "surf") {
         this.mapFilter = "surf_bhop";
-        if (!surfMaps.includes(this.options.map)) this.options.map = "surf_nebula";
+        if (!surfMaps.includes(this.options.map)) this.options.map = "surf_kitsune";
       } else if (nextMode === "bhop") {
         this.mapFilter = "surf_bhop";
-        if (!bhopMaps.includes(this.options.map)) this.options.map = "bhop_hyperion";
+        if (!bhopMaps.includes(this.options.map)) this.options.map = "bhop_badges";
       } else {
         if (this.mapFilter === "surf_bhop") this.mapFilter = "combat";
         if (surfMaps.includes(this.options.map) || bhopMaps.includes(this.options.map)) this.options.map = "skybreak";

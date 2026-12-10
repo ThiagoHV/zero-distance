@@ -187,47 +187,58 @@ export class Player {
       (g.match?.upgrades?.speed || 1) *
       (this.ads ? 0.6 : 1);
     const modeRules = getModeRules(g.match?.mode);
+    const isRealCs = !!g.world?.isRealCsCourse;
+    this.height = isRealCs ? 1.36 : 1.75;
+    this.radius = isRealCs ? 0.30 : 0.34;
+    const eyeHeight = isRealCs ? 1.22 : 1.6;
     const isSurfNow = !!(modeRules.surfSlide || g.world?.isSurfMap);
     const isBhopNow = !!(modeRules.autoBhop || g.world?.isBhopMap || g.world?.isSurfMap);
-    const airStrafeNow = !!(modeRules.airStrafe || g.world?.isSurfMap || g.world?.isBhopMap);
+    const airStrafeNow = !!(modeRules.airStrafe || isRealCs || g.world?.isSurfMap || g.world?.isBhopMap);
     this.surfSlide = isSurfNow;
     const autoBhopNow = !!(isBhopNow && i.held("jump") && this.grounded);
+    const moveSpeed = isRealCs
+      ? (i.held("sprint") ? 6.4 : 5.2) * (g.weapon.melee ? 1.05 : 1.0)
+      : speed;
     this.dashTime = Math.max(0, this.dashTime - dt);
     const accel = this.grounded && !autoBhopNow
       ? this.dashTime > 0 || this.anchor || g.time < this.momentumUntil
         ? 1.5
-        : 13
+        : (isRealCs ? 10 : 13)
       : C.AIR_CONTROL;
     if (!this.grounded && airStrafeNow && (front || side)) {
-      // Source-style air-strafe acceleration: strafing while turning builds clean surf/bhop speed
-      const wishSpd = this.onSurfSlope ? 5.2 : 3.6;
-      const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
-      const addSpd = wishSpd - curSpd;
-      if (addSpd > 0) {
-        const accelSpd = Math.min((this.onSurfSlope ? 150 : 125) * dt * wishSpd, addSpd);
-        this.vel.x += accelSpd * this.wish.x;
-        this.vel.z += accelSpd * this.wish.z;
-      }
-      if (this.onSurfSlope) {
-        // Gentle forward surf-glide assist along view direction when riding a 45-deg surf ramp
-        const spdNow = Math.hypot(this.vel.x, this.vel.z);
-        if (spdNow < 22) {
-          this.vel.x += this.forward.x * 11 * dt;
-          this.vel.z += this.forward.z * 11 * dt;
+      if (isRealCs) {
+        // Authentic Source Engine AirAccelerate (sv_airaccelerate 150 surf / 110 bhop, wishCap = 30 u/s = 0.58 m/s)
+        const wishSpd = isSurfNow ? 0.62 : 0.68;
+        const airAccel = isSurfNow ? 160 : 110;
+        const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
+        const addSpd = wishSpd - curSpd;
+        if (addSpd > 0) {
+          const accelSpd = Math.min(airAccel * moveSpeed * dt, addSpd);
+          this.vel.x += accelSpd * this.wish.x;
+          this.vel.z += accelSpd * this.wish.z;
+        }
+      } else {
+        const wishSpd = this.onSurfSlope ? 5.2 : 3.6;
+        const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
+        const addSpd = wishSpd - curSpd;
+        if (addSpd > 0) {
+          const accelSpd = Math.min((this.onSurfSlope ? 150 : 125) * dt * wishSpd, addSpd);
+          this.vel.x += accelSpd * this.wish.x;
+          this.vel.z += accelSpd * this.wish.z;
         }
       }
     } else {
       for (const k of ["x", "z"]) {
         if (this.grounded && !autoBhopNow) {
           this.vel[k] +=
-            (this.wish[k] * speed - this.vel[k]) * Math.min(1, accel * dt);
+            (this.wish[k] * moveSpeed - this.vel[k]) * Math.min(1, accel * dt);
         } else if (front || side) {
           this.vel[k] += this.wish[k] * accel * dt * 2;
         }
       }
     }
     const horizontal = Math.hypot(this.vel.x, this.vel.z);
-    const maxSpeed = airStrafeNow ? 44 : (this.anchor || g.time < this.momentumUntil ? 40 : 30);
+    const maxSpeed = isRealCs ? 68 : (airStrafeNow ? 44 : (this.anchor || g.time < this.momentumUntil ? 40 : 30));
     if (horizontal > maxSpeed) {
       this.vel.x *= maxSpeed / horizontal;
       this.vel.z *= maxSpeed / horizontal;
@@ -237,15 +248,16 @@ export class Player {
       ? C.JUMP_BUFFER
       : Math.max(0, this.jumpBuffer - dt);
     if (this.jumpBuffer > 0 && this.coyote > 0) {
-      this.vel.y = C.JUMP_FORCE;
+      this.vel.y = isRealCs ? 5.85 : C.JUMP_FORCE;
       if (isBhopNow && (front || side)) {
         const curH = Math.hypot(this.vel.x, this.vel.z);
-        if (curH < 9.5) {
-          this.vel.x += this.wish.x * 1.4;
-          this.vel.z += this.wish.z * 1.4;
-        } else if (curH < 18.5) {
-          this.vel.x *= 1.04;
-          this.vel.z *= 1.04;
+        const cap = isRealCs ? 22 : 18.5;
+        if (curH < (isRealCs ? 6.5 : 9.5)) {
+          this.vel.x += this.wish.x * (isRealCs ? 0.9 : 1.4);
+          this.vel.z += this.wish.z * (isRealCs ? 0.9 : 1.4);
+        } else if (curH < cap) {
+          this.vel.x *= 1.035;
+          this.vel.z *= 1.035;
         }
       }
       this.coyote = 0;
@@ -271,12 +283,33 @@ export class Player {
       g.action("dash");
     }
     this.eye.copy(this.pos);
-    this.eye.y += 1.6;
+    this.eye.y += eyeHeight;
     g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
     g.camera.getWorldDirection(this.pull);
     this.updateGrapple(dt);
+    // Apply authentic CS trigger_push booster volumes when inside
+    if (g.world?.csPushes?.length) {
+      const px = this.pos.x, py = this.pos.y + this.height * 0.5, pz = this.pos.z;
+      for (let pi = 0; pi < g.world.csPushes.length; pi++) {
+        const pv = g.world.csPushes[pi];
+        if (px >= pv.minX && px <= pv.maxX && py >= pv.minY && py <= pv.maxY && pz >= pv.minZ && pz <= pv.maxZ) {
+          if (pv.once) {
+            if (this._lastPushIdx !== pi) {
+              this.vel.add(pv.push);
+              this._lastPushIdx = pi;
+            }
+          } else {
+            this.vel.addScaledVector(pv.push, dt * 2.6);
+          }
+          if (pv.push.y > 1.5) this.grounded = false;
+        } else if (this._lastPushIdx === pi) {
+          this._lastPushIdx = -1;
+        }
+      }
+    }
     this.gliding = i.held("glide") && !this.grounded && this.vel.y < 0 && !g.world.isVoidFall(this.pos);
-    this.vel.y -= (this.gliding ? C.GLIDE_GRAVITY : C.GRAVITY) * (g.match?.options.modifier === "lowGravity" ? 0.5 : 1) * dt;
+    const baseGravity = isRealCs ? 15.24 : C.GRAVITY;
+    this.vel.y -= (this.gliding ? C.GLIDE_GRAVITY : baseGravity) * (g.match?.options.modifier === "lowGravity" ? 0.5 : 1) * dt;
     if (this.gliding) {
       this.vel.y = Math.max(-C.GLIDE_SPEED, this.vel.y);
       g.action("glide");
@@ -364,7 +397,7 @@ export class Player {
         : 0;
     g.camera.position.copy(this.pos);
     g.camera.position.y +=
-      1.6 + bob - (s.cameraEffects && !s.reduceMotion ? this.landKick : 0);
+      eyeHeight + bob - (s.cameraEffects && !s.reduceMotion ? this.landKick : 0);
     g.camera.rotation.set(
       this.pitch +
         this.recoil +

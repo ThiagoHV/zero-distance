@@ -1,5 +1,6 @@
 import * as T from "../../vendor/three.module.js";
 import { CONFIG as C, WEAPONS } from "../config.js";
+import { getModeRules } from "../systems/Rules.js";
 export class Player {
   constructor(game) {
     this.game = game;
@@ -221,7 +222,8 @@ export class Player {
       const d = this.wish.lengthSq() ? this.wish : this.forward;
       this.vel.x = d.x * C.DASH_FORCE;
       this.vel.z = d.z * C.DASH_FORCE;
-      this.dashCD = g.match?.options.modifier === "overdrive" ? 0.65 : C.DASH_COOLDOWN;
+      const modeDash = getModeRules(g.match?.mode).dashCD;
+      this.dashCD = g.match?.options.modifier === "overdrive" ? Math.min(0.65, modeDash) : modeDash;
       if (!this.grounded) this.airDash = true;
       this.lastDash = g.time;
       this.dashTime = C.DASH_DURATION;
@@ -255,8 +257,9 @@ export class Player {
         g.audio.play("step", 0.65);
       }
     }
-    if (this.hp < 100 && g.time - this.lastHurt > C.HEALTH_REGEN_DELAY)
-      this.hp = Math.min(100, this.hp + dt * C.HEALTH_REGEN_RATE);
+    const rules = getModeRules(g.match?.mode);
+    if (this.hp < 100 && (rules.noFallDamage && g.match?.mode === "sandbox" || g.time - this.lastHurt > C.HEALTH_REGEN_DELAY))
+      this.hp = Math.min(100, this.hp + dt * (g.match?.mode === "sandbox" ? 80 : C.HEALTH_REGEN_RATE));
     if (this.grounded) {
       this.airDash = false;
       if (g.match?.phase === "playing" && g.match.options.modifier === "hotFloor" && this.pos.y < 0.4) g.damage(this, dt * 14, null, "floor", 0);

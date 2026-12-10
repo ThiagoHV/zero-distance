@@ -1,4 +1,4 @@
-import { CHALLENGES, isCourse, isTargets } from "../systems/Rules.js";
+import { CHALLENGES, getModeRules, isCourse, isTargets } from "../systems/Rules.js";
 import {
   ratingChange,
   rank,
@@ -12,18 +12,12 @@ export class MatchManager {
     this.limit = options.score;
     this.duration = (options.minutes || 15) * 60;
     this.time = 0;
-    const hasWarmup = [
-      "casual",
-      "deathmatch",
-      "duel",
-      "competitive",
-      "survival",
-      "hunt",
-    ].includes(this.mode);
+    const rules = getModeRules(this.mode);
+    const hasWarmup = rules.warmup > 0;
     this.phase = hasWarmup ? "warmup" : "playing";
-    this.phaseLeft = hasWarmup ? 60 : 0;
+    this.phaseLeft = hasWarmup ? rules.warmup : 0;
     this.wave = 1;
-    this.huntLeft = 35;
+    this.huntLeft = 45;
     this.upgrades = { damage: 1, speed: 1, reload: 1 };
     this.masteryKills = {};
     this.rivals = new Map();
@@ -105,20 +99,34 @@ export class MatchManager {
         this.round++;
         g.respawn(g.player);
         g.respawn(g.bots[0]);
+        g.toast(`ROUND ${this.round} · MELHOR DE ${this.limit}`);
       }
       return;
     }
     if (isCourse(this)) {
       const c = g.world.checkpoints[this.checkpoint];
-      g.world.rings.forEach((r, i) => (r.visible = i === this.checkpoint));
+      const rules = getModeRules(this.mode);
+      g.world.rings.forEach((r, i) => {
+        r.visible = i === this.checkpoint || i === this.checkpoint + 1;
+        if (i === this.checkpoint) {
+          const pulse = 1.25 + Math.sin(this.time * 6) * 0.14;
+          r.scale.setScalar(pulse);
+        } else if (i === this.checkpoint + 1) {
+          r.scale.setScalar(0.65);
+        }
+      });
       if (
         c &&
-        g.player.pos.distanceTo(c.p) < 2.6 &&
-        (c.action === "combo" || this.actions.has(c.action))
+        g.player.pos.distanceTo(c.p) < 3.6 &&
+        (rules.courseAnyAction || c.action === "combo" || this.actions.has(c.action))
       ) {
         this.checkpoint++;
+        g.player.vel.x *= 1.18;
+        g.player.vel.z *= 1.18;
+        g.player.grappleCD = 0;
+        g.player.dashCD = 0;
         g.audio.play("head");
-        g.toast(c.label + " ✓");
+        g.toast(`PORTAL ${this.checkpoint}/${g.world.checkpoints.length} ✓`);
         this.challengeProgress = this.checkpoint;
         if (this.checkpoint === g.world.checkpoints.length) { this.success = true; this.finish(); }
       }
@@ -164,10 +172,18 @@ export class MatchManager {
         const id = g.profile.data.weapon;
         this.masteryKills[id] = (this.masteryKills[id] || 0) + 1;
       } else medals.push("LÂMINA LETAL");
-      if (this.mode === "hunt") this.huntLeft = Math.min(120, this.huntLeft + 4 + (zone === "head" ? 3 : 0) + (!g.player.grounded ? 2 : 0));
+      if (this.mode === "hunt") this.huntLeft = Math.min(120, this.huntLeft + 5 + (zone === "head" ? 4 : 0) + (!g.player.grounded ? 3 : 0) + (g.weapon.melee ? 6 : 0));
+      const rules = getModeRules(this.mode);
+      if (rules.healOnKill > 0 && g.player.alive) g.player.hp = Math.min(100, g.player.hp + rules.healOnKill);
+      if (rules.ammoOnKill > 0 && g.weapon) {
+        const cap = g.weapon.stats?.mag || 5;
+        g.weapon.ammo = Math.min(cap, g.weapon.ammo + rules.ammoOnKill);
+      }
       if (this.mode === "challenges") {
         if (this.options.challenge === "precision" && zone === "head") this.challengeProgress++;
         if (this.options.challenge === "aerial" && !g.player.grounded) this.challengeProgress++;
+        if (this.options.challenge === "blade" && g.weapon.melee) this.challengeProgress++;
+        if (this.options.challenge === "grappleAce" && (!g.player.grounded || g.time - g.player.lastGrapple < 2.2)) this.challengeProgress++;
       }
       if (zone === "head") medals.push("HEADSHOT");
       if (distance > 35) medals.push("LONGSHOT");

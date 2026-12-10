@@ -1,6 +1,7 @@
 import { Knife } from './Knife.js';
 import * as T from '../../vendor/three.module.js';
 import { WEAPONS, HITBOX } from '../config.js';
+import { getModeRules } from '../systems/Rules.js';
 import { createScCsgoGunViewModel, preloadGunAudio } from './guns/ScCsgoGunViewModel.js';
 import { getGunConfig } from './guns/ScCsgoGunCatalog.js';
 import { CS2_VIEWMODEL_FOV_Y } from './knives/scscgoknives/ScCsgoRig.js';
@@ -229,7 +230,7 @@ export class Sniper {
       if (!this.reloadLeft) {
         const count = Math.min(this.spec.mag - this.ammo, this.reserve);
         this.ammo += count;
-        this.reserve -= count;
+        if (!getModeRules(g.match?.mode).infiniteReserve) this.reserve -= count;
         if (this.gunCfg?.sounds?.boltFwd) {
           g.audio.playSample?.(this.gunCfg.sounds.boltFwd, 0.7);
         } else {

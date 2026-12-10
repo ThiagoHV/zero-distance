@@ -1,5 +1,6 @@
 import * as T from "../../vendor/three.module.js";
 import { CONFIG as C, WEAPONS, DIFFICULTIES } from "../config.js";
+import { getModeRules } from "../systems/Rules.js";
 import { Player } from "../player/Player.js";
 import { Flow } from "../systems/Flow.js";
 import { Sniper } from "../weapons/Sniper.js";
@@ -20,19 +21,21 @@ Player.prototype.retractGrapple=function(){
     if(speed>9){this.vel.x*=1.06;this.vel.z*=1.06;}
     this.vel.y=Math.max(this.vel.y,1.5);
   }
-  this.anchor=null;this.grappleState="retracting";this.grappleCD=C.GRAPPLE_COOLDOWN;
+  this.anchor=null;this.grappleState="retracting";this.grappleCD=getModeRules(this.game?.match?.mode).grappleCD;
 };
 Player.prototype.updateGrapple=function(dt){
   const g=this.game,held=g.input.held("grapple"),pressed=held&&!this.grappleHeld;
+  const rules=getModeRules(g.match?.mode);
+  const maxRange=rules.grappleRange,launchSpeed=C.GRAPPLE_LAUNCH_SPEED*(maxRange>22?1.45:1);
   this.grappleHeld=held;
-  g.grappleReady=this.grappleState==="idle"&&this.grappleCD<=0&&!!g.world.cast(this.eye,this.pull,C.GRAPPLE_RANGE);
+  g.grappleReady=this.grappleState==="idle"&&this.grappleCD<=0&&!!g.world.cast(this.eye,this.pull,maxRange);
   if(!held)this.retractGrapple();
   if(pressed&&this.grappleState==="idle"&&this.grappleCD<=0){
     this.grappleState="flying";this.hookPosition.copy(this.eye);this.hookDirection.copy(this.pull).normalize();
     this.hookTravel=0;this.grappleStarted=g.time;g.audio.play("grapple");
   }
   if(this.grappleState==="flying"){
-    const travel=Math.min(C.GRAPPLE_LAUNCH_SPEED*dt,C.GRAPPLE_RANGE-this.hookTravel);
+    const travel=Math.min(launchSpeed*dt,maxRange-this.hookTravel);
     const hit=g.world.cast(this.hookPosition,this.hookDirection,travel);
     if(hit){
       this.hookPosition.copy(hit.point);this.anchor=hit.point.clone();this.grappleState="attached";
@@ -40,7 +43,7 @@ Player.prototype.updateGrapple=function(dt){
       g.effects.burst(hit.point,0x9af9ea,8,2,0.3,3);g.action("grapple");
     }else{
       this.hookPosition.addScaledVector(this.hookDirection,travel);this.hookTravel+=travel;
-      if(this.hookTravel>=C.GRAPPLE_RANGE)this.retractGrapple();
+      if(this.hookTravel>=maxRange)this.retractGrapple();
     }
   }
   if(this.grappleState==="attached"){

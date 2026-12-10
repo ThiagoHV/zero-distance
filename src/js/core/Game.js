@@ -1,4 +1,4 @@
-import { normalizeOptions, seededRandom, isCourse, isTargets } from "../systems/Rules.js";
+import { normalizeOptions, seededRandom, isCourse, isTargets, getModeRules } from "../systems/Rules.js";
 import { Flow } from "../systems/Flow.js";
 import { Replay } from "../systems/Replay.js";
 import * as T from "../../vendor/three.module.js";
@@ -441,6 +441,8 @@ void main(){
   }
   damage(target, amount, killer, zone, distance) {
     if (this.match.phase === "countdown" || this.match.phase === "upgrade" || this.match.ended) return;
+    const rules = getModeRules(this.match?.mode);
+    if (target.isPlayer && zone === "fall" && rules.noFallDamage) return;
     if (!target.alive || (target.spawnProtection > 0 && !["fall", "void", "water"].includes(zone)))
       return;
     target.hp -= amount;
@@ -468,7 +470,7 @@ void main(){
     if (target.isPlayer) {
       target.anchor = null;
       target.grappleState = "idle";
-      target.deathTimer = CONFIG.RESPAWN_TIME;
+      target.deathTimer = rules.respawn;
       this.lastKiller = killer;
       target.deathAt = this.time;
       target.deathFrom = this.camera.position.clone();
@@ -504,7 +506,7 @@ void main(){
         0.6,
       );
       target.respawnAt =
-        this.time + (target.training ? 0.7 : CONFIG.RESPAWN_TIME);
+        this.time + (target.training ? 0.65 : rules.respawn);
     }
     this.recentDeaths.push(target.pos.clone());
     if (this.recentDeaths.length > 6) this.recentDeaths.shift();

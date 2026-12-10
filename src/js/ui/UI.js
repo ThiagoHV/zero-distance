@@ -1,7 +1,7 @@
 import { Garage } from "./Garage.js";
 import { getGunConfig, getGunFinish } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { MAP_THEMES } from "../world/MapThemes.js";
-import { MODIFIERS, CHALLENGES, encodeChallenge, decodeChallenge, isCourse, seededRandom } from "../systems/Rules.js";
+import { MODIFIERS, CHALLENGES, getModeRules, encodeChallenge, decodeChallenge, isCourse, seededRandom } from "../systems/Rules.js";
 import { MAPS, BOT_VOTER_NAMES, usesMapVote, resolveMapId } from "../world/MapCatalog.js";
 import {
   CONFIG,
@@ -1068,13 +1068,14 @@ export class UI {
         n.medal.classList.add("medal-pop");
       }
     }
+    const rules = getModeRules(m?.mode);
     n["grapple-cd"].parentElement.style.setProperty(
       "--charge",
-      `${100 * (1 - p.grappleCD / CONFIG.GRAPPLE_COOLDOWN)}%`,
+      `${100 * (1 - p.grappleCD / Math.max(0.1, rules.grappleCD))}%`,
     );
     n["dash-cd"].parentElement.style.setProperty(
       "--charge",
-      `${100 * (1 - p.dashCD / CONFIG.DASH_COOLDOWN)}%`,
+      `${100 * (1 - p.dashCD / Math.max(0.1, rules.dashCD))}%`,
     );
     text(
       "perf",
@@ -1082,16 +1083,22 @@ export class UI {
         ? `${g.fps.toFixed(0)} FPS / ${g.frameMs.toFixed(1)} ms / ${g.renderer.info.render.calls} calls / ${num(g.renderer.info.render.triangles)} tris`
         : "",
     );
+    const nextCp = isCourse(m) ? g.world.checkpoints[m.checkpoint] : null;
+    const cpDist = nextCp ? ` · ${nextCp.p.distanceTo(p.pos).toFixed(0)}m` : "";
     text(
       "hud-objective",
       isCourse(m)
-        ? `CHECKPOINT ${Math.min(6, m.checkpoint + 1)}/6 · ${g.world.checkpoints[m.checkpoint]?.label || "CONCLUÍDO"} · ${m.time.toFixed(2)}s`
+        ? `PORTAL ${Math.min(6, m.checkpoint + 1)}/6 · ${nextCp?.label || "CONCLUÍDO"}${cpDist} · ${m.time.toFixed(2)}s`
         : m.mode === "training"
           ? `TIROS ${m.stats.shots} · ACERTOS ${m.stats.hits} · HS ${m.stats.headshots} · PRECISÃO ${(m.stats.shots ? (100 * m.stats.hits) / m.stats.shots : 0).toFixed(0)}% · SEQUÊNCIA ${m.stats.streak} · REAÇÃO ${m.stats.reactionCount ? (m.stats.reactionSum / m.stats.reactionCount).toFixed(2) : "—"}s`
-          : "",
+          : m.mode === "deathmatch"
+            ? "DEATHMATCH FRENÉTICO · +15 HP E +2 BALAS POR KILL · RESPAWN RÁPIDO"
+            : m.mode === "sandbox"
+              ? "JOGO LIVRE · GRAPPLE TURBO 38M · MUNIÇÃO E VIDA INFINITA"
+              : "",
     );
-    if (m.mode === "survival") text("hud-objective",`ONDA ${m.wave} · ${g.bots.filter(b=>b.alive).length} INIMIGOS · DANO ${m.upgrades.damage.toFixed(1)}×`);
-    if (m.mode === "hunt") text("hud-objective","CAÇADA · KILL +4s / HEADSHOT +3s / AÉREO +2s");
+    if (m.mode === "survival") text("hud-objective",`ONDA ${m.wave} · ${g.bots.filter(b=>b.alive).length} INIMIGOS · +22 HP/KILL · DANO ${m.upgrades.damage.toFixed(1)}×`);
+    if (m.mode === "hunt") text("hud-objective","CAÇADA · KILL +5s / HEADSHOT +4s / AÉREO +3s / FACA +6s");
     if (m.mode === "challenges") text("hud-objective",`${CHALLENGES[m.options.challenge].name} · ${m.challengeProgress}/${CHALLENGES[m.options.challenge].goal} · ${CHALLENGES[m.options.challenge].description}`);
     if (g.time - this.lastHud > 0.15) {
       n.feed.innerHTML = g.feed
@@ -1141,7 +1148,7 @@ export class UI {
         ) + "s",
       );
       n["respawn-progress"].style.width =
-        100 * (1 - Math.max(0, p.deathTimer) / CONFIG.RESPAWN_TIME) + "%";
+        100 * (1 - Math.max(0, p.deathTimer) / Math.max(0.2, rules.respawn)) + "%";
       text(
         "death-tip",
         d.zone === "void"

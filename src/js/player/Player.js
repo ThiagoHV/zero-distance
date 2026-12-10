@@ -72,6 +72,13 @@ export class Player {
     const g = this.game,
       held = g.input.held("grapple");
     const modeRules = getModeRules(g.match?.mode);
+    if (modeRules.noGrapple) {
+      g.grappleReady = false;
+      this.anchor = null;
+      this.grappleState = "idle";
+      this.grappleHeld = false;
+      return;
+    }
     const grappleRange = modeRules.grappleRange || C.GRAPPLE_RANGE;
     const pressed = held && !this.grappleHeld;
     this.grappleHeld = held;
@@ -269,7 +276,7 @@ export class Player {
     this.dashCD = Math.max(0, this.dashCD - dt);
     this.grappleCD = Math.max(0, this.grappleCD - dt);
     this.padCD = Math.max(0, this.padCD - dt);
-    if (i.tap("dash") && this.dashCD <= 0 && (this.grounded || !this.airDash)) {
+    if (!modeRules.noDash && i.tap("dash") && this.dashCD <= 0 && (this.grounded || !this.airDash)) {
       const d = this.wish.lengthSq() ? this.wish : this.forward;
       this.vel.x = d.x * C.DASH_FORCE;
       this.vel.z = d.z * C.DASH_FORCE;

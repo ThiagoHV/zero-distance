@@ -1,114 +1,329 @@
 import * as T from "../../vendor/three.module.js";
 
 class TriangleSpatialCollider {
-  constructor(geometry){
-    this.geometry=geometry;
-    this.pos=geometry.attributes.position;
+  constructor(geometry) {
+    this.geometry = geometry;
+    this.pos = geometry.attributes.position;
     geometry.computeBoundingBox();
-    this.bounds=geometry.boundingBox.clone();
-    const size=this.bounds.getSize(new T.Vector3());
-    this.cell=Math.max(2,Math.min(12,Math.max(size.x,size.z)/48));
-    this.grid=new Map();
-    this._ids=new Set();
-    this._tri=new T.Triangle();
-    this._a=new T.Vector3();this._b=new T.Vector3();this._c=new T.Vector3();
-    this._closest=new T.Vector3();this._normal=new T.Vector3();
-    this._ray=new T.Ray();this._hit=new T.Vector3();this._bestPoint=new T.Vector3();this._bestNormal=new T.Vector3();
+    this.bounds = geometry.boundingBox.clone();
+    const size = this.bounds.getSize(new T.Vector3());
+    this.cell = Math.max(2, Math.min(12, Math.max(size.x, size.z) / 48));
+    this.grid = new Map();
+    this._ids = new Set();
+    this._tri = new T.Triangle();
+    this._a = new T.Vector3();
+    this._b = new T.Vector3();
+    this._c = new T.Vector3();
+    this._ab = new T.Vector3();
+    this._ac = new T.Vector3();
+    this._faceNorm = new T.Vector3();
+    this._closest = new T.Vector3();
+    this._normal = new T.Vector3();
+    this._center = new T.Vector3();
+    this._ray = new T.Ray();
+    this._hit = new T.Vector3();
+    this._bestPoint = new T.Vector3();
+    this._bestNormal = new T.Vector3();
+    this._downOrigin = new T.Vector3();
+    this._downDir = new T.Vector3(0, -1, 0);
+    this._candList = [];
     this.build();
   }
-  key(x,z){return x+","+z;}
-  cellX(x){return Math.floor(x/this.cell);}
-  cellZ(z){return Math.floor(z/this.cell);}
-  triAt(i){
-    this._a.fromBufferAttribute(this.pos,i);
-    this._b.fromBufferAttribute(this.pos,i+1);
-    this._c.fromBufferAttribute(this.pos,i+2);
-    this._tri.set(this._a,this._b,this._c);
+  key(x, z) {
+    return x + "," + z;
+  }
+  cellX(x) {
+    return Math.floor(x / this.cell);
+  }
+  cellZ(z) {
+    return Math.floor(z / this.cell);
+  }
+  triAt(i) {
+    this._a.fromBufferAttribute(this.pos, i);
+    this._b.fromBufferAttribute(this.pos, i + 1);
+    this._c.fromBufferAttribute(this.pos, i + 2);
+    this._tri.set(this._a, this._b, this._c);
     return this._tri;
   }
-  build(){
-    for(let i=0;i+2<this.pos.count;i+=3){
+  build() {
+    const triCount = Math.floor(this.pos.count / 3);
+    this.triMinY = new Float32Array(triCount);
+    this.triMaxY = new Float32Array(triCount);
+    this.triNorm = new Float32Array(triCount * 3);
+    this.triValid = new Uint8Array(triCount);
+    for (let t = 0, i = 0; t < triCount; t++, i += 3) {
       this.triAt(i);
-      const minX=Math.min(this._a.x,this._b.x,this._c.x),maxX=Math.max(this._a.x,this._b.x,this._c.x),
-        minZ=Math.min(this._a.z,this._b.z,this._c.z),maxZ=Math.max(this._a.z,this._b.z,this._c.z);
-      for(let x=this.cellX(minX);x<=this.cellX(maxX);x++)for(let z=this.cellZ(minZ);z<=this.cellZ(maxZ);z++){
-        const k=this.key(x,z);if(!this.grid.has(k))this.grid.set(k,[]);this.grid.get(k).push(i);
+      const a = this._a,
+        b = this._b,
+        c = this._c;
+      this._ab.subVectors(b, a);
+      this._ac.subVectors(c, a);
+      this._faceNorm.crossVectors(this._ab, this._ac);
+      const lenSq = this._faceNorm.lengthSq();
+      if (lenSq < 1e-10) {
+        this.triValid[t] = 0;
+        continue;
       }
-    }
-  }
-  query(minX,maxX,minZ,maxZ){
-    this._ids.clear();
-    for(let x=this.cellX(minX);x<=this.cellX(maxX);x++)for(let z=this.cellZ(minZ);z<=this.cellZ(maxZ);z++){
-      const list=this.grid.get(this.key(x,z));if(list)for(const i of list)this._ids.add(i);
-    }
-    return this._ids;
-  }
-  raycast(origin,dir,max=200){
-    const d=dir.clone().normalize();this._ray.set(origin,d);
-    const step=Math.max(.35,this.cell*.45),steps=Math.max(1,Math.ceil(max/step));
-    this._ids.clear();
-    for(let n=0;n<=steps;n++){
-      const t=Math.min(max,n*step),x=origin.x+d.x*t,z=origin.z+d.z*t,list=this.grid.get(this.key(this.cellX(x),this.cellZ(z)));
-      if(list)for(const i of list)this._ids.add(i);
-    }
-    let best=max+1,found=false;
-    for(const i of this._ids){
-      const tri=this.triAt(i),p=this._ray.intersectTriangle(tri.a,tri.b,tri.c,false,this._hit);
-      if(!p)continue;
-      const dist=origin.distanceTo(p);
-      if(dist<1e-5||dist>max||dist>=best)continue;
-      best=dist;found=true;this._bestPoint.copy(p);tri.getNormal(this._bestNormal);
-      if(this._bestNormal.dot(d)>0)this._bestNormal.negate();
-    }
-    return found?{point:this._bestPoint.clone(),distance:best,normal:this._bestNormal.clone(),object:null}:null;
-  }
-  resolveCapsule(pos,r,height,vel,surfSlide=false){
-    const minX=pos.x-r-.03,maxX=pos.x+r+.03,minZ=pos.z-r-.03,maxZ=pos.z+r+.03;
-    const ids=[...this.query(minX,maxX,minZ,maxZ)];
-    let grounded=false,ceiling=false,correctionY=0,onSurfSlope=false;
-    let surfNx=0,surfNy=0,surfNz=0;
-    const centers=[
-      new T.Vector3(pos.x,pos.y+r,pos.z),
-      new T.Vector3(pos.x,pos.y+height*.5,pos.z),
-      new T.Vector3(pos.x,pos.y+height-r,pos.z),
-    ];
-    for(let pass=0;pass<2;pass++){
-      for(const i of ids){
-        const tri=this.triAt(i);
-        for(const center of centers){
-          center.x=pos.x;center.z=pos.z;
-          center.y=pos.y+(center===centers[0]?r:center===centers[1]?height*.5:height-r);
-          tri.closestPointToPoint(center,this._closest);
-          this._normal.copy(center).sub(this._closest);
-          const d2=this._normal.lengthSq();
-          if(d2>=r*r||d2<1e-12)continue;
-          const d=Math.sqrt(d2),depth=r-d+1e-5;this._normal.multiplyScalar(1/d);
-          const isSurfSlope=surfSlide&&this._normal.y>.12&&this._normal.y<.72;
-          if(isSurfSlope){
-            // Authentic Source Engine surf ramp (<45 deg normal.y < 0.72): zero-friction ClipVelocity slide without grounding
-            pos.addScaledVector(this._normal,depth);
-            const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
-            onSurfSlope=true;
-            surfNx=this._normal.x;surfNy=this._normal.y;surfNz=this._normal.z;
-          }else if(this._normal.y>(surfSlide?.72:.52)){
-            // Walkable floor/ramp: push purely vertically so uphill movement isn't pushed backward
-            // and keep horizontal velocity intact.
-            pos.y+=depth/this._normal.y;
-            if(vel.y<0)vel.y=0;
-            grounded=true;
-            correctionY=Math.max(correctionY,this._normal.y);
-          }else{
-            pos.addScaledVector(this._normal,depth);
-            const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
-            if(this._normal.y>.35){grounded=true;correctionY=Math.max(correctionY,this._normal.y);}
-            if(this._normal.y<-.45)ceiling=true;
+      this._faceNorm.multiplyScalar(1 / Math.sqrt(lenSq));
+      this.triValid[t] = 1;
+      this.triNorm[t * 3] = this._faceNorm.x;
+      this.triNorm[t * 3 + 1] = this._faceNorm.y;
+      this.triNorm[t * 3 + 2] = this._faceNorm.z;
+      this.triMinY[t] = Math.min(a.y, b.y, c.y);
+      this.triMaxY[t] = Math.max(a.y, b.y, c.y);
+      const minX = Math.min(a.x, b.x, c.x),
+        maxX = Math.max(a.x, b.x, c.x),
+        minZ = Math.min(a.z, b.z, c.z),
+        maxZ = Math.max(a.z, b.z, c.z);
+      for (let x = this.cellX(minX); x <= this.cellX(maxX); x++) {
+        for (let z = this.cellZ(minZ); z <= this.cellZ(maxZ); z++) {
+          const k = this.key(x, z);
+          let list = this.grid.get(k);
+          if (!list) {
+            list = [];
+            this.grid.set(k, list);
           }
+          list.push(i);
         }
       }
     }
-    return {grounded,ceiling,correctionY,onSurfSlope,surfNormal:onSurfSlope?{x:surfNx,y:surfNy,z:surfNz}:null};
   }
-  dispose(){this.grid.clear();this._ids.clear();}
+  query(minX, maxX, minZ, maxZ) {
+    this._ids.clear();
+    for (let x = this.cellX(minX); x <= this.cellX(maxX); x++) {
+      for (let z = this.cellZ(minZ); z <= this.cellZ(maxZ); z++) {
+        const list = this.grid.get(this.key(x, z));
+        if (list) for (let k = 0; k < list.length; k++) this._ids.add(list[k]);
+      }
+    }
+    return this._ids;
+  }
+  raycast(origin, dir, max = 200) {
+    const d = dir.clone().normalize();
+    this._ray.set(origin, d);
+    const step = Math.max(0.35, this.cell * 0.45),
+      steps = Math.max(1, Math.ceil(max / step));
+    this._ids.clear();
+    for (let n = 0; n <= steps; n++) {
+      const t = Math.min(max, n * step),
+        x = origin.x + d.x * t,
+        z = origin.z + d.z * t,
+        list = this.grid.get(this.key(this.cellX(x), this.cellZ(z)));
+      if (list) for (let k = 0; k < list.length; k++) this._ids.add(list[k]);
+    }
+    let best = max + 1,
+      found = false;
+    for (const i of this._ids) {
+      const ti = i / 3;
+      if (!this.triValid[ti]) continue;
+      const tri = this.triAt(i),
+        p = this._ray.intersectTriangle(tri.a, tri.b, tri.c, false, this._hit);
+      if (!p) continue;
+      const dist = origin.distanceTo(p);
+      if (dist < 1e-5 || dist > max || dist >= best) continue;
+      best = dist;
+      found = true;
+      this._bestPoint.copy(p);
+      this._bestNormal.set(
+        this.triNorm[ti * 3],
+        this.triNorm[ti * 3 + 1],
+        this.triNorm[ti * 3 + 2],
+      );
+      if (this._bestNormal.dot(d) > 0) this._bestNormal.negate();
+    }
+    return found
+      ? {
+          point: this._bestPoint.clone(),
+          distance: best,
+          normal: this._bestNormal.clone(),
+          object: null,
+        }
+      : null;
+  }
+  resolveCapsule(pos, r, height, vel, surfSlide = false) {
+    const pad = r + 0.06;
+    const ids = this.query(pos.x - pad, pos.x + pad, pos.z - pad, pos.z + pad);
+    const cands = this._candList;
+    cands.length = 0;
+    const minCapY = pos.y - 0.12;
+    const maxCapY = pos.y + height + 0.12;
+    for (const i of ids) {
+      const ti = i / 3;
+      if (!this.triValid[ti]) continue;
+      if (this.triMaxY[ti] < minCapY || this.triMinY[ti] > maxCapY) continue;
+      cands.push(i);
+    }
+
+    let grounded = false,
+      ceiling = false,
+      correctionY = 0,
+      onSurfSlope = false,
+      wallBlocked = false;
+    let surfNx = 0,
+      surfNy = 0,
+      surfNz = 0;
+    const walkMinY = surfSlide ? 0.74 : 0.56;
+    const rSq = r * r;
+    const footGroundSq = (r + 0.008) * (r + 0.008);
+    const segSpan = Math.max(0.01, height - 2 * r);
+    const sampleCount = 4;
+
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (let ci = 0; ci < cands.length; ci++) {
+        const i = cands[ci];
+        const ti = i / 3;
+        const fnx = this.triNorm[ti * 3],
+          fny = this.triNorm[ti * 3 + 1],
+          fnz = this.triNorm[ti * 3 + 2];
+        const tri = this.triAt(i);
+        const isTriFloor = fny >= walkMinY;
+        const isTriSurf = surfSlide && fny >= 0.10 && fny < walkMinY;
+        const isTriWall = Math.abs(fny) < 0.25;
+        const isTriCeil = fny <= -0.45;
+
+        for (let s = 0; s < sampleCount; s++) {
+          const frac = s / (sampleCount - 1);
+          const cy = pos.y + r + segSpan * frac;
+          if (cy + r < this.triMinY[ti] || cy - r > this.triMaxY[ti]) continue;
+
+          this._center.set(pos.x, cy, pos.z);
+          tri.closestPointToPoint(this._center, this._closest);
+          this._normal.copy(this._center).sub(this._closest);
+          const d2 = this._normal.lengthSq();
+          const isFoot = s === 0;
+          const isHead = s === sampleCount - 1;
+          if (d2 < 1e-12) continue;
+          if (d2 >= rSq) {
+            // Maintain stable ground contact when resting flush on a flat floor (vel.y == 0)
+            if (isFoot && isTriFloor && d2 <= footGroundSq && this._normal.y > 0) {
+              grounded = true;
+              correctionY = Math.max(correctionY, fny);
+            }
+            continue;
+          }
+
+          // Signed plane distance prevents pulling through thin floors/ramps from behind
+          const planeDist =
+            (this._center.x - tri.a.x) * fnx +
+            (this._center.y - tri.a.y) * fny +
+            (this._center.z - tri.a.z) * fnz;
+          if (planeDist < -r * 0.55) continue;
+
+          const d = Math.sqrt(d2);
+          const depth = r - d + 1e-4;
+          this._normal.multiplyScalar(1 / d);
+
+          // If the raw sphere-to-edge vector opposes the face normal on a front-side hit, ignore backface snag
+          if (this._normal.x * fnx + this._normal.y * fny + this._normal.z * fnz < -0.15) continue;
+
+          if (isTriSurf) {
+            // Authentic Source surf ramp: always use true face normal for silky seam-free sliding!
+            const push = Math.max(0, r - planeDist) + 1e-4;
+            const usePush = Math.min(depth, push > 0 && push < r * 1.15 ? push : depth);
+            pos.x += fnx * usePush;
+            pos.y += fny * usePush;
+            pos.z += fnz * usePush;
+            const into = vel.x * fnx + vel.y * fny + vel.z * fnz;
+            if (into < 0) {
+              vel.x -= fnx * into;
+              vel.y -= fny * into;
+              vel.z -= fnz * into;
+            }
+            if (isFoot || s === 1) {
+              onSurfSlope = true;
+              surfNx = fnx;
+              surfNy = fny;
+              surfNz = fnz;
+            }
+            moved = true;
+          } else if (isTriFloor) {
+            if (isFoot && this._normal.y > 0.25) {
+              // Walkable floor/ramp under feet: push purely vertically so uphill never loses speed
+              const lift = Math.min(depth / Math.max(0.65, fny), r * 1.1);
+              pos.y += lift;
+              if (vel.y < 0) vel.y = 0;
+              grounded = true;
+              correctionY = Math.max(correctionY, fny);
+              moved = true;
+            } else {
+              // Torso/head brushed the side edge of a floor slab: push horizontally only (never teleport up!)
+              const hx = this._normal.x,
+                hz = this._normal.z,
+                hl = Math.hypot(hx, hz);
+              if (hl > 0.05) {
+                const nx = hx / hl,
+                  nz = hz / hl;
+                pos.x += nx * depth;
+                pos.z += nz * depth;
+                const into = vel.x * nx + vel.z * nz;
+                if (into < 0) {
+                  vel.x -= nx * into;
+                  vel.z -= nz * into;
+                }
+                wallBlocked = true;
+                moved = true;
+              }
+            }
+          } else if (isTriWall) {
+            // Pure horizontal wall push so vertical walls NEVER lift feet or stick on edges
+            let nx = this._normal.x,
+              nz = this._normal.z,
+              hl = Math.hypot(nx, nz);
+            if (hl < 0.1) {
+              nx = fnx;
+              nz = fnz;
+              hl = Math.hypot(nx, nz);
+            }
+            if (hl > 1e-4) {
+              nx /= hl;
+              nz /= hl;
+              pos.x += nx * depth;
+              pos.z += nz * depth;
+              const into = vel.x * nx + vel.z * nz;
+              if (into < 0) {
+                vel.x -= nx * into;
+                vel.z -= nz * into;
+              }
+              wallBlocked = true;
+              moved = true;
+            }
+          } else if (isTriCeil) {
+            pos.x += this._normal.x * depth;
+            pos.y += this._normal.y * depth;
+            pos.z += this._normal.z * depth;
+            const into = vel.dot(this._normal);
+            if (into < 0) vel.addScaledVector(this._normal, -into);
+            if (isHead || this._normal.y < -0.45) ceiling = true;
+            moved = true;
+          } else {
+            // Non-surf steep slope (between wall and walkable floor): slide off cleanly without grounding
+            pos.addScaledVector(this._normal, depth);
+            const into = vel.dot(this._normal);
+            if (into < 0) vel.addScaledVector(this._normal, -into);
+            if (this._normal.y < -0.45 && isHead) ceiling = true;
+            else wallBlocked = true;
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+
+    return {
+      grounded,
+      ceiling,
+      correctionY,
+      onSurfSlope,
+      wallBlocked,
+      surfNormal: onSurfSlope ? { x: surfNx, y: surfNy, z: surfNz } : null,
+    };
+  }
+  dispose() {
+    this.grid.clear();
+    this._ids.clear();
+    this._candList.length = 0;
+  }
 }
 
 export class Physics {
@@ -117,51 +332,82 @@ export class Physics {
     this.grid = new Map();
     this.cell = 8;
     this.candidates = new Set();
-    this.triangleCollider=null;
-    this.detailCollider=null;
-    this.slopes=[];
-    this.liftSlopes=[];
+    this.triangleCollider = null;
+    this.detailCollider = null;
+    this.slopes = [];
+    this.liftSlopes = [];
+    this._tmpOrigin = new T.Vector3();
+    this._downDir = new T.Vector3(0, -1, 0);
+    this._stepSavedPos = new T.Vector3();
+    this._stepSavedVel = new T.Vector3();
   }
-  setTriangleCollider(geometry){
+  setTriangleCollider(geometry) {
     this.triangleCollider?.dispose?.();
-    this.triangleCollider=geometry?new TriangleSpatialCollider(geometry):null;
+    this.triangleCollider = geometry ? new TriangleSpatialCollider(geometry) : null;
     return this.triangleCollider;
   }
-  setDetailCollider(geometry){
+  setDetailCollider(geometry) {
     this.detailCollider?.dispose?.();
-    this.detailCollider=geometry?new TriangleSpatialCollider(geometry):null;
+    this.detailCollider = geometry ? new TriangleSpatialCollider(geometry) : null;
     return this.detailCollider;
   }
-  raycast(origin,dir,max=200){return this.triangleCollider?.raycast(origin,dir,max)||this.detailCollider?.raycast(origin,dir,max)||null;}
-  addSlope(bottom,top,width){
-    const a=bottom.clone(),b=top.clone(),h=new T.Vector3(b.x-a.x,0,b.z-a.z),len=h.length();
-    if(len<.05)return null;
-    const dir=h.multiplyScalar(1/len),side=new T.Vector3(-dir.z,0,dir.x);
-    const slope={a,b,width,len,dir,side,rise:b.y-a.y};this.slopes.push(slope);return slope;
+  raycast(origin, dir, max = 200) {
+    return (
+      this.triangleCollider?.raycast(origin, dir, max) ||
+      this.detailCollider?.raycast(origin, dir, max) ||
+      null
+    );
   }
-  addLiftSlope(bottom,top,width){
-    const a=bottom.clone(),b=top.clone(),h=new T.Vector3(b.x-a.x,0,b.z-a.z),len=h.length();
-    if(len<.05)return null;
-    const dir=h.multiplyScalar(1/len),side=new T.Vector3(-dir.z,0,dir.x);
-    const slope={a,b,width,len,dir,side,rise:b.y-a.y};this.liftSlopes.push(slope);return slope;
+  addSlope(bottom, top, width) {
+    const a = bottom.clone(),
+      b = top.clone(),
+      h = new T.Vector3(b.x - a.x, 0, b.z - a.z),
+      len = h.length();
+    if (len < 0.05) return null;
+    const dir = h.multiplyScalar(1 / len),
+      side = new T.Vector3(-dir.z, 0, dir.x);
+    const slope = { a, b, width, len, dir, side, rise: b.y - a.y };
+    this.slopes.push(slope);
+    return slope;
   }
-  liftSlopeHeightAt(pos,r=.34){
-    let best=null;
-    for(const s of this.liftSlopes){
-      const dx=pos.x-s.a.x,dz=pos.z-s.a.z,t=dx*s.dir.x+dz*s.dir.z,lat=Math.abs(dx*s.side.x+dz*s.side.z);
-      if(t<-r||t>s.len+r||lat>s.width*.5+r)continue;
-      const u=Math.max(0,Math.min(1,t/s.len)),y=s.a.y+s.rise*u;
-      if(best==null||y>best)best=y;
+  addLiftSlope(bottom, top, width) {
+    const a = bottom.clone(),
+      b = top.clone(),
+      h = new T.Vector3(b.x - a.x, 0, b.z - a.z),
+      len = h.length();
+    if (len < 0.05) return null;
+    const dir = h.multiplyScalar(1 / len),
+      side = new T.Vector3(-dir.z, 0, dir.x);
+    const slope = { a, b, width, len, dir, side, rise: b.y - a.y };
+    this.liftSlopes.push(slope);
+    return slope;
+  }
+  liftSlopeHeightAt(pos, r = 0.34) {
+    let best = null;
+    for (const s of this.liftSlopes) {
+      const dx = pos.x - s.a.x,
+        dz = pos.z - s.a.z,
+        t = dx * s.dir.x + dz * s.dir.z,
+        lat = Math.abs(dx * s.side.x + dz * s.side.z);
+      if (t < -r || t > s.len + r || lat > s.width * 0.5 + r) continue;
+      const u = Math.max(0, Math.min(1, t / s.len)),
+        y = s.a.y + s.rise * u;
+      if (best == null || y > best) best = y;
     }
     return best;
   }
-  slopeHeightAt(pos,r=.34){
-    let best=null;
-    for(const s of this.slopes){
-      const dx=pos.x-s.a.x,dz=pos.z-s.a.z,t=dx*s.dir.x+dz*s.dir.z,lat=Math.abs(dx*s.side.x+dz*s.side.z);
-      if(t<-r*.65||t>s.len+r*.65||lat>s.width*.5+r*.55)continue;
-      const u=Math.max(0,Math.min(1,t/s.len)),y=s.a.y+s.rise*u;
-      if(best==null||y>best)best=y;
+  slopeHeightAt(pos, r = 0.34) {
+    let best = null;
+    for (const s of this.slopes) {
+      const dx = pos.x - s.a.x,
+        dz = pos.z - s.a.z,
+        t = dx * s.dir.x + dz * s.dir.z,
+        lat = Math.abs(dx * s.side.x + dz * s.side.z);
+      if (t < -r * 0.65 || t > s.len + r * 0.65 || lat > s.width * 0.5 + r * 0.55)
+        continue;
+      const u = Math.max(0, Math.min(1, t / s.len)),
+        y = s.a.y + s.rise * u;
+      if (best == null || y > best) best = y;
     }
     return best;
   }
@@ -186,100 +432,309 @@ export class Physics {
       }
     return this.candidates;
   }
-  moveTriangles(a,dt){
-    const steps=Math.max(1,Math.ceil((a.vel.length()*dt)/.18)),h=dt/steps,r=a.radius||.34,height=a.height||1.75;
-    let landed=0;const wasGrounded=a.grounded;a.grounded=false;a.onSurfSlope=false;a.surfNormal=null;
-    for(let i=0;i<steps;i++){
-      const vy=a.vel.y,previousY=a.pos.y;a.pos.addScaledVector(a.vel,h);
-      const hit=this.triangleCollider.resolveCapsule(a.pos,r,height,a.vel,!!a.surfSlide);
-      if(hit.onSurfSlope){a.onSurfSlope=true;a.surfNormal=hit.surfNormal;}
-      if(hit.grounded&&vy<=0){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
-      if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
-      const slopeY=this.slopeHeightAt(a.pos,r);
-      if(slopeY!=null&&a.vel.y<=1.5&&previousY>=slopeY-.35&&a.pos.y<=slopeY+.5){
-        landed=Math.min(landed,vy);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
+  moveTriangles(a, dt) {
+    const r = a.radius || 0.34,
+      height = a.height || 1.75;
+    const stepMax = Math.max(0.12, r * 0.5);
+    const steps = Math.max(1, Math.min(16, Math.ceil((a.vel.length() * dt) / stepMax)));
+    const h = dt / steps;
+    let landed = 0;
+    const wasGrounded = a.grounded;
+    const wantJump = !!a._wantJump;
+    a.grounded = false;
+    a.onSurfSlope = false;
+    a.surfNormal = null;
+    const walkMinY = a.surfSlide ? 0.74 : 0.56;
+    const stepHeight = a.surfSlide ? 0.34 : 0.42;
+
+    for (let i = 0; i < steps; i++) {
+      const vy = a.vel.y,
+        previousY = a.pos.y;
+      const preVx = a.vel.x,
+        preVz = a.vel.z;
+      const preX = a.pos.x,
+        preZ = a.pos.z;
+
+      a.pos.x += a.vel.x * h;
+      a.pos.y += a.vel.y * h;
+      a.pos.z += a.vel.z * h;
+
+      let hit = this.triangleCollider.resolveCapsule(
+        a.pos,
+        r,
+        height,
+        a.vel,
+        !!a.surfSlide,
+      );
+
+      // Source-style smooth stair/curb step-up when grounded and blocked horizontally
+      if (
+        hit.wallBlocked &&
+        !hit.onSurfSlope &&
+        (wasGrounded || a.grounded) &&
+        vy <= 0.5 &&
+        !wantJump &&
+        Math.hypot(preVx, preVz) > 0.25
+      ) {
+        const horizSpd = Math.hypot(preVx, preVz);
+        const dirX = preVx / horizSpd,
+          dirZ = preVz / horizSpd;
+        this._stepSavedPos.copy(a.pos);
+        this._stepSavedVel.copy(a.vel);
+        a.pos.set(preX + preVx * h, previousY + stepHeight, preZ + preVz * h);
+        a.vel.set(preVx, Math.max(0, vy), preVz);
+        const upHit = this.triangleCollider.resolveCapsule(
+          a.pos,
+          r,
+          height,
+          a.vel,
+          !!a.surfSlide,
+        );
+        if (!upHit.ceiling) {
+          // Probe both capsule center and leading edge so the step lip right under the front edge is detected
+          this._tmpOrigin.set(a.pos.x, a.pos.y + 0.05, a.pos.z);
+          let floorCheck = this.triangleCollider.raycast(
+            this._tmpOrigin,
+            this._downDir,
+            stepHeight + 0.12,
+          );
+          if (!floorCheck || floorCheck.point.y <= previousY + 0.015) {
+            this._tmpOrigin.set(
+              a.pos.x + dirX * (r + 0.06),
+              a.pos.y + 0.05,
+              a.pos.z + dirZ * (r + 0.06),
+            );
+            floorCheck = this.triangleCollider.raycast(
+              this._tmpOrigin,
+              this._downDir,
+              stepHeight + 0.12,
+            );
+          }
+          if (
+            floorCheck &&
+            floorCheck.normal?.y >= walkMinY &&
+            floorCheck.point.y >= previousY + 0.015 &&
+            floorCheck.point.y <= previousY + stepHeight + 0.02
+          ) {
+            const steppedDist = Math.hypot(a.pos.x - preX, a.pos.z - preZ);
+            const origDist = Math.hypot(this._stepSavedPos.x - preX, this._stepSavedPos.z - preZ);
+            if (steppedDist > origDist + 0.001) {
+              a.pos.y = floorCheck.point.y;
+              a.vel.y = 0;
+              hit = { ...upHit, grounded: true, onSurfSlope: false };
+            } else {
+              a.pos.copy(this._stepSavedPos);
+              a.vel.copy(this._stepSavedVel);
+            }
+          } else {
+            a.pos.copy(this._stepSavedPos);
+            a.vel.copy(this._stepSavedVel);
+          }
+        } else {
+          a.pos.copy(this._stepSavedPos);
+          a.vel.copy(this._stepSavedVel);
+        }
       }
-      if(!a.grounded&&!a.onSurfSlope&&wasGrounded&&a.vel.y<=0.15){
-        // Smooth ramp-down ground snap so descending slopes never stutters or bounces
-        const downHit=this.triangleCollider.raycast(new T.Vector3(a.pos.x,a.pos.y+.25,a.pos.z),new T.Vector3(0,-1,0),.72);
-        if(downHit&&downHit.normal?.y>(a.surfSlide?.72:.52)&&downHit.point.y<=a.pos.y+.05){
-          a.pos.y=downHit.point.y;a.vel.y=0;a.grounded=true;
+
+      if (hit.onSurfSlope) {
+        a.onSurfSlope = true;
+        a.surfNormal = hit.surfNormal;
+      }
+      if (hit.grounded && vy <= 0.25) {
+        landed = Math.min(landed, vy);
+        a.grounded = true;
+        if (a.vel.y < 0) a.vel.y = 0;
+      }
+      if (hit.ceiling && a.vel.y > 0) a.vel.y = 0;
+
+      const slopeY = this.slopeHeightAt(a.pos, r);
+      if (
+        slopeY != null &&
+        a.vel.y <= 0.15 &&
+        !wantJump &&
+        previousY >= slopeY - 0.35 &&
+        a.pos.y <= slopeY + (wasGrounded || a.grounded ? 0.20 : 0.04)
+      ) {
+        landed = Math.min(landed, vy);
+        a.pos.y = slopeY;
+        a.vel.y = 0;
+        a.grounded = true;
+      }
+
+      // Gentle slope-down adhesion (max 0.18m drop) so descending slopes never stutters,
+      // while NEVER teleporting down off ledges/bhop blocks or cancelling jumps
+      if (
+        !a.grounded &&
+        !a.onSurfSlope &&
+        wasGrounded &&
+        !wantJump &&
+        a.vel.y <= 0.05
+      ) {
+        this._tmpOrigin.set(a.pos.x, a.pos.y + 0.16, a.pos.z);
+        const downHit = this.triangleCollider.raycast(
+          this._tmpOrigin,
+          this._downDir,
+          0.34,
+        );
+        if (
+          downHit &&
+          downHit.normal?.y >= walkMinY &&
+          downHit.point.y <= a.pos.y + 0.03 &&
+          downHit.point.y >= a.pos.y - 0.18
+        ) {
+          a.pos.y = downHit.point.y;
+          a.vel.y = 0;
+          a.grounded = true;
         }
       }
     }
     return landed;
   }
   move(a, dt) {
-    if(this.triangleCollider)return this.moveTriangles(a,dt);
-    const steps = Math.max(1, Math.ceil((a.vel.length() * dt) / 0.22)),
-      h = dt / steps,
-      r = a.radius || 0.34,
+    if (this.triangleCollider) return this.moveTriangles(a, dt);
+    const r = a.radius || 0.34,
       height = a.height || 1.75;
+    const steps = Math.max(1, Math.min(12, Math.ceil((a.vel.length() * dt) / 0.20))),
+      h = dt / steps;
     const supported = a.grounded;
+    const wantJump = !!a._wantJump;
     let landed = 0;
     a.grounded = false;
+
     for (let i = 0; i < steps; i++) {
-      const previousY=a.pos.y;
+      const previousY = a.pos.y;
       for (const axis of ["x", "z", "y"]) {
-        if (Math.abs(a.vel[axis]) < 1e-9) continue;
-        a.pos[axis] += a.vel[axis] * h;
+        if (axis !== "y" && Math.abs(a.vel[axis]) < 1e-9) continue;
+        const dyStep = axis === "y" ? a.vel.y * h : 0;
+        if (axis === "y") a.pos.y += dyStep;
+        else a.pos[axis] += a.vel[axis] * h;
+
+        const probeY = axis === "y" && Math.abs(dyStep) < 1e-6 ? 0.004 : 0;
         for (const b of this.query(a.pos, r)) {
           if (
-            a.pos.x + r <= b.min.x + 1e-7 ||
-            a.pos.x - r >= b.max.x - 1e-7 ||
-            a.pos.z + r <= b.min.z + 1e-7 ||
-            a.pos.z - r >= b.max.z - 1e-7 ||
-            a.pos.y + height <= b.min.y + 1e-7 ||
-            a.pos.y >= b.max.y - 1e-7
-          ) continue;
+            a.pos.x + r <= b.min.x + 1e-6 ||
+            a.pos.x - r >= b.max.x - 1e-6 ||
+            a.pos.z + r <= b.min.z + 1e-6 ||
+            a.pos.z - r >= b.max.z - 1e-6 ||
+            a.pos.y + height <= b.min.y + 1e-6 ||
+            a.pos.y - probeY >= b.max.y - 1e-6
+          )
+            continue;
           if (axis === "y") {
             if (a.vel.y <= 0) {
               landed = Math.min(landed, a.vel.y);
               a.pos.y = b.max.y;
               a.grounded = true;
-            } else a.pos.y = b.min.y - height;
+            } else {
+              a.pos.y = b.min.y - height;
+            }
             a.vel.y = 0;
           } else {
             const rise = b.max.y - a.pos.y;
-            if (supported && a.vel.y <= 0 && rise > 0 && rise <= 0.42) {
+            if ((supported || rise <= 0.24) && a.vel.y <= 1.0 && rise > 0 && rise <= 0.42) {
               const top = b.max.y;
               let clear = true;
-              for (const ceiling of this.boxes) {
+              for (const ceiling of this.query(a.pos, r)) {
                 if (ceiling === b) continue;
                 if (
-                  a.pos.x + r > ceiling.min.x + 1e-7 &&
-                  a.pos.x - r < ceiling.max.x - 1e-7 &&
-                  a.pos.z + r > ceiling.min.z + 1e-7 &&
-                  a.pos.z - r < ceiling.max.z - 1e-7 &&
-                  top + height > ceiling.min.y + 1e-7 &&
-                  top < ceiling.max.y - 1e-7
-                ) {clear = false;break;}
+                  a.pos.x + r > ceiling.min.x + 1e-6 &&
+                  a.pos.x - r < ceiling.max.x - 1e-6 &&
+                  a.pos.z + r > ceiling.min.z + 1e-6 &&
+                  a.pos.z - r < ceiling.max.z - 1e-6 &&
+                  top + height > ceiling.min.y + 1e-6 &&
+                  top < ceiling.max.y - 1e-6
+                ) {
+                  clear = false;
+                  break;
+                }
               }
-              if (clear) {a.pos.y = top;a.grounded = true;continue;}
+              if (clear) {
+                a.pos.y = top;
+                a.grounded = true;
+                continue;
+              }
             }
             a.pos[axis] = a.vel[axis] > 0 ? b.min[axis] - r : b.max[axis] + r;
             a.vel[axis] = 0;
           }
         }
       }
-      const slopeY=this.slopeHeightAt(a.pos,r);
-      if(slopeY!=null&&a.vel.y<=1.5&&previousY>=slopeY-.35&&a.pos.y<=slopeY+.5){
-        landed=Math.min(landed,a.vel.y);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
+
+      const slopeY = this.slopeHeightAt(a.pos, r);
+      if (
+        slopeY != null &&
+        a.vel.y <= 0.15 &&
+        !wantJump &&
+        previousY >= slopeY - 0.35 &&
+        a.pos.y <= slopeY + (supported || a.grounded ? 0.20 : 0.04)
+      ) {
+        landed = Math.min(landed, a.vel.y);
+        a.pos.y = slopeY;
+        a.vel.y = 0;
+        a.grounded = true;
       }
-      const liftY=this.liftSlopeHeightAt(a.pos,r);
-      if(liftY!=null&&a.pos.y<liftY&&a.pos.y>=liftY-.75&&a.vel.y<=1.5){
-        landed=Math.min(landed,a.vel.y);a.pos.y=liftY;if(a.vel.y<0)a.vel.y=0;a.grounded=true;
+
+      const liftY = this.liftSlopeHeightAt(a.pos, r);
+      if (
+        liftY != null &&
+        !wantJump &&
+        a.pos.y < liftY + 0.04 &&
+        a.pos.y >= liftY - 0.65 &&
+        a.vel.y <= 0.8
+      ) {
+        landed = Math.min(landed, a.vel.y);
+        a.pos.y = liftY;
+        if (a.vel.y < 0) a.vel.y = 0;
+        a.grounded = true;
       }
-      if(!a.grounded&&supported&&a.vel.y<=0.15&&this.detailCollider){
-        const downHit=this.detailCollider.raycast(new T.Vector3(a.pos.x,a.pos.y+.25,a.pos.z),new T.Vector3(0,-1,0),.72);
-        if(downHit&&downHit.normal?.y>.52&&downHit.point.y<=a.pos.y+.05){
-          a.pos.y=downHit.point.y;a.vel.y=0;a.grounded=true;
+
+      // Smooth box stair step-down adhesion (up to 0.38m) so walking down Skybreak stairs never bounces
+      if (!a.grounded && supported && !wantJump && a.vel.y <= 0.05) {
+        let bestTop = -Infinity;
+        for (const b of this.query(a.pos, r)) {
+          if (
+            a.pos.x + r <= b.min.x + 1e-5 ||
+            a.pos.x - r >= b.max.x - 1e-5 ||
+            a.pos.z + r <= b.min.z + 1e-5 ||
+            a.pos.z - r >= b.max.z - 1e-5
+          )
+            continue;
+          const drop = a.pos.y - b.max.y;
+          if (drop >= -0.02 && drop <= 0.39 && b.max.y > bestTop) {
+            bestTop = b.max.y;
+          }
+        }
+        if (bestTop > -Infinity) {
+          a.pos.y = bestTop;
+          a.vel.y = 0;
+          a.grounded = true;
         }
       }
-      if(this.detailCollider){
-        const vy=a.vel.y,hit=this.detailCollider.resolveCapsule(a.pos,r,height,a.vel);
-        if(hit.grounded&&vy<=1.2){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
-        if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
+
+      if (!a.grounded && supported && !wantJump && a.vel.y <= 0.05 && this.detailCollider) {
+        this._tmpOrigin.set(a.pos.x, a.pos.y + 0.16, a.pos.z);
+        const downHit = this.detailCollider.raycast(this._tmpOrigin, this._downDir, 0.34);
+        if (
+          downHit &&
+          downHit.normal?.y > 0.56 &&
+          downHit.point.y <= a.pos.y + 0.03 &&
+          downHit.point.y >= a.pos.y - 0.18
+        ) {
+          a.pos.y = downHit.point.y;
+          a.vel.y = 0;
+          a.grounded = true;
+        }
+      }
+
+      if (this.detailCollider) {
+        const vy = a.vel.y,
+          hit = this.detailCollider.resolveCapsule(a.pos, r, height, a.vel);
+        if (hit.grounded && vy <= 0.4) {
+          landed = Math.min(landed, vy);
+          a.grounded = true;
+          if (a.vel.y < 0) a.vel.y = 0;
+        }
+        if (hit.ceiling && a.vel.y > 0) a.vel.y = 0;
       }
     }
     return landed;

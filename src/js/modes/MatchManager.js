@@ -54,6 +54,7 @@ export class MatchManager {
     this.currentStage = 0;
     this.loops = 0;
     this.lastTeleportAt = -10;
+    this.lastRestartAt = -10;
     this.actions = new Set();
     this.courseStarted = false;
   }
@@ -112,8 +113,37 @@ export class MatchManager {
         const r = p.radius || 0.3;
         const h = p.height || 1.36;
         const pMinX = p.pos.x - r, pMaxX = p.pos.x + r;
-        const pMinY = p.pos.y, pMaxY = p.pos.y + h;
+        const pMinY = p.pos.y + 0.04, pMaxY = p.pos.y + h - 0.10;
+        const feetMaxY = p.pos.y + 0.45;
         const pMinZ = p.pos.z - r, pMaxZ = p.pos.z + r;
+
+        const resetPlayerTo = (dest, yaw) => {
+          p.pos.copy(dest);
+          p.vel.set(0, 0, 0);
+          p.yaw = yaw;
+          p.grounded = false;
+          p.onSurfSlope = false;
+          p.surfNormal = null;
+          p.crouching = false;
+          p.coyote = 0;
+          p.jumpBuffer = 0;
+          p._lastPushIdx = -1;
+          p.anchor = null;
+          p.grappleState = "idle";
+          p.voidTime = 0;
+        };
+
+        // [R] restarts current stage cleanly on top of its start platform (just like !r on CS servers), or void recovery
+        if ((g.input.tap("reload") && this.time - this.lastRestartAt > 0.15) || p.pos.y < g.world.voidStartY) {
+          this.lastRestartAt = this.time;
+          this.lastTeleportAt = this.time;
+          const st = g.world.csStages?.[this.currentStage] || g.world.csStages?.[0];
+          const dest = st?.dest || g.world.courseSpawn || g.world.spawns[0];
+          resetPlayerTo(dest, st?.yaw ?? g.world.courseYaw ?? 0);
+          p.pitch = 0;
+          g.audio.play("respawn", 0.4);
+          if (isCourse(this)) return;
+        }
 
         // Track entering a new CS Stage zone
         if (g.world.csStages?.length) {
@@ -135,14 +165,11 @@ export class MatchManager {
         if (this.time - this.lastTeleportAt > 0.16 && g.world.csTeleports?.length) {
           for (let ti = 0; ti < g.world.csTeleports.length; ti++) {
             const tp = g.world.csTeleports[ti];
-            if (pMaxX >= tp.minX && pMinX <= tp.maxX && pMaxY >= tp.minY && pMinY <= tp.maxY && pMaxZ >= tp.minZ && pMinZ <= tp.maxZ) {
+            // Use lower-body check for inflated RESPAWN pits so upper-room triggers never false-fire
+            const checkMaxY = tp.isRespawnZone ? feetMaxY : pMaxY;
+            if (pMaxX >= tp.minX && pMinX <= tp.maxX && checkMaxY >= tp.minY && pMinY <= tp.maxY && pMaxZ >= tp.minZ && pMinZ <= tp.maxZ) {
               this.lastTeleportAt = this.time;
-              p.pos.copy(tp.dest);
-              p.vel.set(0, 0, 0);
-              p.yaw = tp.yaw;
-              p.anchor = null;
-              p.grappleState = "idle";
-              p.voidTime = 0;
+              resetPlayerTo(tp.dest, tp.yaw);
               if (tp.stageIndex >= 0) this.currentStage = tp.stageIndex;
               if (tp.isFinish) {
                 this.loops++;
@@ -160,19 +187,6 @@ export class MatchManager {
               break;
             }
           }
-        }
-
-        // [R] restarts current stage (just like !r on CS Surf/Bhop servers), or void recovery
-        if (g.input.tap("reload") || p.pos.y < g.world.voidStartY) {
-          const st = g.world.csStages?.[this.currentStage] || g.world.csStages?.[0];
-          const dest = st?.dest || g.world.courseSpawn || g.world.spawns[0];
-          p.pos.copy(dest);
-          p.vel.set(0, 0, 0);
-          p.yaw = st?.yaw ?? g.world.courseYaw ?? 0;
-          p.anchor = null;
-          p.grappleState = "idle";
-          p.voidTime = 0;
-          g.audio.play("respawn", 0.4);
         }
         if (isCourse(this)) return;
       }
@@ -253,7 +267,7 @@ export class MatchManager {
   beginLive() {
     this.phase = "playing"; this.phaseLeft = 0; this.time = 0;
     for (const key of Object.keys(this.stats)) this.stats[key] = 0;
-    this.chain = 0; this.lastKill = -10; this.actions.clear(); this.checkpoint = 0; this.currentStage = 0; this.loops = 0; this.lastTeleportAt = -10;
+    this.chain = 0; this.lastKill = -10; this.actions.clear(); this.checkpoint = 0; this.currentStage = 0; this.loops = 0; this.lastTeleportAt = -10; this.lastRestartAt = -10;
     this.g.flow?.reset(); this.g.replay?.reset();
     this.g.audio.play("respawn");
   }

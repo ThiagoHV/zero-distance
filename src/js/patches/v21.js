@@ -26,6 +26,9 @@ Player.prototype.retractGrapple=function(){
 Player.prototype.updateGrapple=function(dt){
   const g=this.game,held=g.input.held("grapple"),pressed=held&&!this.grappleHeld;
   const rules=getModeRules(g.match?.mode);
+  if(rules.noGrapple||!rules.grappleRange){
+    g.grappleReady=false;this.anchor=null;this.grappleState="idle";this.grappleHeld=false;return;
+  }
   const maxRange=rules.grappleRange,launchSpeed=C.GRAPPLE_LAUNCH_SPEED*(maxRange>22?1.45:1);
   this.grappleHeld=held;
   g.grappleReady=this.grappleState==="idle"&&this.grappleCD<=0&&!!g.world.cast(this.eye,this.pull,maxRange);

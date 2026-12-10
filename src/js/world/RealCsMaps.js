@@ -258,9 +258,27 @@ export function attachRealCsMap(w, id, preloaded = null) {
       if (merged) w.physics.setTriangleCollider(merged);
     }
 
+    // Helper: verify a spawn/stage/teleport destination stands ON TOP of solid geometry,
+    // never underneath a platform or embedded inside a floor
+    const downDir = new T.Vector3(0, -1, 0);
+    const verifyDest = (vec) => {
+      const out = vec.clone();
+      const below = w.physics.raycast(new T.Vector3(out.x, out.y + 0.55, out.z), downDir, 3.2);
+      if (below && below.normal?.y > 0.55) {
+        if (out.y < below.point.y + 0.08) out.y = below.point.y + 0.12;
+        return out;
+      }
+      // If there is no floor right below, check whether a platform sits just above (e.g. surf_kitsune STAGE zones)
+      const aboveCheck = w.physics.raycast(new T.Vector3(out.x, out.y + 4.8, out.z), downDir, 5.0);
+      if (aboveCheck && aboveCheck.normal?.y > 0.55 && aboveCheck.point.y > out.y - 0.25) {
+        out.y = aboveCheck.point.y + 0.28;
+      }
+      return out;
+    };
+
     // Spawn & camera orientation
     const spawnOrigin = json.spawn?.origin || [0, 64, 0];
-    const spawnVec = toVec(spawnOrigin, 0.06);
+    const spawnVec = verifyDest(toVec(spawnOrigin, 0.08));
     const spawnYaw = yawRad(json.spawn?.yaw || 0);
     w.spawns = [spawnVec.clone()];
     w.spawnYaw = spawnYaw;
@@ -277,12 +295,24 @@ export function attachRealCsMap(w, id, preloaded = null) {
       look: [spawnVec.x + fwdX * 26, spawnVec.y - 2.0, spawnVec.z + fwdZ * 26],
     };
 
-    // Parse real CS STAGES
+    // Collect real TELEPORT/RESPAWN destinations first so STAGE zones can cross-reference
+    // authentic platform-top arrival coordinates (fixes surf_kitsune where STAGE.destination is 160u under the platform)
     const rawZones = Array.isArray(json.zones) ? json.zones : [];
+    const tpDestinations = [];
+    for (const z of rawZones) {
+      if ((z.kind === "TELEPORT" || z.kind === "RESPAWN") && z.destination) {
+        tpDestinations.push({
+          dest: toVec(z.destination, 0.08),
+          yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
+        });
+      }
+    }
+
+    // Parse real CS STAGES
     const stages = [
       {
-        number: 1,
-        name: "FASE 1 · INÍCIO",
+        number: 0,
+        name: "INÍCIO",
         box: null,
         dest: spawnVec.clone(),
         yaw: spawnYaw,
@@ -290,16 +320,37 @@ export function attachRealCsMap(w, id, preloaded = null) {
     ];
     for (const z of rawZones) {
       if (z.kind === "STAGE" && z.destination) {
-        const num = Math.max(1, Math.round(z.number || stages.length + 1));
+        const num = Math.max(1, Math.round(z.number || stages.length));
+        let stDest = toVec(z.destination, 0.08);
+        let stYaw = yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0);
+        // Prefer matching real TELEPORT/RESPAWN landing point at same XZ if it sits higher (on top of platform)
+        let bestMatch = null;
+        for (const tp of tpDestinations) {
+          const xzDist = Math.hypot(tp.dest.x - stDest.x, tp.dest.z - stDest.z);
+          const dy = tp.dest.y - stDest.y;
+          if (xzDist < 2.2 && dy > 0.35 && dy < 6.0) {
+            if (!bestMatch || tp.dest.y > bestMatch.dest.y) bestMatch = tp;
+          }
+        }
+        if (bestMatch) {
+          stDest = bestMatch.dest.clone();
+          stYaw = bestMatch.yaw;
+        }
+        stDest = verifyDest(stDest);
         const stg = {
           number: num,
           name: `FASE ${num}`,
           box: z.min && z.max ? normBox(z.min, z.max) : null,
-          dest: toVec(z.destination, 0.06),
-          yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
+          dest: stDest,
+          yaw: stYaw,
         };
-        if (num === 1) stages[0] = { ...stages[0], ...stg };
-        else stages.push(stg);
+        // Only merge STAGE 1 into stages[0] when STAGE 1 is actually at the Spawn room!
+        // On maps like surf_kitsune, Spawn room (START) and STAGE 1 (Red room) are separate rooms.
+        if (num === 1 && stDest.distanceTo(spawnVec) < 10.0) {
+          stages[0] = { ...stages[0], ...stg, name: "FASE 1 · INÍCIO" };
+        } else {
+          stages.push(stg);
+        }
       }
     }
     stages.sort((a, b) => a.number - b.number);
@@ -318,7 +369,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       if (!z.min || !z.max) continue;
       if (z.kind === "TELEPORT" || z.kind === "RESPAWN") {
         const box = normBox(z.min, z.max);
-        const dest = z.destination ? toVec(z.destination, 0.06) : spawnVec.clone();
+        const dest = z.destination ? verifyDest(toVec(z.destination, 0.08)) : spawnVec.clone();
         const yaw = yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0);
         const isFinish = !!z.finish;
         // Identify if destination lands at a known stage
@@ -333,6 +384,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
           ...box,
           dest,
           yaw,
+          isRespawnZone: z.kind === "RESPAWN",
           isRespawn: z.kind === "RESPAWN" && targetStageIdx <= 0,
           isStageGate: targetStageIdx > 0 || (z.kind === "TELEPORT" && !isFinish),
           isFinish,
@@ -351,6 +403,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
           ...box,
           dest: spawnVec.clone(),
           yaw: spawnYaw,
+          isRespawnZone: false,
           isRespawn: false,
           isStageGate: false,
           isFinish: true,

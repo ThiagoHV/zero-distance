@@ -148,7 +148,7 @@ export class UI {
     const token = this.voteToken, ids = maps.map(m => m.id);
     let cursor = Math.max(0, ids.indexOf(this.lastHomeMap || "skybreak"));
     const showMap = (idx, resetTimer = true) => {
-      if (token !== this.voteToken) return;
+      if (token !== this.voteToken || this.g.running || this.g._startingMatch) return;
       cursor = (idx + ids.length) % ids.length;
       const id = ids[cursor], meta = MAPS[id], th = MAP_THEMES[id] || {};
       this.lastHomeMap = id;
@@ -835,7 +835,13 @@ export class UI {
       this.g.toast("Importação recusada: " + err.message);
     }
   }
+  stopHomeTimers() {
+    clearTimeout(this.homeMapTimer);
+    this.homeMapTimer = null;
+    this.voteToken = (this.voteToken || 0) + 1;
+  }
   hide() {
+    this.stopHomeTimers();
     this.lastHud = -Infinity;
     this.lastMedal = -Infinity;
     this.el.hidden = true;
@@ -858,7 +864,7 @@ export class UI {
             )
             .join(
               "",
-            )}</select></label><label>VIAJAR PARA<select id="teleport"><option value="">ESCOLHA A REGIÃO</option>${this.g.world.regions.map((r, i) => `<option value="${i}">${r[0]}</option>`).join("")}</select></label><button class="secondary" id="reset-player">RESETAR PERSONAGEM</button><p id="live-count">${this.g.bots.length} bots ativos</p></div>`
+            )}</select></label><label>VIAJAR PARA<select id="teleport"><option value="">ESCOLHA A REGIÃO</option>${(this.g.world?.regions || []).map((r, i) => `<option value="${i}">${r[0]}</option>`).join("")}</select></label><button class="secondary" id="reset-player">RESETAR PERSONAGEM</button><p id="live-count">${this.g.bots.length} bots ativos</p></div>`
         : ""
     }</section>`;
     this.button("skip-intro", () => {

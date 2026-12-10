@@ -18,7 +18,8 @@ import { getMapPreviewUrl } from "../js/ui/MapPreviews.js";
 import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
 import { attachRealCsMap, REAL_CS_MAP_IDS } from "../js/world/RealCsMaps.js";
 import { Physics } from "../js/core/Physics.js";
-import { Group, Vector3 } from "../vendor/three.module.js";
+import { BufferAttribute, BufferGeometry, Group, Vector3 } from "../vendor/three.module.js";
+import { getModeRules } from "../js/systems/Rules.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -218,6 +219,82 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
     assert.ok(world.csTeleports.length > 0, `${id} must have real CS teleporters/respawns`);
     const hit = world.physics.raycast(world.courseSpawn.clone().add(new Vector3(0, 1.0, 0)), new Vector3(0, -1, 0), 12);
     assert.ok(hit && hit.normal.y > 0.6, `${id} spawn must stand over solid ground`);
+    // Verify EVERY stage destination stands ON TOP of solid ground (never under a platform!)
+    for (const st of world.csStages) {
+      const below = world.physics.raycast(st.dest.clone().add(new Vector3(0, 0.45, 0)), new Vector3(0, -1, 0), 12);
+      assert.ok(below && below.normal.y > 0.55, `${id} stage ${st.number} (${st.name}) must have floor below`);
+      assert.ok(st.dest.y >= below.point.y + 0.05, `${id} stage ${st.number} must not be embedded inside floor`);
+    }
+    if (id === "surf_kitsune") {
+      // Stage 0 must remain the Spawn room, and Stage 1..9 must be on top of their platforms
+      assert.equal(world.csStages.length, 10, "surf_kitsune should have Start + 9 stages");
+      assert.ok(world.csStages[0].dest.distanceTo(world.courseSpawn) < 0.2, "surf_kitsune stage 0 must match spawn room");
+      assert.ok(world.csStages[1].dest.y > 15.6, `surf_kitsune stage 1 dest must be on top of platform (>15.6m), got ${world.csStages[1].dest.y}`);
+    }
+  }
+});
+
+test("Physics capsule handles flat floor, 45-deg surf ramp without grounding, vertical wall without lifting, and step-up", () => {
+  // 1) Flat floor + 45-deg surf ramp (made of 2 triangles with a seam in the middle)
+  const p = new Physics();
+  const verts = new Float32Array([
+    // Flat floor at y=0 (x: -10..10, z: -10..10)
+    -10, 0, -10,  -10, 0, 10,   10, 0, 10,
+    -10, 0, -10,   10, 0, 10,   10, 0, -10,
+    // 45-deg surf ramp tilted toward -X (normal = (-0.707, 0.707, 0)) from x=20..26, y=6..0, z=-20..20
+    20, 6, -20,   20, 6, 0,     26, 0, 0,
+    20, 6, -20,   26, 0, 0,     26, 0, -20,
+    20, 6, 0,     20, 6, 20,    26, 0, 20,
+    20, 6, 0,     26, 0, 20,    26, 0, 0,
+    // Vertical wall at x=-5 facing +X (normal = (1, 0, 0))
+    -5, 0, -5,   -5, 4, 5,     -5, 0, 5,
+    -5, 0, -5,   -5, 4, -5,    -5, 4, 5,
+    // Low 0.28m step at z=-4 facing +Z (x: 2..6, y: 0..0.28) + top landing at y=0.28
+     2, 0, -4,     6, 0.28, -4,  2, 0.28, -4,
+     2, 0, -4,     6, 0, -4,     6, 0.28, -4,
+     2, 0.28, -4,  6, 0.28, -4,  6, 0.28, -8,
+     2, 0.28, -4,  6, 0.28, -8,  2, 0.28, -8,
+  ]);
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(verts, 3));
+  p.setTriangleCollider(geo);
+
+  // Test flat floor landing
+  const actor = { pos: new Vector3(0, 0.5, 0), vel: new Vector3(0, -5, 0), radius: 0.3, height: 1.36, grounded: false, surfSlide: true };
+  for (let i = 0; i < 20; i++) p.move(actor, 1 / 120);
+  assert.ok(actor.grounded, "Actor should land on flat floor");
+  assert.ok(Math.abs(actor.pos.y) < 0.05, `Actor should rest at y=0, got ${actor.pos.y}`);
+
+  // Test 45-deg surf ramp sliding across seam z=0 (must stay ungrounded & preserve forward Z speed)
+  const surfer = { pos: new Vector3(23.2, 3.0, -4), vel: new Vector3(-2.5, -2.5, 14), radius: 0.3, height: 1.36, grounded: false, surfSlide: true };
+  for (let i = 0; i < 60; i++) {
+    surfer.vel.y -= 15.24 * (1 / 120);
+    p.move(surfer, 1 / 120);
+  }
+  assert.equal(surfer.grounded, false, "Surfer must NOT become grounded on a 45-deg surf ramp");
+  assert.ok(surfer.onSurfSlope, "Surfer should detect surf slope");
+  assert.ok(surfer.vel.z > 13.5, `Surfer must keep forward speed across ramp seam, got vz=${surfer.vel.z}`);
+
+  // Test vertical wall does not lift actor upward or falsely ground
+  const waller = { pos: new Vector3(-4.5, 1.0, 0), vel: new Vector3(-8, 0, 0), radius: 0.3, height: 1.75, grounded: false, surfSlide: false };
+  p.move(waller, 1 / 60);
+  assert.equal(waller.grounded, false, "Vertical wall must not set grounded");
+  assert.ok(waller.pos.x >= -4.71, `Actor must stay outside wall x=-5+0.3, got ${waller.pos.x}`);
+  assert.ok(Math.abs(waller.pos.y - 1.0) < 0.02, `Vertical wall must not lift Y, got ${waller.pos.y}`);
+
+  // Test step-up over 0.28m stair
+  const stepper = { pos: new Vector3(4, 0, -3.5), vel: new Vector3(0, 0, -5), radius: 0.3, height: 1.75, grounded: true, surfSlide: false };
+  for (let i = 0; i < 30; i++) p.move(stepper, 1 / 120);
+  assert.ok(stepper.pos.z < -4.2 && stepper.pos.y >= 0.25, `Actor should step up 0.28m stair, got (${stepper.pos.x.toFixed(2)}, ${stepper.pos.y.toFixed(2)}, ${stepper.pos.z.toFixed(2)})`);
+});
+
+test("Surf and Bhop disable Dash, Grapple, and Glide", () => {
+  for (const mode of ["surf", "bhop"]) {
+    const r = getModeRules(mode);
+    assert.equal(r.noDash, true, `${mode} must disable dash`);
+    assert.equal(r.noGrapple, true, `${mode} must disable grapple`);
+    assert.equal(r.noGlide, true, `${mode} must disable glide`);
+    assert.equal(r.grappleRange, 0, `${mode} must have grappleRange=0`);
   }
 });
 

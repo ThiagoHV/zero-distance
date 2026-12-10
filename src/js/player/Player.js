@@ -12,6 +12,8 @@ export class Player {
     this.eye = new T.Vector3();
     this.hookPosition = new T.Vector3();
     this.hookDirection = new T.Vector3();
+    this._upCheckOrigin = new T.Vector3();
+    this._upDir = new T.Vector3(0, 1, 0);
     this.yaw = 0;
     this.pitch = 0;
     this.height = 1.75;
@@ -30,6 +32,12 @@ export class Player {
     this.hp = C.PLAYER_HEALTH;
     this.alive = true;
     this.grounded = false;
+    this.onSurfSlope = false;
+    this.surfNormal = null;
+    this.crouching = false;
+    this.crouchBlend = 0;
+    this._wantJump = false;
+    this._lastPushIdx = -1;
     this.coyote = 0;
     this.jumpBuffer = 0;
     this.dashCD = 0;
@@ -72,7 +80,7 @@ export class Player {
     const g = this.game,
       held = g.input.held("grapple");
     const modeRules = getModeRules(g.match?.mode);
-    if (modeRules.noGrapple) {
+    if (modeRules.noGrapple || !modeRules.grappleRange) {
       g.grappleReady = false;
       this.anchor = null;
       this.grappleState = "idle";
@@ -120,25 +128,23 @@ export class Player {
     if (this.grappleState === "attached") {
       this.pull.subVectors(this.anchor, this.eye);
       const dist = this.pull.length();
-      {
-        this.ropeLength = Math.max(
-          0,
-          this.ropeLength - dt * C.GRAPPLE_REEL_SPEED,
-        );
-        this.pull.normalize();
-        const radial = this.vel.dot(this.pull);
-        const tension = Math.max(
-          C.GRAPPLE_FORCE * 0.35,
-          Math.min(
-            C.GRAPPLE_FORCE * 1.6,
-            (dist - this.ropeLength) * C.GRAPPLE_STIFFNESS -
-              radial * C.GRAPPLE_DAMPING,
-          ),
-        );
-        this.vel.addScaledVector(this.pull, tension * dt);
-        this.vel.y += 7 * dt;
-        this.lastGrapple = g.time;
-      }
+      this.ropeLength = Math.max(
+        0,
+        this.ropeLength - dt * C.GRAPPLE_REEL_SPEED,
+      );
+      this.pull.normalize();
+      const radial = this.vel.dot(this.pull);
+      const tension = Math.max(
+        C.GRAPPLE_FORCE * 0.35,
+        Math.min(
+          C.GRAPPLE_FORCE * 1.6,
+          (dist - this.ropeLength) * C.GRAPPLE_STIFFNESS -
+            radial * C.GRAPPLE_DAMPING,
+        ),
+      );
+      this.vel.addScaledVector(this.pull, tension * dt);
+      this.vel.y += 7 * dt;
+      this.lastGrapple = g.time;
     }
     if (this.grappleState === "retracting") {
       this.pull.subVectors(this.eye, this.hookPosition);
@@ -149,6 +155,28 @@ export class Player {
         this.grappleState = "idle";
       } else this.hookPosition.addScaledVector(this.pull, travel / dist);
     }
+  }
+  _applyFriction(dt, friction, stopSpeed) {
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    if (speed < 1e-4) {
+      this.vel.x = 0;
+      this.vel.z = 0;
+      return;
+    }
+    const control = speed < stopSpeed ? stopSpeed : speed;
+    const drop = control * friction * dt;
+    const newSpeed = Math.max(0, speed - drop);
+    const scale = newSpeed / speed;
+    this.vel.x *= scale;
+    this.vel.z *= scale;
+  }
+  _accelerate(wishDir, wishSpeed, accel, dt) {
+    const curSpd = this.vel.x * wishDir.x + this.vel.z * wishDir.z;
+    const addSpd = wishSpeed - curSpd;
+    if (addSpd <= 0) return;
+    const accelSpd = Math.min(accel * wishSpeed * dt, addSpd);
+    this.vel.x += accelSpd * wishDir.x;
+    this.vel.z += accelSpd * wishDir.z;
   }
   update(dt) {
     const g = this.game,
@@ -181,90 +209,122 @@ export class Player {
     this.wish.set(0, 0, 0);
     const front = (i.held("forward") ? 1 : 0) - (i.held("back") ? 1 : 0),
       side = (i.held("right") ? 1 : 0) - (i.held("left") ? 1 : 0);
-    this.wish
-      .set(
-        this.forward.x * front + Math.cos(this.yaw) * side,
-        0,
-        this.forward.z * front - Math.sin(this.yaw) * side,
-      )
-      .normalize();
-    const speed =
-      (i.held("sprint") && !this.ads ? C.SPRINT_SPEED : C.PLAYER_SPEED) *
-      (g.weapon.melee ? 1.2 : WEAPONS[g.profile.data.weapon].mobility) *
-      (g.match?.upgrades?.speed || 1) *
-      (this.ads ? 0.6 : 1);
+    const hasWish = front !== 0 || side !== 0;
+    if (hasWish) {
+      this.wish
+        .set(
+          this.forward.x * front + Math.cos(this.yaw) * side,
+          0,
+          this.forward.z * front - Math.sin(this.yaw) * side,
+        )
+        .normalize();
+    }
+
     const modeRules = getModeRules(g.match?.mode);
     const isRealCs = !!g.world?.isRealCsCourse;
-    this.height = isRealCs ? 1.36 : 1.75;
-    this.radius = isRealCs ? 0.30 : 0.34;
-    const eyeHeight = isRealCs ? 1.22 : 1.6;
     const isSurfNow = !!(modeRules.surfSlide || g.world?.isSurfMap);
     const isBhopNow = !!(modeRules.autoBhop || g.world?.isBhopMap || g.world?.isSurfMap);
     const airStrafeNow = !!(modeRules.airStrafe || isRealCs || g.world?.isSurfMap || g.world?.isBhopMap);
     this.surfSlide = isSurfNow;
-    const autoBhopNow = !!(isBhopNow && i.held("jump") && this.grounded);
+
+    // CS Surf & Bhop: Ctrl acts as authentic CS Crouch instead of Glide
+    const wantCrouch = !!(isRealCs && modeRules.noGlide && i.held("glide"));
+    if (wantCrouch) {
+      this.crouching = true;
+    } else if (this.crouching) {
+      // Check headroom before standing back up
+      this._upCheckOrigin.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
+      const ceilHit = g.world.cast(this._upCheckOrigin, this._upDir, 0.52);
+      if (!ceilHit) this.crouching = false;
+    }
+    this.crouchBlend += ((this.crouching ? 1 : 0) - this.crouchBlend) * Math.min(1, dt * 16);
+    const standHeight = isRealCs ? 1.36 : 1.75;
+    const crouchHeight = 1.00;
+    this.height = this.crouching ? crouchHeight : standHeight;
+    this.radius = isRealCs ? 0.30 : 0.34;
+    const eyeHeight = isRealCs
+      ? 1.22 - this.crouchBlend * 0.34
+      : 1.6;
+
+    const normalSpeed =
+      (i.held("sprint") && !this.ads ? C.SPRINT_SPEED : C.PLAYER_SPEED) *
+      (g.weapon.melee ? 1.2 : WEAPONS[g.profile.data.weapon].mobility) *
+      (g.match?.upgrades?.speed || 1) *
+      (this.ads ? 0.6 : 1);
+    const csBaseSpeed = (g.weapon.melee ? 5.15 : 4.9) * (i.held("sprint") ? 1.12 : 1.0);
     const moveSpeed = isRealCs
-      ? (i.held("sprint") ? 6.4 : 5.2) * (g.weapon.melee ? 1.05 : 1.0)
-      : speed;
+      ? csBaseSpeed * (this.crouching && this.grounded ? 0.55 : 1.0)
+      : normalSpeed;
+
     this.dashTime = Math.max(0, this.dashTime - dt);
-    const accel = this.grounded && !autoBhopNow
-      ? this.dashTime > 0 || this.anchor || g.time < this.momentumUntil
-        ? 1.5
-        : (isRealCs ? 10 : 13)
-      : C.AIR_CONTROL;
-    if (!this.grounded && airStrafeNow && (front || side)) {
+    const autoBhopNow = !!(isBhopNow && i.held("jump") && this.grounded);
+
+    // Jump input & coyote
+    this.coyote = this.grounded ? C.COYOTE : Math.max(0, this.coyote - dt);
+    const jumpPressed = i.tap("jump") || (isBhopNow && i.held("jump"));
+    this.jumpBuffer = jumpPressed ? C.JUMP_BUFFER : Math.max(0, this.jumpBuffer - dt);
+    const willJump = this.jumpBuffer > 0 && this.coyote > 0;
+    this._wantJump = willJump || autoBhopNow;
+
+    if (this.grounded && !willJump && !autoBhopNow) {
+      const keepMomentum = this.dashTime > 0 || this.anchor || g.time < this.momentumUntil;
       if (isRealCs) {
-        // Authentic Source Engine AirAccelerate (sv_airaccelerate 150 surf / 110 bhop, wishCap = 30 u/s = 0.58 m/s)
-        const wishSpd = isSurfNow ? 0.62 : 0.68;
-        const airAccel = isSurfNow ? 160 : 110;
+        // Authentic Source Engine ground friction & acceleration
+        this._applyFriction(dt, 5.2, 1.55);
+        if (hasWish) this._accelerate(this.wish, moveSpeed, 10.0, dt);
+      } else {
+        // Crisp tactical FPS ground control (stops cleanly without ice slide; preserves dash/grapple momentum briefly)
+        this._applyFriction(dt, keepMomentum ? 1.8 : 8.5, 2.2);
+        if (hasWish) this._accelerate(this.wish, moveSpeed, keepMomentum ? 3.0 : 14.0, dt);
+      }
+    } else if (!this.grounded && hasWish) {
+      if (isRealCs || airStrafeNow) {
+        // Authentic Source Engine PM_AirAccelerate (sv_airaccelerate 150 surf / 120 bhop)
+        const wishCap = isSurfNow ? 0.60 : 0.68;
+        const airAccel = isSurfNow ? 150 : 120;
         const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
-        const addSpd = wishSpd - curSpd;
+        const addSpd = wishCap - curSpd;
         if (addSpd > 0) {
           const accelSpd = Math.min(airAccel * moveSpeed * dt, addSpd);
           this.vel.x += accelSpd * this.wish.x;
           this.vel.z += accelSpd * this.wish.z;
         }
       } else {
-        const wishSpd = this.onSurfSlope ? 5.2 : 3.6;
-        const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
-        const addSpd = wishSpd - curSpd;
-        if (addSpd > 0) {
-          const accelSpd = Math.min((this.onSurfSlope ? 150 : 125) * dt * wishSpd, addSpd);
-          this.vel.x += accelSpd * this.wish.x;
-          this.vel.z += accelSpd * this.wish.z;
-        }
-      }
-    } else {
-      for (const k of ["x", "z"]) {
-        if (this.grounded && !autoBhopNow) {
-          this.vel[k] +=
-            (this.wish[k] * moveSpeed - this.vel[k]) * Math.min(1, accel * dt);
-        } else if (front || side) {
-          this.vel[k] += this.wish[k] * accel * dt * 2;
-        }
-      }
-    }
-    const horizontal = Math.hypot(this.vel.x, this.vel.z);
-    const maxSpeed = isRealCs ? 68 : (airStrafeNow ? 44 : (this.anchor || g.time < this.momentumUntil ? 40 : 30));
-    if (horizontal > maxSpeed) {
-      this.vel.x *= maxSpeed / horizontal;
-      this.vel.z *= maxSpeed / horizontal;
-    }
-    this.coyote = this.grounded ? C.COYOTE : Math.max(0, this.coyote - dt);
-    this.jumpBuffer = (i.tap("jump") || (isBhopNow && i.held("jump")))
-      ? C.JUMP_BUFFER
-      : Math.max(0, this.jumpBuffer - dt);
-    if (this.jumpBuffer > 0 && this.coyote > 0) {
-      this.vel.y = isRealCs ? 5.85 : C.JUMP_FORCE;
-      if (isBhopNow && (front || side)) {
+        // Normal maps: responsive bounded air control (can steer/adjust in mid-air up to moveSpeed,
+        // NEVER phantom-accelerating to 30 m/s just from holding W in the air!)
         const curH = Math.hypot(this.vel.x, this.vel.z);
-        const cap = isRealCs ? 22 : 18.5;
-        if (curH < (isRealCs ? 6.5 : 9.5)) {
-          this.vel.x += this.wish.x * (isRealCs ? 0.9 : 1.4);
-          this.vel.z += this.wish.z * (isRealCs ? 0.9 : 1.4);
+        const airCap = Math.max(moveSpeed, curH);
+        const targetVx = this.wish.x * moveSpeed;
+        const targetVz = this.wish.z * moveSpeed;
+        const steer = Math.min(1, C.AIR_CONTROL * 0.65 * dt);
+        if (curH <= moveSpeed * 1.05) {
+          this.vel.x += (targetVx - this.vel.x) * steer;
+          this.vel.z += (targetVz - this.vel.z) * steer;
+        } else {
+          // Preserve high momentum from dash/grapple/jump pad while allowing gentle directional steering
+          this.vel.x += this.wish.x * moveSpeed * 1.6 * dt;
+          this.vel.z += this.wish.z * moveSpeed * 1.6 * dt;
+          const nextH = Math.hypot(this.vel.x, this.vel.z);
+          if (nextH > airCap) {
+            const sCap = airCap / nextH;
+            this.vel.x *= sCap;
+            this.vel.z *= sCap;
+          }
+        }
+      }
+    }
+
+    if (willJump) {
+      this.vel.y = isRealCs ? 5.82 : C.JUMP_FORCE;
+      if (isBhopNow && hasWish) {
+        const curH = Math.hypot(this.vel.x, this.vel.z);
+        const cap = isRealCs ? 20 : 18;
+        if (curH < (isRealCs ? 5.8 : 9.0)) {
+          this.vel.x += this.wish.x * (isRealCs ? 0.55 : 1.1);
+          this.vel.z += this.wish.z * (isRealCs ? 0.55 : 1.1);
         } else if (curH < cap) {
-          this.vel.x *= 1.035;
-          this.vel.z *= 1.035;
+          this.vel.x *= 1.022;
+          this.vel.z *= 1.022;
         }
       }
       this.coyote = 0;
@@ -273,6 +333,20 @@ export class Player {
       g.audio.play("jump");
       g.action("jump");
     }
+
+    const horizontal = Math.hypot(this.vel.x, this.vel.z);
+    const maxSpeed = isRealCs
+      ? 68
+      : airStrafeNow
+        ? 44
+        : this.anchor || g.time < this.momentumUntil || this.dashTime > 0
+          ? 38
+          : 28;
+    if (horizontal > maxSpeed) {
+      this.vel.x *= maxSpeed / horizontal;
+      this.vel.z *= maxSpeed / horizontal;
+    }
+
     this.dashCD = Math.max(0, this.dashCD - dt);
     this.grappleCD = Math.max(0, this.grappleCD - dt);
     this.padCD = Math.max(0, this.padCD - dt);
@@ -294,19 +368,38 @@ export class Player {
     g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
     g.camera.getWorldDirection(this.pull);
     this.updateGrapple(dt);
-    // Apply authentic CS trigger_push booster volumes when inside
+
+    // Apply authentic CS trigger_push booster volumes with full player AABB overlap (catches thin floor boosters!)
     if (g.world?.csPushes?.length) {
-      const px = this.pos.x, py = this.pos.y + this.height * 0.5, pz = this.pos.z;
+      const pMinX = this.pos.x - this.radius,
+        pMaxX = this.pos.x + this.radius;
+      const pMinY = this.pos.y,
+        pMaxY = this.pos.y + this.height;
+      const pMinZ = this.pos.z - this.radius,
+        pMaxZ = this.pos.z + this.radius;
       for (let pi = 0; pi < g.world.csPushes.length; pi++) {
         const pv = g.world.csPushes[pi];
-        if (px >= pv.minX && px <= pv.maxX && py >= pv.minY && py <= pv.maxY && pz >= pv.minZ && pz <= pv.maxZ) {
+        if (
+          pMaxX >= pv.minX &&
+          pMinX <= pv.maxX &&
+          pMaxY >= pv.minY &&
+          pMinY <= pv.maxY &&
+          pMaxZ >= pv.minZ &&
+          pMinZ <= pv.maxZ
+        ) {
           if (pv.once) {
             if (this._lastPushIdx !== pi) {
               this.vel.add(pv.push);
               this._lastPushIdx = pi;
             }
           } else {
-            this.vel.addScaledVector(pv.push, dt * 2.6);
+            const pLen = pv.push.length();
+            if (pLen > 1e-4) {
+              const along = this.vel.dot(pv.push) / pLen;
+              if (along < pLen * 1.15) {
+                this.vel.addScaledVector(pv.push, dt * 1.8);
+              }
+            }
           }
           if (pv.push.y > 1.5) this.grounded = false;
         } else if (this._lastPushIdx === pi) {
@@ -314,16 +407,34 @@ export class Player {
         }
       }
     }
-    this.gliding = i.held("glide") && !this.grounded && this.vel.y < 0 && !g.world.isVoidFall(this.pos);
+
+    this.gliding =
+      !modeRules.noGlide &&
+      i.held("glide") &&
+      !this.grounded &&
+      this.vel.y < 0 &&
+      !g.world.isVoidFall(this.pos);
     const baseGravity = isRealCs ? 15.24 : C.GRAVITY;
-    this.vel.y -= (this.gliding ? C.GLIDE_GRAVITY : baseGravity) * (g.match?.options.modifier === "lowGravity" ? 0.5 : 1) * dt;
+    const effGravity =
+      (this.gliding ? C.GLIDE_GRAVITY : baseGravity) *
+      (g.match?.options.modifier === "lowGravity" ? 0.5 : 1);
+
+    // Source Engine exact midpoint gravity (StartGravity -> Move -> FinishGravity)
+    this.vel.y -= effGravity * 0.5 * dt;
     if (this.gliding) {
       this.vel.y = Math.max(-C.GLIDE_SPEED, this.vel.y);
       g.action("glide");
     }
-    if (i.held("sprint") && (front || side)) g.action("sprint");
+    if (i.held("sprint") && hasWish) g.action("sprint");
+
     const wasGrounded = this.grounded;
     const impact = g.world.physics.move(this, dt);
+
+    if (!this.grounded) {
+      this.vel.y -= effGravity * 0.5 * dt;
+      if (this.gliding) this.vel.y = Math.max(-C.GLIDE_SPEED, this.vel.y);
+    }
+
     if (this.grounded && !wasGrounded && impact < -3) {
       this.landKick = Math.min(0.17, -impact * 0.008);
       g.audio.play("land", Math.min(1, -impact / 15));
@@ -337,7 +448,7 @@ export class Player {
       }
     }
     const rules = getModeRules(g.match?.mode);
-    if (this.hp < 100 && (rules.noFallDamage && g.match?.mode === "sandbox" || g.time - this.lastHurt > C.HEALTH_REGEN_DELAY))
+    if (this.hp < 100 && ((rules.noFallDamage && g.match?.mode === "sandbox") || g.time - this.lastHurt > C.HEALTH_REGEN_DELAY))
       this.hp = Math.min(100, this.hp + dt * (g.match?.mode === "sandbox" ? 80 : C.HEALTH_REGEN_RATE));
     if (this.grounded) {
       this.airDash = false;
@@ -348,7 +459,7 @@ export class Player {
     if (this.padCD <= 0)
       for (const p of g.world.pads)
         if (
-          (this.pos.x-p.x)*(this.pos.x-p.x)+(this.pos.z-p.z)*(this.pos.z-p.z) < (p.radius??1.7)*(p.radius??1.7) &&
+          (this.pos.x - p.x) * (this.pos.x - p.x) + (this.pos.z - p.z) * (this.pos.z - p.z) < (p.radius ?? 1.7) * (p.radius ?? 1.7) &&
           Math.abs(this.pos.y - p.y) < 1.1
         ) {
           if (p.directional) {
@@ -359,6 +470,7 @@ export class Player {
           this.padCD = 1;
           this.grounded = false;
           this.voidTime = 0;
+          this.momentumUntil = g.time + 0.85;
           g.audio.play("pad");
           g.toast(p.label || "JUMP PAD");
           break;
@@ -372,12 +484,24 @@ export class Player {
       this.gliding = false;
       if (this.voidTime >= g.world.voidSeconds) {
         if (isCourse(g.match)) {
-          const cpIdx = Math.max(0, (g.match.checkpoint || 0) - 1);
-          const back = g.match.checkpoint > 0 && g.world.checkpoints?.[cpIdx]
-            ? g.world.checkpoints[cpIdx].p.clone()
-            : (g.world.courseSpawn || g.world.spawns[0]).clone();
-          this.pos.copy(back);
-          this.vel.set(0, 0, 0);
+          if (g.world.isRealCsCourse) {
+            const st = g.world.csStages?.[g.match.currentStage || 0] || g.world.csStages?.[0];
+            const back = st?.dest || g.world.courseSpawn || g.world.spawns[0];
+            this.pos.copy(back);
+            this.vel.set(0, 0, 0);
+            this.yaw = st?.yaw ?? g.world.courseYaw ?? 0;
+            this.grounded = false;
+            this.onSurfSlope = false;
+            this.crouching = false;
+            this._lastPushIdx = -1;
+          } else {
+            const cpIdx = Math.max(0, (g.match.checkpoint || 0) - 1);
+            const back = g.match.checkpoint > 0 && g.world.checkpoints?.[cpIdx]
+              ? g.world.checkpoints[cpIdx].p.clone()
+              : (g.world.courseSpawn || g.world.spawns[0]).clone();
+            this.pos.copy(back);
+            this.vel.set(0, 0, 0);
+          }
           this.anchor = null;
           this.grappleState = "idle";
           this.voidTime = 0;

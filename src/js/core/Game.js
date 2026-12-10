@@ -342,14 +342,19 @@ void main(){
     return ready;
   }
   async setMenuPreview(mapId) {
+    if (this.running || this._startingMatch) return;
     const world=await this.loadMap(mapId);
-    if(world!==this.world)return;
+    if(world!==this.world || this.running || this._startingMatch)return;
     const preview=world.preview||world.meta.preview||{pos:[24,11,28],look:[0,4,0]};
     this.menuPreview={mapId:world.id};
     this.menuPreviewPos.set(...preview.pos);
     this.menuPreviewLook.set(...preview.look);
   }
   async start(options) {
+    this._startingMatch = true;
+    this.running = false;
+    this.paused = false;
+    this.ui?.stopHomeTimers?.();
     options = normalizeOptions({...options, weapon: options.weapon || this.profile.data.weapon});
     this.profile.data.weapon = options.weapon;
     this.random = seededRandom(options.seed);
@@ -377,6 +382,7 @@ void main(){
     this.player.pitch = 0;
     this.weapon.reset();
     this.prepareRound();
+    this._startingMatch = false;
     this.running = true;
     this.paused = false;
     this.accumulator = 0;
@@ -440,6 +446,11 @@ void main(){
     );
     if (a.isPlayer) {
       this.weapon.reset();
+      if (this.world.isRealCsCourse) {
+        const st = this.world.csStages?.[this.match?.currentStage || 0] || this.world.csStages?.[0];
+        if (st?.dest) this.player.pos.copy(st.dest);
+        this.player.yaw = st?.yaw ?? this.world.courseYaw ?? 0;
+      }
       this.player.pitch = 0;
       this.player.spawnAt = this.time;
       this.audio.play("respawn", 0.6);
@@ -576,6 +587,7 @@ void main(){
       );
   }
   menu() {
+    this._startingMatch = false;
     this.replay.stop(false); this.flow.reset(); this.weapon.knife.group.visible=false;
     this.running = false;
     this.paused = false;
@@ -622,11 +634,26 @@ void main(){
       }
       this.time += dt;
       if (this.match.phase !== "countdown") {
-        this.player.update(dt);
-        this.weapon.update(dt);
+        // Framerate-independent physics substeps (<= 1/120s) so jump height, surf, and bhop are identical at any FPS
+        const subSteps = Math.max(1, Math.min(6, Math.ceil(dt * 120)));
+        const subDt = dt / subSteps;
+        for (let sIdx = 0; sIdx < subSteps; sIdx++) {
+          this.player.update(subDt);
+          if (sIdx === 0) {
+            this.weapon.update(dt);
+            this.match.update(subDt);
+            // Clear one-shot mouse delta and key taps so subsequent substeps don't double-apply look or taps
+            this.input.dx = 0;
+            this.input.dy = 0;
+            this.input.pressed.clear();
+          } else {
+            this.match.update(subDt);
+          }
+        }
         for (const b of this.bots) b.update(dt);
+      } else {
+        this.match.update(dt);
       }
-      this.match.update(dt);
       this.flow.update(dt);
       this.replay.update(dt);
       this.effects.update(dt);

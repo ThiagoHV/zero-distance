@@ -174,7 +174,7 @@ export function dressArena(w) {
   w.detailGroup.add(w.dust);
 }
 export function animateArena(w, time, settings) {
-  for (const a of w.animated) {
+  for (const a of w.animated || []) {
     a.mesh.position.y =
       a.base + (a.type === "arrow" ? Math.sin(time * 2 + a.offset) * 0.12 : 0);
     if (a.type === "pad") a.mesh.rotation.z = time * 0.5;
@@ -183,6 +183,6 @@ export function animateArena(w, time, settings) {
       a.mesh.rotation.z = time * 0.25;
     }
   }
-  w.detailGroup.visible = settings.effects;
-  w.dust.rotation.y = Math.sin(time * 0.025) * 0.08;
+  if (w.detailGroup) w.detailGroup.visible = settings.effects;
+  if (w.dust) w.dust.rotation.y = Math.sin(time * 0.025) * 0.08;
 }

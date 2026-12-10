@@ -20,6 +20,8 @@ export class Skybreak {
     this.nodes = [];
     this.spawns = [];
     this.decor = [];
+    this.animated = [];
+    this.mapAnimated = [];
     this.sharedGeo = new T.BoxGeometry(1, 1, 1);
     this.materials = new Map();
     this.ray = new T.Raycaster();
@@ -69,7 +71,7 @@ export class Skybreak {
   update(time, settings) {
     if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
     else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
-    else animateArena(this, time, settings);
+    else if (!SURF_BHOP_MAP_IDS.includes(this.id)) animateArena(this, time, settings);
     animateMapScenery(this, time);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {

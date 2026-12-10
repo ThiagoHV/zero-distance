@@ -577,6 +577,8 @@ void main(){
     this.replay.stop(false); this.flow.reset(); this.weapon.knife.group.visible=false;
     this.running = false;
     this.paused = false;
+    this.match = null;
+    this.ui.h.hidden = true;
     this.audio.environment(false);
     document.exitPointerLock?.();
     this.rope.visible = false;

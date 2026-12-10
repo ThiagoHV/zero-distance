@@ -132,7 +132,7 @@ export function buildSurfNebula(w) {
 
   // Spawn & Stage 0 Platform
   addStagePad(w, collisionGeos, 0, 32, -96, 16, 16, stageMat, 0x64d8ff);
-  addSign(w, 0, 36.5, -88, "SURF NEBULA", "SEGURE A OU D NA RAMPA 45° · VIRE SUAVE O MOUSE", "#64d8ff", 0, 12);
+  addSign(w, 0, 36.5, -88, "SURF NEBULA", "SEGURE A OU D NA RAMPA 45° · VIRE SUAVE O MOUSE", "#64d8ff", Math.PI, 12);
 
   // 5 Giant smooth 45-degree ramps with clean flat Stage Pads BETWEEN ramps (never overlapping!)
   const segments = [
@@ -158,7 +158,7 @@ export function buildSurfNebula(w) {
     }
   }
 
-  addSign(w, 0, -18, 270, "CHEGADA!", "SURF NEBULA COMPLETA", "#ffd166", 0, 13);
+  addSign(w, 0, -18, 270, "CHEGADA!", "SURF NEBULA COMPLETA", "#ffd166", Math.PI, 13);
 
   finalizeCourseCollision(w, collisionGeos);
 

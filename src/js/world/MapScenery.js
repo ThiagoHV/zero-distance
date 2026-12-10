@@ -979,6 +979,14 @@ const SCENERY_BUILDERS = {
   foundry: buildFoundryScenery,
   outpost: buildOutpostScenery,
   badlands: buildBadlandsScenery,
+  surf_nebula: (w, group, b) => {
+    buildMeridianScenery(w, group, { ...b, rx: 140, rz: 140, outerR: 200 });
+    addParticles(w, group, { count: 300, radius: 160, minY: -25, maxY: 45, color: 0x64d8ff, size: 0.55, mode: "float", speed: 1.4, seed: 1313 });
+  },
+  bhop_hyperion: (w, group, b) => {
+    buildSkybreakScenery(w, group);
+    addParticles(w, group, { count: 280, radius: 140, minY: -5, maxY: 42, color: 0xffd166, size: 0.5, mode: "rise", speed: 1.5, seed: 1414 });
+  },
 };
 
 export function attachMapScenery(w, id, visualRoot = null) {
@@ -993,7 +1001,7 @@ export function attachMapScenery(w, id, visualRoot = null) {
   w.sceneryGroup = group;
 
   const bounds = getBounds(w, visualRoot);
-  addArenaArchitecturalFrame(w, group, id, bounds);
+  if (id !== "surf_nebula" && id !== "bhop_hyperion") addArenaArchitecturalFrame(w, group, id, bounds);
   const fn = SCENERY_BUILDERS[id];
   if (fn) fn(w, group, bounds);
 }

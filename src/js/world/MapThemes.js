@@ -104,6 +104,18 @@ export const MAP_THEMES = Object.freeze({
     cover: { style: 'rustedSteel', base: '#543c33', alt: '#402d26', line: '#d97a54', rough: 0.74, metal: 0.22 },
     accentMat: { style: 'templeMasonry', base: '#784732', alt: '#5e3625', line: '#eba07a', rough: 0.84, metal: 0.06 },
   },
+  surf_nebula: {
+    badge: 'SURF 45° ORBITAL',
+    accent: '#64d8ff',
+    gradient: 'linear-gradient(135deg, #061229 0%, #15366b 55%, #2768b3 100%)',
+    hull: { style: 'techTiles', base: '#213452', alt: '#18263d', line: '#64d8ff', rough: 0.35, metal: 0.6 },
+  },
+  bhop_hyperion: {
+    badge: 'BHOP HYPERION',
+    accent: '#ffd166',
+    gradient: 'linear-gradient(135deg, #16102e 0%, #372569 55%, #6b499c 100%)',
+    hull: { style: 'armorPlate', base: '#2b2447', alt: '#1f1936', line: '#ffd166', rough: 0.42, metal: 0.55 },
+  },
 });
 
 const pbrSetCache = new Map();

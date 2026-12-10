@@ -37,8 +37,8 @@ test("Default round duration is 15 minutes (900 seconds)", () => {
   assert.equal(opts.minutes, 15);
 });
 
-test("All 12 maps have bespoke visual themes and PBR surface configurations", () => {
-  assert.equal(MAP_IDS.length, 12);
+test("All 14 maps have bespoke visual themes and PBR surface configurations", () => {
+  assert.equal(MAP_IDS.length, 14);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);

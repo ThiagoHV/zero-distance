@@ -196,12 +196,14 @@ export class UI {
       competitive:["RANKED LOCAL","Bots calibrados pelo seu MMR e votação oficial de mapa no lobby.","RANKED"],
       sandbox:["ARENA LIVRE","Explore os mapas remodelados, teste armas e treine movimentação (15 min/sessão).","LIVRE"],
       training:["LABORATÓRIO DE MIRA","Sete padrões de alvos dinâmicos para refinar flicks e tracking.","TREINO"],
-      movement:["CORRIDA FANTASMA","Circuito de velocidade pura contra o fantasma do seu recorde.","TREINO"],
+      movement:["CORRIDA FANTASMA","Circuito de velocidade pura com Grapple turbo (36m) contra seu fantasma.","TREINO"],
+      surf:["SURFING 45°","Deslize pelas rampas prismáticas 45° com física real de air-strafe!","SURF"],
+      bhop:["BUNNY HOP","Segure Espaço para auto-bhop e ganhe velocidade extrema no air-strafe!","BHOP"],
       challenges:["DESAFIOS RÁPIDOS","Objetivos intensos com código de semente compartilhável.","TREINO"],
-      survival:["SOBREVIVÊNCIA","Ondas progressivas de inimigos com upgrades táticos entre rounds.","ESPECIAL"],
-      hunt:["CAÇADA","Contra o relógio: cada abate e headshot devolve segundos vitais.","ESPECIAL"],
+      survival:["SOBREVIVÊNCIA","Ondas progressivas com roubo de vida (+22 HP/kill) e upgrades.","ESPECIAL"],
+      hunt:["CAÇADA","Contra o relógio: kills, headshots e facas devolvem segundos vitais.","ESPECIAL"],
     };
-    const groups=[["MODOS DE COMBATE",["casual","deathmatch","duel","competitive"]],["TREINO & MOVIMENTO",["sandbox","training","movement","challenges"]],["OPERAÇÕES ESPECIAIS",["survival","hunt"]]];
+    const groups=[["MODOS DE COMBATE",["casual","deathmatch","duel","competitive"]],["TREINO & FLOW",["sandbox","training","movement","surf","bhop","challenges"]],["OPERAÇÕES ESPECIAIS",["survival","hunt"]]];
     const modeCards=groups.map(([group,ids])=>`<div class="mode-section"><div class="mode-section-title">${group}</div><div class="mode-grid">${ids.map(id=>`<button class="mode ${mode===id?"selected":""}" data-mode="${id}"><small>${modeInfo[id][2]}</small><strong>${MODES[id]}</strong><p>${modeInfo[id][1]}</p><span>↗</span></button>`).join("")}</div></div>`).join("");
 
     const mapBrowser = `
@@ -233,11 +235,11 @@ export class UI {
         }
       </div>`;
 
-    const botDisabled=["duel","training","movement"].includes(mode);
-    const showBots=!["movement","training"].includes(mode);
+    const botDisabled=["duel","training","movement","surf","bhop"].includes(mode);
+    const showBots=!["movement","training","surf","bhop"].includes(mode);
     const showScore=["casual","deathmatch","duel","competitive"].includes(mode);
-    const showMinutes=!["movement","challenges","hunt","survival"].includes(mode);
-    const showDifficulty=!["movement"].includes(mode);
+    const showMinutes=!["movement","surf","bhop","challenges","hunt","survival"].includes(mode);
+    const showDifficulty=!["movement","surf","bhop"].includes(mode);
     const showModifier=mode!=="competitive";
     const warm=["casual","deathmatch","duel","competitive","survival","hunt"].includes(mode);
     const specific=mode==="challenges"
@@ -282,7 +284,14 @@ export class UI {
     );
     this.button("lobby-open-arsenal", () => this.loadout("sniper"));
     this.button("toggle-vote-mode", () => { this.options.useVote = !this.options.useVote; this.play(); });
-    this.el.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{this.options.mode=b.dataset.mode;this.play();});
+    this.el.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{
+      const nextMode=b.dataset.mode;
+      this.options.mode=nextMode;
+      if(nextMode==="surf")this.options.map="surf_nebula";
+      else if(nextMode==="bhop")this.options.map="bhop_hyperion";
+      else if(this.options.map==="surf_nebula"||this.options.map==="bhop_hyperion")this.options.map="skybreak";
+      this.play();
+    });
     this.el.querySelectorAll("[data-select-map]").forEach(b=>b.onclick=()=>{this.options.map=resolveMapId(b.dataset.selectMap);this.options.useVote=false;this.play();});
     for(const id of ["difficulty","bots","score","minutes"]){
       const node=this.el.querySelector("#"+id);if(!node)continue;

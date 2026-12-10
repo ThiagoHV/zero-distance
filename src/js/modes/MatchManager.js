@@ -235,7 +235,7 @@ export class MatchManager {
       this.mode === "duel"
         ? this.rounds[0] > this.rounds[1]
         : g.player.kills > Math.max(0, ...g.bots.map((b) => b.kills));
-    if (["training", "movement", "sandbox"].includes(this.mode)) win = true;
+    if (["training", "movement", "surf", "bhop", "sandbox"].includes(this.mode)) win = true;
     if (this.mode === "challenges") win = this.success;
     if (aborted) win = false;
     const margin = g.player.kills - Math.max(0, ...g.bots.map((b) => b.kills));

@@ -15,7 +15,9 @@ export const MODE_RULES = Object.freeze({
   competitive: { warmup: 12, respawn: 2.5, grappleRange: 18, grappleCD: 1.8, dashCD: 2.0, noFallDamage: false, infiniteReserve: false, healOnKill: 0,  ammoOnKill: 0, courseAnyAction: false },
   sandbox:     { warmup: 0,  respawn: 0.4, grappleRange: 38, grappleCD: 0.3, dashCD: 0.45, noFallDamage: true, infiniteReserve: true,  healOnKill: 0,  ammoOnKill: 0, courseAnyAction: true },
   training:    { warmup: 0,  respawn: 0.5, grappleRange: 24, grappleCD: 0.8, dashCD: 1.0, noFallDamage: true,  infiniteReserve: true,  healOnKill: 0,  ammoOnKill: 0, courseAnyAction: false },
-  movement:    { warmup: 0,  respawn: 0.5, grappleRange: 36, grappleCD: 0.4, dashCD: 0.65, noFallDamage: true, infiniteReserve: true,  healOnKill: 0,  ammoOnKill: 0, courseAnyAction: true },
+  movement:    { warmup: 0,  respawn: 0.5, grappleRange: 36, grappleCD: 0.4, dashCD: 0.65, noFallDamage: true, infiniteReserve: true,  healOnKill: 0,  ammoOnKill: 0, courseAnyAction: true, autoBhop: false, airStrafe: false, surfSlide: false },
+  surf:        { warmup: 0,  respawn: 0.1, grappleRange: 28, grappleCD: 0.6, dashCD: 1.0, noFallDamage: true, infiniteReserve: true,  healOnKill: 0,  ammoOnKill: 0, courseAnyAction: true, autoBhop: true,  airStrafe: true,  surfSlide: true },
+  bhop:        { warmup: 0,  respawn: 0.1, grappleRange: 24, grappleCD: 0.8, dashCD: 0.9, noFallDamage: true, infiniteReserve: true,  healOnKill: 0,  ammoOnKill: 0, courseAnyAction: true, autoBhop: true,  airStrafe: true,  surfSlide: false },
   challenges:  { warmup: 0,  respawn: 1.2, grappleRange: 26, grappleCD: 0.9, dashCD: 1.1, noFallDamage: true,  infiniteReserve: false, healOnKill: 10, ammoOnKill: 1, courseAnyAction: true },
   survival:    { warmup: 6,  respawn: 2.0, grappleRange: 20, grappleCD: 1.4, dashCD: 1.6, noFallDamage: false, infiniteReserve: false, healOnKill: 22, ammoOnKill: 1, courseAnyAction: false },
   hunt:        { warmup: 5,  respawn: 1.0, grappleRange: 24, grappleCD: 1.0, dashCD: 1.2, noFallDamage: true,  infiniteReserve: false, healOnKill: 12, ammoOnKill: 2, courseAnyAction: false },
@@ -42,5 +44,5 @@ export function seededRandom(seed) {
   let state=seed>>>0;
   return () => { state += 0x6D2B79F5; let t=state; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; };
 }
-export const isCourse = m => m.mode === 'movement' || (m.mode === 'challenges' && m.options.challenge === 'sprint');
+export const isCourse = m => m.mode === 'movement' || m.mode === 'surf' || m.mode === 'bhop' || (m.mode === 'challenges' && m.options.challenge === 'sprint');
 export const isTargets = m => m.mode === 'training' || (m.mode === 'challenges' && !isCourse(m));

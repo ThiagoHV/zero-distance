@@ -62,7 +62,7 @@ class TriangleSpatialCollider {
     }
     return found?{point:this._bestPoint.clone(),distance:best,normal:this._bestNormal.clone(),object:null}:null;
   }
-  resolveCapsule(pos,r,height,vel){
+  resolveCapsule(pos,r,height,vel,surfSlide=false){
     const minX=pos.x-r-.03,maxX=pos.x+r+.03,minZ=pos.z-r-.03,maxZ=pos.z+r+.03;
     const ids=[...this.query(minX,maxX,minZ,maxZ)];
     let grounded=false,ceiling=false,correctionY=0;
@@ -82,7 +82,12 @@ class TriangleSpatialCollider {
           const d2=this._normal.lengthSq();
           if(d2>=r*r||d2<1e-12)continue;
           const d=Math.sqrt(d2),depth=r-d+1e-5;this._normal.multiplyScalar(1/d);
-          if(this._normal.y>.52){
+          const isSurfSlope=surfSlide&&this._normal.y>.35&&this._normal.y<.82;
+          if(isSurfSlope){
+            // Surf ramp (45 deg): slide smoothly along the angled plane without grounding
+            pos.addScaledVector(this._normal,depth);
+            const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
+          }else if(this._normal.y>.52){
             // Walkable floor/ramp: push purely vertically so uphill movement isn't pushed backward
             // and keep horizontal velocity intact.
             pos.y+=depth/this._normal.y;
@@ -183,7 +188,7 @@ export class Physics {
     let landed=0;const wasGrounded=a.grounded;a.grounded=false;
     for(let i=0;i<steps;i++){
       const vy=a.vel.y,previousY=a.pos.y;a.pos.addScaledVector(a.vel,h);
-      const hit=this.triangleCollider.resolveCapsule(a.pos,r,height,a.vel);
+      const hit=this.triangleCollider.resolveCapsule(a.pos,r,height,a.vel,!!a.surfSlide);
       if(hit.grounded&&vy<=0){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
       if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
       const slopeY=this.slopeHeightAt(a.pos,r);

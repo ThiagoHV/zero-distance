@@ -1,6 +1,6 @@
 import * as T from "../../vendor/three.module.js";
 import { CONFIG as C, WEAPONS } from "../config.js";
-import { getModeRules } from "../systems/Rules.js";
+import { getModeRules, isCourse } from "../systems/Rules.js";
 export class Player {
   constructor(game) {
     this.game = game;
@@ -183,28 +183,43 @@ export class Player {
       (g.weapon.melee ? 1.2 : WEAPONS[g.profile.data.weapon].mobility) *
       (g.match?.upgrades?.speed || 1) *
       (this.ads ? 0.6 : 1);
+    const modeRules = getModeRules(g.match?.mode);
+    this.surfSlide = !!modeRules.surfSlide;
+    const autoBhopNow = !!(modeRules.autoBhop && i.held("jump") && this.grounded);
     this.dashTime = Math.max(0, this.dashTime - dt);
-    const accel = this.grounded
+    const accel = this.grounded && !autoBhopNow
       ? this.dashTime > 0 || this.anchor || g.time < this.momentumUntil
         ? 1.5
         : 13
       : C.AIR_CONTROL;
-    for (const k of ["x", "z"]) {
-      if (this.grounded) {
-        this.vel[k] +=
-          (this.wish[k] * speed - this.vel[k]) * Math.min(1, accel * dt);
-      } else if (front || side) {
-        this.vel[k] += this.wish[k] * accel * dt * 2;
+    if (!this.grounded && modeRules.airStrafe && (front || side)) {
+      // Source-style air-strafe acceleration: strafing while turning builds clean surf/bhop speed
+      const wishSpd = 3.2;
+      const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
+      const addSpd = wishSpd - curSpd;
+      if (addSpd > 0) {
+        const accelSpd = Math.min(120 * dt * wishSpd, addSpd);
+        this.vel.x += accelSpd * this.wish.x;
+        this.vel.z += accelSpd * this.wish.z;
+      }
+    } else {
+      for (const k of ["x", "z"]) {
+        if (this.grounded && !autoBhopNow) {
+          this.vel[k] +=
+            (this.wish[k] * speed - this.vel[k]) * Math.min(1, accel * dt);
+        } else if (front || side) {
+          this.vel[k] += this.wish[k] * accel * dt * 2;
+        }
       }
     }
     const horizontal = Math.hypot(this.vel.x, this.vel.z);
-    const maxSpeed = this.anchor || g.time < this.momentumUntil ? 40 : 30;
+    const maxSpeed = modeRules.airStrafe ? 44 : (this.anchor || g.time < this.momentumUntil ? 40 : 30);
     if (horizontal > maxSpeed) {
       this.vel.x *= maxSpeed / horizontal;
       this.vel.z *= maxSpeed / horizontal;
     }
     this.coyote = this.grounded ? C.COYOTE : Math.max(0, this.coyote - dt);
-    this.jumpBuffer = i.tap("jump")
+    this.jumpBuffer = (i.tap("jump") || (modeRules.autoBhop && i.held("jump")))
       ? C.JUMP_BUFFER
       : Math.max(0, this.jumpBuffer - dt);
     if (this.jumpBuffer > 0 && this.coyote > 0) {
@@ -292,6 +307,20 @@ export class Player {
       this.voidTime += dt;
       this.gliding = false;
       if (this.voidTime >= g.world.voidSeconds) {
+        if (isCourse(g.match)) {
+          const cpIdx = Math.max(0, (g.match.checkpoint || 0) - 1);
+          const back = g.match.checkpoint > 0 && g.world.checkpoints?.[cpIdx]
+            ? g.world.checkpoints[cpIdx].p.clone()
+            : (g.world.courseSpawn || g.world.spawns[0]).clone();
+          this.pos.copy(back);
+          this.vel.set(0, 0, 0);
+          this.anchor = null;
+          this.grappleState = "idle";
+          this.voidTime = 0;
+          g.audio.play("respawn", 0.45);
+          g.toast("VOLTA AO CHECKPOINT");
+          return;
+        }
         g.damage(this, 1000, null, "void", 0);
         return;
       }

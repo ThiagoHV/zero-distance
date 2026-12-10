@@ -6,6 +6,7 @@ import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
 import { buildOpenFireMap, animateOpenFireMap, OPENFIRE_MAP_IDS } from "./OpenFireMaps.js";
 import { buildIonfallMap, animateIonfallMap, IONFALL_MAP_IDS } from "./IonfallMaps.js";
+import { buildSurfBhopMap, SURF_BHOP_MAP_IDS } from "./SurfBhopMaps.js";
 export class Skybreak {
   constructor(scene, mapId = "skybreak") {
     this.scene = scene;
@@ -36,6 +37,9 @@ export class Skybreak {
       buildOpenFireMap(this, this.id);
     } else if (IONFALL_MAP_IDS.includes(this.id)) {
       buildIonfallMap(this, this.id);
+    } else if (SURF_BHOP_MAP_IDS.includes(this.id)) {
+      buildSurfBhopMap(this, this.id);
+      attachMapScenery(this, this.id);
     } else {
       this.build();
       addTraversal(this);

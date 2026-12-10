@@ -13,6 +13,8 @@ import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
 import { normalizeOptions } from "../js/systems/Rules.js";
 import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
+import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
+import { Group } from "../vendor/three.module.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -150,4 +152,37 @@ test("Legacy knife IDs migrate cleanly", () => {
   assert.equal(resolveKnifeId("tactical"), "tactical");
   assert.equal(resolveKnifeId("tanto"), "tactical");
   assert.equal(resolveKnifeId("unknown"), "tactical");
+});
+
+test("All 12 map scenery builders & animations execute cleanly without errors", () => {
+  const prevDoc = globalThis.document;
+  const noop = () => {};
+  const grad = () => ({ addColorStop: noop });
+  globalThis.document = {
+    createElement: () => ({
+      width: 64,
+      height: 64,
+      getContext: () => ({
+        fillStyle: "",
+        strokeStyle: "",
+        lineWidth: 1,
+        font: "",
+        fillRect: noop,
+        strokeRect: noop,
+        fillText: noop,
+        createRadialGradient: grad,
+      }),
+    }),
+  };
+  try {
+    for (const id of Object.keys(MAP_THEMES)) {
+      const world = { root: new Group(), aiBounds: { x: 48, z: 48 }, detailTextures: [] };
+      attachMapScenery(world, id, null);
+      assert.ok(world.sceneryGroup, `${id} should attach sceneryGroup`);
+      assert.ok(world.sceneryGroup.children.length > 0, `${id} sceneryGroup should have 3D objects`);
+      animateMapScenery(world, 1.5);
+    }
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });

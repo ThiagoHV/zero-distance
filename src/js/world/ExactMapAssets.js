@@ -2,6 +2,7 @@ import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../../vendor/BufferGeometryUtils.js";
 import { applyExactMapTheme } from "./MapThemes.js";
+import { attachMapScenery } from "./MapScenery.js";
 
 const ASSET_BASE=new URL("../../assets/exact/maps/",import.meta.url).href;
 const DIRECT=Object.freeze({
@@ -539,6 +540,7 @@ export function attachExactMap(w,id,{openfireCollision=false,externalCollision=f
     if(openfireCollision)registerOpenFireCollision(w,root,id);
     if(externalCollision)configureExternal(w,root,id);
     if(id==="spire"||id==="foundry")registerIonfallRampCollision(w,root,id);
+    attachMapScenery(w,id,root);
     return root;
   });
   w.ready=Promise.all([w.ready||Promise.resolve(),task]).then(()=>w);return task;

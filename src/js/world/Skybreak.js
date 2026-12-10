@@ -1,6 +1,7 @@
 import { addTraversal } from "./Traversal.js";
 import * as T from "../../vendor/three.module.js";
 import { dressArena, animateArena } from "./ArtDirection.js";
+import { attachMapScenery, animateMapScenery } from "./MapScenery.js";
 import { Physics } from "../core/Physics.js";
 import { MAPS, resolveMapId } from "./MapCatalog.js";
 import { buildOpenFireMap, animateOpenFireMap, OPENFIRE_MAP_IDS } from "./OpenFireMaps.js";
@@ -39,6 +40,7 @@ export class Skybreak {
       this.build();
       addTraversal(this);
       dressArena(this);
+      attachMapScenery(this, this.id);
     }
     this.trainingSpawn ||= new T.Vector3(24, 0.1, 31);
     this.trainingYaw ??= 0;
@@ -62,6 +64,7 @@ export class Skybreak {
     if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
     else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
     else animateArena(this, time, settings);
+    animateMapScenery(this, time);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {
     const p = new T.Vector3(x, y, z);

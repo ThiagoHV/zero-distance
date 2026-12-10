@@ -983,13 +983,19 @@ const SCENERY_BUILDERS = {
   foundry: buildFoundryScenery,
   outpost: buildOutpostScenery,
   badlands: buildBadlandsScenery,
-  surf_nebula: (w, group, b) => {
-    buildMeridianScenery(w, group, { ...b, rx: 140, rz: 140, outerR: 200 });
-    addParticles(w, group, { count: 300, radius: 160, minY: -25, maxY: 45, color: 0x64d8ff, size: 0.55, mode: "float", speed: 1.4, seed: 1313 });
+  surf_nebula: (w, group) => {
+    addParticles(w, group, { count: 90, radius: 70, minY: -10, maxY: 36, color: 0x64d8ff, size: 0.45, mode: "float", speed: 1.0, seed: 1313 });
   },
-  bhop_hyperion: (w, group, b) => {
-    buildSkybreakScenery(w, group);
-    addParticles(w, group, { count: 280, radius: 140, minY: -5, maxY: 42, color: 0xffd166, size: 0.5, mode: "rise", speed: 1.5, seed: 1414 });
+  surf_mesa_chill: (w, group) => {
+    addMesaRing(group, 18, 160, 260, -25, 40, 85, 0x9c4830, 1515);
+    addParticles(w, group, { count: 110, radius: 120, minY: 0, maxY: 110, color: 0xffc278, size: 0.5, mode: "float", speed: 1.4, seed: 1516 });
+  },
+  bhop_hyperion: (w, group) => {
+    addParticles(w, group, { count: 90, radius: 70, minY: 0, maxY: 32, color: 0xffd166, size: 0.45, mode: "rise", speed: 1.1, seed: 1414 });
+  },
+  bhop_forest_chill: (w, group) => {
+    addPineTrees(group, 28, 85, 165, 2, false, 1616);
+    addParticles(w, group, { count: 100, radius: 100, minY: 4, maxY: 32, color: 0xd8ffd4, size: 0.42, mode: "float", speed: 1.0, seed: 1617 });
   },
 };
 
@@ -1005,7 +1011,7 @@ export function attachMapScenery(w, id, visualRoot = null) {
   w.sceneryGroup = group;
 
   const bounds = getBounds(w, visualRoot);
-  if (id !== "surf_nebula" && id !== "bhop_hyperion") addArenaArchitecturalFrame(w, group, id, bounds);
+  if (!["surf_nebula", "surf_mesa_chill", "bhop_hyperion", "bhop_forest_chill"].includes(id)) addArenaArchitecturalFrame(w, group, id, bounds);
   const fn = SCENERY_BUILDERS[id];
   if (fn) fn(w, group, bounds);
 }

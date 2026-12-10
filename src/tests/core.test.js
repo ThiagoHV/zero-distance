@@ -13,6 +13,7 @@ import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
 import { normalizeOptions } from "../js/systems/Rules.js";
 import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
+import { getMapPreviewUrl } from "../js/ui/MapPreviews.js";
 import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
 import { buildSurfBhopMap } from "../js/world/SurfBhopMaps.js";
 import { Physics } from "../js/core/Physics.js";
@@ -39,11 +40,13 @@ test("Default round duration is 15 minutes (900 seconds)", () => {
   assert.equal(opts.minutes, 15);
 });
 
-test("All 14 maps have bespoke visual themes and PBR surface configurations", () => {
-  assert.equal(MAP_IDS.length, 14);
+test("All 16 maps have bespoke visual themes and PBR surface configurations", () => {
+  assert.equal(MAP_IDS.length, 16);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
+    const preview = getMapPreviewUrl(id);
+    assert.ok(typeof preview === "string" && preview.startsWith("data:image/svg+xml"), `Missing preview for ${id}`);
   }
 });
 
@@ -175,6 +178,8 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
         beginPath: noop,
         moveTo: noop,
         lineTo: noop,
+        closePath: noop,
+        fill: noop,
         stroke: noop,
         createRadialGradient: grad,
       }),
@@ -188,12 +193,13 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
       assert.ok(world.sceneryGroup.children.length > 0, `${id} sceneryGroup should have 3D objects`);
       animateMapScenery(world, 1.5);
     }
-    for (const courseId of ["surf_nebula", "bhop_hyperion"]) {
+    for (const courseId of ["surf_nebula", "surf_mesa_chill", "bhop_hyperion", "bhop_forest_chill"]) {
       const world = { root: new Group(), surfaces: [], pads: [], nodes: [], physics: new Physics(), detailTextures: [], pad(x, y, z, vx, vy, vz, label, target) { return { x, y, z, vx, vy, vz, label, target }; }, node() {} };
       buildSurfBhopMap(world, courseId);
       assert.ok(world.physics.triangleCollider, `${courseId} must build triangleCollider`);
-      assert.equal(world.stageZones.length, 8, `${courseId} must have 8 themed stages`);
-      assert.equal(world.teleporters.length, 8, `${courseId} must have 8 teleporters`);
+      const expectedStages = (courseId === "surf_nebula" || courseId === "bhop_hyperion") ? 16 : 1;
+      assert.equal(world.stageZones.length, expectedStages, `${courseId} must have ${expectedStages} themed stageZones`);
+      assert.equal(world.teleporters.length, expectedStages, `${courseId} must have ${expectedStages} teleporters`);
       for (const tp of world.teleporters) {
         const hitPortal = world.physics.raycast(tp.from.clone(), new Vector3(0, -1, 0), 5);
         assert.ok(hitPortal && hitPortal.normal.y > 0.85, `${courseId} portal ${tp.label} must sit above flat deck`);

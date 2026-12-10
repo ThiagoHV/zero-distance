@@ -129,7 +129,7 @@ export class MatchManager {
           }
         }
         const zone = g.world.stageZones?.[this.currentStage];
-        if (zone && p.pos.y < zone.fallY) {
+        if (zone && (p.pos.y < zone.fallY || g.input.tap("reload"))) {
           p.pos.copy(zone.respawn);
           p.vel.set(0, 0, 0);
           p.yaw = zone.yaw;
@@ -168,7 +168,7 @@ export class MatchManager {
       }
       return;
     }
-    if (!["challenges"].includes(this.mode)) {
+    if (!["challenges", "surf", "bhop"].includes(this.mode)) {
       if (
         this.time >= this.duration ||
         (!["duel", "sandbox", "training"].includes(this.mode) &&

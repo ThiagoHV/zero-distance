@@ -105,16 +105,28 @@ export const MAP_THEMES = Object.freeze({
     accentMat: { style: 'templeMasonry', base: '#784732', alt: '#5e3625', line: '#eba07a', rough: 0.84, metal: 0.06 },
   },
   surf_nebula: {
-    badge: 'SURF 45° ORBITAL',
+    badge: 'SURF 16 FASES',
     accent: '#64d8ff',
     gradient: 'linear-gradient(135deg, #061229 0%, #15366b 55%, #2768b3 100%)',
     hull: { style: 'techTiles', base: '#213452', alt: '#18263d', line: '#64d8ff', rough: 0.35, metal: 0.6 },
   },
   bhop_hyperion: {
-    badge: 'BHOP HYPERION',
+    badge: 'BHOP 16 FASES',
     accent: '#ffd166',
     gradient: 'linear-gradient(135deg, #16102e 0%, #372569 55%, #6b499c 100%)',
     hull: { style: 'armorPlate', base: '#2b2447', alt: '#1f1936', line: '#ffd166', rough: 0.42, metal: 0.55 },
+  },
+  surf_mesa_chill: {
+    badge: 'SURF MESA CHILL',
+    accent: '#ffa63d',
+    gradient: 'linear-gradient(135deg, #2e150c 0%, #75361d 55%, #c26438 100%)',
+    hull: { style: 'stoneBlocks', base: '#8c4e35', alt: '#703d29', line: '#ffa63d', rough: 0.7, metal: 0.1 },
+  },
+  bhop_forest_chill: {
+    badge: 'BHOP WOODLAND',
+    accent: '#82e874',
+    gradient: 'linear-gradient(135deg, #12291c 0%, #245434 55%, #3c8a4f 100%)',
+    hull: { style: 'stoneBlocks', base: '#3d5e43', alt: '#2e4733', line: '#82e874', rough: 0.72, metal: 0.08 },
   },
 });
 

@@ -51,6 +51,9 @@ export class MatchManager {
     this.lastKill = -10;
     this.chain = 0;
     this.checkpoint = 0;
+    this.currentStage = 0;
+    this.loops = 0;
+    this.lastTeleportAt = -10;
     this.actions = new Set();
     this.courseStarted = false;
   }
@@ -104,6 +107,39 @@ export class MatchManager {
       return;
     }
     if (isCourse(this)) {
+      if (g.world.teleporters?.length) {
+        const p = g.player;
+        if (this.time - this.lastTeleportAt > 0.6) {
+          for (const tp of g.world.teleporters) {
+            if (p.pos.distanceTo(tp.from) < tp.radius) {
+              this.lastTeleportAt = this.time;
+              p.pos.copy(tp.to);
+              p.vel.set(0, 0, 0);
+              p.yaw = tp.yaw;
+              p.anchor = null;
+              p.grappleState = "idle";
+              p.voidTime = 0;
+              this.currentStage = tp.stageIndex % (g.world.stageZones?.length || 1);
+              if (tp.isLoop) this.loops++;
+              g.audio.play("head");
+              g.medal = tp.label;
+              g.medalAt = g.time;
+              break;
+            }
+          }
+        }
+        const zone = g.world.stageZones?.[this.currentStage];
+        if (zone && p.pos.y < zone.fallY) {
+          p.pos.copy(zone.respawn);
+          p.vel.set(0, 0, 0);
+          p.yaw = zone.yaw;
+          p.anchor = null;
+          p.grappleState = "idle";
+          p.voidTime = 0;
+          g.audio.play("respawn", 0.4);
+        }
+        return;
+      }
       const c = g.world.checkpoints[this.checkpoint];
       const rules = getModeRules(this.mode);
       g.world.rings.forEach((r, i) => {
@@ -144,7 +180,7 @@ export class MatchManager {
   beginLive() {
     this.phase = "playing"; this.phaseLeft = 0; this.time = 0;
     for (const key of Object.keys(this.stats)) this.stats[key] = 0;
-    this.chain = 0; this.lastKill = -10; this.actions.clear(); this.checkpoint = 0;
+    this.chain = 0; this.lastKill = -10; this.actions.clear(); this.checkpoint = 0; this.currentStage = 0; this.loops = 0; this.lastTeleportAt = -10;
     this.g.flow?.reset(); this.g.replay?.reset();
     this.g.audio.play("respawn");
   }

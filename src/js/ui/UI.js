@@ -1060,9 +1060,9 @@ export class UI {
           ? `${p.kills} / ${m.limit} KILLS · ${p.deaths} D`
           : `${p.kills} K / ${p.deaths} D`,
     );
-    const sec = m.phase !== "playing" ? m.phaseLeft : m.mode === "hunt" ? m.huntLeft : m.mode === "challenges" ? Math.max(0,CHALLENGES[m.options.challenge].duration-m.time) : ["movement", "survival"].includes(m.mode) ? m.time : Math.max(0,m.duration-m.time);
+    const sec = m.phase !== "playing" ? m.phaseLeft : m.mode === "hunt" ? m.huntLeft : m.mode === "challenges" ? Math.max(0,CHALLENGES[m.options.challenge].duration-m.time) : ["movement", "surf", "bhop", "survival"].includes(m.mode) ? m.time : Math.max(0,m.duration-m.time);
     const clock=Math.floor(sec/60).toString().padStart(2,"0")+":"+Math.floor(sec%60).toString().padStart(2,"0");
-    n["hud-time"].classList.toggle("urgent", m.phase === "playing" && !["movement","survival"].includes(m.mode) && sec <= 60);
+    n["hud-time"].classList.toggle("urgent", m.phase === "playing" && !["movement","surf","bhop","survival"].includes(m.mode) && sec <= 60);
     text("phase-banner",m.phase === "warmup" ? "AQUECIMENTO - "+clock : m.phase === "countdown" ? String(Math.max(1,Math.ceil(m.phaseLeft))) : "");
     n["phase-banner"].classList.toggle("countdown",m.phase === "countdown");
     text("flow-combo",g.flow.combo>=2&&g.time<g.flow.until?`FLOW ×${g.flow.combo} · ${g.flow.moves.map(a=>a.name.toUpperCase()).join(" → ")}`:"");
@@ -1094,11 +1094,14 @@ export class UI {
     );
     const nextCp = isCourse(m) ? g.world.checkpoints[m.checkpoint] : null;
     const cpDist = nextCp ? ` · ${nextCp.p.distanceTo(p.pos).toFixed(0)}m` : "";
+    const stageInfo = g.world.stageZones?.[m.currentStage || 0];
     text(
       "hud-objective",
-      isCourse(m)
-        ? `PORTAL ${Math.min(6, m.checkpoint + 1)}/6 · ${nextCp?.label || "CONCLUÍDO"}${cpDist} · ${m.time.toFixed(2)}s`
-        : m.mode === "training"
+      stageInfo
+        ? `FASE ${(m.currentStage || 0) + 1}/${g.world.stageZones.length} · ${stageInfo.name} · VOLTAS ${m.loops || 0} · ENTRE NO PORTAL NO FINAL`
+        : isCourse(m)
+          ? `PORTAL ${Math.min(6, m.checkpoint + 1)}/6 · ${nextCp?.label || "CONCLUÍDO"}${cpDist} · ${m.time.toFixed(2)}s`
+          : m.mode === "training"
           ? `TIROS ${m.stats.shots} · ACERTOS ${m.stats.hits} · HS ${m.stats.headshots} · PRECISÃO ${(m.stats.shots ? (100 * m.stats.hits) / m.stats.shots : 0).toFixed(0)}% · SEQUÊNCIA ${m.stats.streak} · REAÇÃO ${m.stats.reactionCount ? (m.stats.reactionSum / m.stats.reactionCount).toFixed(2) : "—"}s`
           : m.mode === "deathmatch"
             ? "DEATHMATCH FRENÉTICO · +15 HP E +2 BALAS POR KILL · RESPAWN RÁPIDO"

@@ -172,6 +172,10 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
         fillRect: noop,
         strokeRect: noop,
         fillText: noop,
+        beginPath: noop,
+        moveTo: noop,
+        lineTo: noop,
+        stroke: noop,
         createRadialGradient: grad,
       }),
     }),
@@ -188,10 +192,13 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
       const world = { root: new Group(), surfaces: [], pads: [], nodes: [], physics: new Physics(), detailTextures: [], pad(x, y, z, vx, vy, vz, label, target) { return { x, y, z, vx, vy, vz, label, target }; }, node() {} };
       buildSurfBhopMap(world, courseId);
       assert.ok(world.physics.triangleCollider, `${courseId} must build triangleCollider`);
-      assert.ok(world.checkpoints.length >= 5, `${courseId} must have >=5 checkpoints`);
-      for (const cp of world.checkpoints) {
-        const hitDown = world.physics.raycast(cp.p.clone(), new Vector3(0, -1, 0), 4);
-        assert.ok(hitDown && hitDown.normal.y > 0.85, `${courseId} checkpoint ${cp.label} must sit directly above flat stage floor`);
+      assert.equal(world.stageZones.length, 8, `${courseId} must have 8 themed stages`);
+      assert.equal(world.teleporters.length, 8, `${courseId} must have 8 teleporters`);
+      for (const tp of world.teleporters) {
+        const hitPortal = world.physics.raycast(tp.from.clone(), new Vector3(0, -1, 0), 5);
+        assert.ok(hitPortal && hitPortal.normal.y > 0.85, `${courseId} portal ${tp.label} must sit above flat deck`);
+        const hitDest = world.physics.raycast(tp.to.clone().add(new Vector3(0, 1, 0)), new Vector3(0, -1, 0), 4);
+        assert.ok(hitDest && hitDest.normal.y > 0.85, `${courseId} teleport destination for ${tp.label} must land on flat deck`);
       }
     }
   } finally {

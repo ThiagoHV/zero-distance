@@ -52,10 +52,12 @@ export class Skybreak {
       this.ready = Promise.resolve(this.ready).then(() => {
         this.connectNodes();
         this.markNavigable();
+        this.validateSpawns();
         return this;
       });
     } else {
       this.markNavigable();
+      this.validateSpawns();
     }
     this.batchStatic();
   }
@@ -455,6 +457,78 @@ export class Skybreak {
     this.hits.length = 0;
     this.ray.intersectObjects(this.surfaces, false, this.hits);
     return this.hits[0] || null;
+  }
+  isPointClearForSpawn(pt) {
+    const down = new T.Vector3(0, -1, 0);
+    const up = new T.Vector3(0, 1, 0);
+    const origin = new T.Vector3(pt.x, pt.y + 3.5, pt.z);
+    const groundHit = this.cast(origin, down, 7.5);
+    if (!groundHit || (groundHit.normal && groundHit.normal.y < 0.55)) return null;
+    const y = groundHit.point.y + 0.06;
+    const headHit = this.cast(new T.Vector3(pt.x, y + 0.35, pt.z), up, 2.0);
+    if (headHit) return null;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const dir = new T.Vector3(Math.cos(a), 0, Math.sin(a));
+      if (this.cast(new T.Vector3(pt.x, y + 0.55, pt.z), dir, 0.8)) return null;
+      if (this.cast(new T.Vector3(pt.x, y + 1.35, pt.z), dir, 0.8)) return null;
+    }
+    if (!this.physics.triangleCollider && this.physics.boxes?.length) {
+      for (const box of this.physics.boxes) {
+        if (
+          pt.x + 0.6 > box.min.x && pt.x - 0.6 < box.max.x &&
+          pt.z + 0.6 > box.min.z && pt.z - 0.6 < box.max.z &&
+          y + 1.75 > box.min.y + 0.08 && y + 0.15 < box.max.y
+        ) {
+          return null;
+        }
+      }
+    }
+    return new T.Vector3(pt.x, y, pt.z);
+  }
+  validateSpawns() {
+    if (!this.spawns?.length) return;
+    const validated = [];
+    for (const s of this.spawns) {
+      let clear = this.isPointClearForSpawn(s);
+      if (!clear) {
+        // Search expanding rings around blocked spawn (e.g. rock/crate in GLB)
+        outer: for (const rad of [1.6, 3.0, 4.8, 7.0]) {
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            const candidate = new T.Vector3(s.x + Math.cos(a) * rad, s.y, s.z + Math.sin(a) * rad);
+            clear = this.isPointClearForSpawn(candidate);
+            if (clear) break outer;
+          }
+        }
+      }
+      if (!clear && this.nodes?.length) {
+        // Fallback to nearest clear walkable PATROL node
+        let bestNode = null;
+        let bestDist = Infinity;
+        for (const n of this.nodes) {
+          if (n.type !== "PATROL") continue;
+          const d = n.pos.distanceToSquared(s);
+          if (d < bestDist) {
+            const test = this.isPointClearForSpawn(n.pos);
+            if (test) { bestDist = d; bestNode = test; }
+          }
+        }
+        if (bestNode) clear = bestNode;
+      }
+      if (clear) validated.push(clear);
+    }
+    if (validated.length) this.spawns = validated;
+    if (this.trainingSpawn) {
+      const tClear = this.isPointClearForSpawn(this.trainingSpawn);
+      if (tClear) this.trainingSpawn.copy(tClear);
+      else if (this.spawns[0]) this.trainingSpawn.copy(this.spawns[0]);
+    }
+    if (this.courseSpawn) {
+      const cClear = this.isPointClearForSpawn(this.courseSpawn);
+      if (cClear) this.courseSpawn.copy(cClear);
+      else if (this.spawns[0]) this.courseSpawn.copy(this.spawns[0]);
+    }
   }
   safeSpawn(actors, recent = []) {
     let best = this.spawns[0],

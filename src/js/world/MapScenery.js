@@ -14,6 +14,8 @@ function getBounds(w, root) {
     root.updateMatrixWorld(true);
     const box = new T.Box3().setFromObject(root);
     if (!box.isEmpty() && Number.isFinite(box.min.x)) {
+      const rx = Math.max(24, (box.max.x - box.min.x) * 0.5);
+      const rz = Math.max(24, (box.max.z - box.min.z) * 0.5);
       return {
         minX: box.min.x,
         maxX: box.max.x,
@@ -23,14 +25,27 @@ function getBounds(w, root) {
         maxZ: box.max.z,
         cx: (box.min.x + box.max.x) * 0.5,
         cz: (box.min.z + box.max.z) * 0.5,
-        rx: Math.max(24, (box.max.x - box.min.x) * 0.5),
-        rz: Math.max(24, (box.max.z - box.min.z) * 0.5),
+        rx,
+        rz,
+        outerR: Math.hypot(rx, rz),
       };
     }
   }
   const bx = w.aiBounds?.x || 48;
   const bz = w.aiBounds?.z || 48;
-  return { minX: -bx, maxX: bx, minY: 0, maxY: 20, minZ: -bz, maxZ: bz, cx: 0, cz: 0, rx: bx, rz: bz };
+  return { minX: -bx, maxX: bx, minY: 0, maxY: 20, minZ: -bz, maxZ: bz, cx: 0, cz: 0, rx: bx, rz: bz, outerR: Math.hypot(bx, bz) };
+}
+
+function pushOutsideRect(x, z, b, margin = 6) {
+  const minX = b.minX - margin, maxX = b.maxX + margin;
+  const minZ = b.minZ - margin, maxZ = b.maxZ + margin;
+  if (x > minX && x < maxX && z > minZ && z < maxZ) {
+    const dx = Math.min(x - minX, maxX - x);
+    const dz = Math.min(z - minZ, maxZ - z);
+    if (dx < dz) x = (x < b.cx) ? minX : maxX;
+    else z = (z < b.cz) ? minZ : maxZ;
+  }
+  return [x, z];
 }
 
 function makeGlowTex(colorHex) {
@@ -313,8 +328,8 @@ function addArenaArchitecturalFrame(w, group, id, b) {
   const masts = new T.InstancedMesh(mastGeo, darkMetal, pylonCount);
   const heads = new T.InstancedMesh(headGeo, glowMat, pylonCount);
   const d = new T.Object3D();
-  const padX = b.rx + 1.9;
-  const padZ = b.rz + 1.9;
+  const padX = b.rx + 2.4;
+  const padZ = b.rz + 2.4;
   for (let i = 0; i < pylonCount; i++) {
     const side = Math.floor(i / 5);
     const t = ((i % 5) + 0.5) / 5 * 2 - 1;
@@ -367,27 +382,31 @@ function addArenaArchitecturalFrame(w, group, id, b) {
     }
   }
 
-  // 4) Instanced tactical crates & fuel barrels just outside perimeter walls (adds silhouette richness)
+  // 4) Instanced tactical crates & fuel barrels strictly outside the rectangular arena perimeter
   const rand = seeded(id.charCodeAt(0) * 97 + id.length * 31);
   const crateGeo = new T.BoxGeometry(1.7, 1.4, 1.7);
   const barrelGeo = new T.CylinderGeometry(0.55, 0.55, 1.45, 10);
   const crates = new T.InstancedMesh(crateGeo, crateMat, 24);
   const barrels = new T.InstancedMesh(barrelGeo, new T.MeshStandardMaterial({ color: accent, roughness: 0.45, metalness: 0.45 }), 16);
+  const rectEdge = (idx, total, offset) => {
+    const side = Math.floor((idx / total) * 4) % 4;
+    const t = ((idx % (total / 4)) + 0.5) / (total / 4) * 2 - 1;
+    if (side === 0) return [b.cx + t * b.rx, b.cz - padZ - offset];
+    if (side === 1) return [b.cx + t * b.rx, b.cz + padZ + offset];
+    if (side === 2) return [b.cx - padX - offset, b.cz + t * b.rz];
+    return [b.cx + padX + offset, b.cz + t * b.rz];
+  };
   for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + (rand() - 0.5) * 0.08;
-    const rx = padX + 2.2 + rand() * 3.5;
-    const rz = padZ + 2.2 + rand() * 3.5;
-    d.position.set(b.cx + Math.cos(a) * rx, b.minY + 0.7, b.cz + Math.sin(a) * rz);
+    const [cx, cz] = rectEdge(i, 24, 2.8 + rand() * 3.0);
+    d.position.set(cx, b.minY + 0.7, cz);
     d.rotation.set(0, rand() * Math.PI, 0);
     d.scale.set(0.85 + rand() * 0.6, 0.8 + rand() * 0.9, 0.85 + rand() * 0.6);
     d.updateMatrix();
     crates.setMatrixAt(i, d.matrix);
   }
   for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + 0.12;
-    const rx = padX + 2.0 + rand() * 2.5;
-    const rz = padZ + 2.0 + rand() * 2.5;
-    d.position.set(b.cx + Math.cos(a) * rx, b.minY + 0.72, b.cz + Math.sin(a) * rz);
+    const [bx, bz] = rectEdge(i, 16, 2.4 + rand() * 2.4);
+    d.position.set(bx, b.minY + 0.72, bz);
     d.rotation.set(0, 0, 0);
     d.scale.setScalar(1);
     d.updateMatrix();
@@ -491,12 +510,12 @@ function buildSkybreakScenery(w, group) {
 
 function buildBreakwaterScenery(w, group, b) {
   const accent = 0x74d4ff;
-  // Double-layer snow-capped alpine mountain ridge
-  addMountainRing(group, 34, Math.max(b.rx, b.rz) + 32, Math.max(b.rx, b.rz) + 65, b.minY - 6, 22, 42, 0x3b4f63, true, 202);
-  addMountainRing(group, 36, Math.max(b.rx, b.rz) + 68, Math.max(b.rx, b.rz) + 125, b.minY - 8, 42, 78, 0x2a394a, true, 205);
+  // Double-layer snow-capped alpine mountain ridge strictly outside the corner diagonal
+  addMountainRing(group, 34, b.outerR + 46, b.outerR + 82, b.minY - 6, 22, 42, 0x3b4f63, true, 202);
+  addMountainRing(group, 36, b.outerR + 84, b.outerR + 145, b.minY - 8, 42, 78, 0x2a394a, true, 205);
 
-  // 48 Snow-dusted alpine pines & 48 translucent glacial ice crystals
-  addPineTrees(group, 48, Math.max(b.rx, b.rz) + 10, Math.max(b.rx, b.rz) + 40, b.minY - 0.5, true, 206);
+  // 48 Snow-dusted alpine pines & 48 translucent glacial ice crystals strictly outside
+  addPineTrees(group, 48, b.outerR + 10, b.outerR + 42, b.minY - 0.5, true, 206);
   const rand = seeded(203);
   const cryGeo = new T.ConeGeometry(1, 1, 5);
   const cryMat = new T.MeshStandardMaterial({
@@ -513,9 +532,10 @@ function buildBreakwaterScenery(w, group, b) {
   const d = new T.Object3D();
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2;
-    const r = Math.max(b.rx, b.rz) + 5 + rand() * 16;
+    const r = b.outerR + 8 + rand() * 18;
+    const [cx, cz] = pushOutsideRect(b.cx + Math.cos(a) * r, b.cz + Math.sin(a) * r, b, 8);
     const h = 4 + rand() * 9;
-    d.position.set(Math.cos(a) * r, b.minY + h * 0.4, Math.sin(a) * r);
+    d.position.set(cx, b.minY + h * 0.4, cz);
     d.rotation.set((rand() - 0.5) * 0.45, rand() * Math.PI, (rand() - 0.5) * 0.45);
     d.scale.set(1.2 + rand() * 1.4, h, 1.2 + rand() * 1.4);
     d.updateMatrix();
@@ -524,12 +544,12 @@ function buildBreakwaterScenery(w, group, b) {
   crystals.instanceMatrix.needsUpdate = true;
   group.add(crystals);
 
-  addHelipad(group, -b.rx - 14, b.minY, 0, accent);
-  addRadarTower(w, group, -b.rx - 9, b.minY, -b.rz - 9, accent, 16);
-  addRadarTower(w, group, b.rx + 9, b.minY, b.rz + 9, 0xff6b52, 16);
+  addHelipad(group, b.minX - 15, b.minY, b.cz, accent);
+  addRadarTower(w, group, b.minX - 9, b.minY, b.minZ - 9, accent, 16);
+  addRadarTower(w, group, b.maxX + 9, b.minY, b.maxZ + 9, 0xff6b52, 16);
 
   const snowApron = new T.Mesh(
-    new T.RingGeometry(Math.max(b.rx, b.rz) + 1.5, Math.max(b.rx, b.rz) + 145, 48),
+    new T.RingGeometry(b.outerR + 4, b.outerR + 165, 48),
     new T.MeshStandardMaterial({ color: 0xdbe9f5, roughness: 0.92, metalness: 0.02 }),
   );
   snowApron.rotation.x = -Math.PI / 2;
@@ -577,10 +597,10 @@ function buildFacilityScenery(w, group, b) {
     w.sceneryAnimated.push({ type: "bob", mesh: coreRing, baseY: b.minY + 7.4, amp: 2.5, speed: 1.4, phase: vx + vz });
   }
 
-  // Geodesic containment dome ribs arching high over the laboratory
+  // Geodesic containment dome ribs arching completely outside the arena perimeter
   for (let i = 0; i < 4; i++) {
     const arch = new T.Mesh(
-      new T.TorusGeometry(Math.max(b.rx, b.rz) + 12, 0.55, 8, 40, Math.PI),
+      new T.TorusGeometry(b.outerR + 14, 0.55, 8, 40, Math.PI),
       frameMat,
     );
     arch.position.set(b.cx, b.minY, b.cz);
@@ -614,12 +634,12 @@ function buildHighlandsScenery(w, group, b) {
   w.sceneryAnimated.push({ type: "spin", mesh: astroGroup, speed: 0.35 });
   w.sceneryAnimated.push({ type: "spinX", mesh: r2, speed: 0.65 });
 
-  // 12 Carved Sandstone Obelisks with flaming braziers
+  // 12 Carved Sandstone Obelisks with flaming braziers outside the corner diagonal
   const stoneMat = new T.MeshStandardMaterial({ color: 0x9c825a, roughness: 0.84, metalness: 0.06 });
   const goldTrim = new T.MeshBasicMaterial({ color: gold });
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    const r = Math.max(b.rx, b.rz) + 6.5;
+    const r = b.outerR + 7;
     const ox = b.cx + Math.cos(a) * r;
     const oz = b.cz + Math.sin(a) * r;
     const col = new T.Mesh(new T.CylinderGeometry(1.1, 1.5, 11.5, 6), stoneMat);
@@ -631,14 +651,14 @@ function buildHighlandsScenery(w, group, b) {
   }
 
   // Distant pyramids & sandstone mesas
-  addMesaRing(group, 32, Math.max(b.rx, b.rz) + 38, Math.max(b.rx, b.rz) + 100, b.minY - 5, 22, 48, 0x8f734a, 404);
+  addMesaRing(group, 32, b.outerR + 42, b.outerR + 108, b.minY - 5, 22, 48, 0x8f734a, 404);
   addParticles(w, group, { count: 220, radius: 54, minY: b.minY + 0.5, maxY: b.maxY + 20, color: 0xffdf94, size: 0.4, mode: "rise", speed: 0.9, seed: 405 });
 }
 
 function buildWarehouseScenery(w, group, b) {
-  // Harbor ocean plane
+  // Harbor ocean plane strictly outside dock
   const water = new T.Mesh(
-    new T.RingGeometry(Math.max(b.rx, b.rz) + 3, Math.max(b.rx, b.rz) + 160, 48),
+    new T.RingGeometry(b.outerR + 5, b.outerR + 165, 48),
     new T.MeshStandardMaterial({ color: 0x163142, roughness: 0.2, metalness: 0.68 }),
   );
   water.rotation.x = -Math.PI / 2;
@@ -678,7 +698,7 @@ function buildWarehouseScenery(w, group, b) {
     group.add(leg1, leg2, boom, cab, beacon);
   }
 
-  // 64 Stacked shipping containers in 4 port colors
+  // 64 Stacked shipping containers strictly outside dock perimeter
   const rand = seeded(505);
   const cGeo = new T.BoxGeometry(6.4, 2.9, 2.6);
   const palette = [0x8f3929, 0x264b6e, 0xc77e28, 0x2c6358];
@@ -688,9 +708,10 @@ function buildWarehouseScenery(w, group, b) {
     const d = new T.Object3D();
     for (let i = 0; i < 16; i++) {
       const a = ((p * 16 + i) / 64) * Math.PI * 2;
-      const r = Math.max(b.rx, b.rz) + 7 + (i % 3) * 5;
+      const r = b.outerR + 9 + (i % 3) * 6;
+      const [cx, cz] = pushOutsideRect(b.cx + Math.cos(a) * r, b.cz + Math.sin(a) * r, b, 9);
       const stack = i % 3;
-      d.position.set(Math.cos(a) * r, b.minY + 1.45 + stack * 2.95, Math.sin(a) * r);
+      d.position.set(cx, b.minY + 1.45 + stack * 2.95, cz);
       d.rotation.set(0, a + (rand() > 0.5 ? 0 : Math.PI * 0.5), 0);
       d.scale.setScalar(1);
       d.updateMatrix();
@@ -715,7 +736,7 @@ function buildRuinsScenery(w, group, b) {
   const capInst = new T.InstancedMesh(new T.BoxGeometry(2.9, 1.1, 2.9), goldMat, count);
   const banInst = new T.InstancedMesh(new T.BoxGeometry(1.4, 5.5, 0.14), bannerMat, count);
   const d = new T.Object3D();
-  const radius = Math.max(b.rx, b.rz) + 6.5;
+  const radius = b.outerR + 7;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
     const x = b.cx + Math.cos(a) * radius;
@@ -750,11 +771,11 @@ function buildRuinsScenery(w, group, b) {
 }
 
 function buildWastelandScenery(w, group, b) {
-  addMesaRing(group, 38, Math.max(b.rx, b.rz) + 18, Math.max(b.rx, b.rz) + 95, b.minY - 6, 30, 74, 0x85553b, 707);
+  addMesaRing(group, 38, b.outerR + 42, b.outerR + 115, b.minY - 6, 30, 74, 0x85553b, 707);
 
   const rustMat = new T.MeshStandardMaterial({ color: 0x6e4733, roughness: 0.78, metalness: 0.45 });
   const bladeMat = new T.MeshStandardMaterial({ color: 0xa68972, roughness: 0.65, metalness: 0.35 });
-  const spots = [[-110, -110], [115, -105], [-108, 118], [120, 112], [0, -155], [0, 155], [-160, 0], [160, 0]];
+  const spots = [[b.minX - 24, b.minZ - 24], [b.maxX + 24, b.minZ - 24], [b.minX - 24, b.maxZ + 24], [b.maxX + 24, b.maxZ + 24], [b.cx, b.minZ - 30], [b.cx, b.maxZ + 30], [b.minX - 30, b.cz], [b.maxX + 30, b.cz]];
   for (const [wx, wz] of spots) {
     const tower = new T.Mesh(new T.CylinderGeometry(0.9, 1.9, 36, 8), rustMat);
     tower.position.set(wx, b.minY + 18, wz);
@@ -795,7 +816,7 @@ function buildMeridianScenery(w, group, b) {
   w.sceneryAnimated.push({ type: "spin", mesh: planetGroup, speed: 0.03 });
 
   const ringMat = new T.MeshStandardMaterial({ color: 0x293b54, roughness: 0.38, metalness: 0.7, emissive: cyan, emissiveIntensity: 0.45 });
-  const orbitalRing = new T.Mesh(new T.TorusGeometry(Math.max(b.rx, b.rz) + 18, 0.95, 10, 64), ringMat);
+  const orbitalRing = new T.Mesh(new T.TorusGeometry(b.outerR + 18, 0.95, 10, 64), ringMat);
   orbitalRing.rotation.x = Math.PI * 0.46;
   orbitalRing.position.set(b.cx, b.minY + 12, b.cz);
   group.add(orbitalRing);
@@ -809,7 +830,7 @@ function buildMeridianScenery(w, group, b) {
   const d = new T.Object3D();
   for (let i = 0; i < 72; i++) {
     const a = (i / 72) * Math.PI * 2;
-    const r = Math.max(b.rx, b.rz) + 20 + rand() * 52;
+    const r = b.outerR + 22 + rand() * 52;
     const s = 1.4 + rand() * 4.6;
     d.position.set(Math.cos(a) * r, b.minY - 12 + rand() * 44, Math.sin(a) * r);
     d.rotation.set(rand() * 3, rand() * 3, rand() * 3);
@@ -832,7 +853,7 @@ function buildSpireScenery(w, group, b) {
   const towers = new T.InstancedMesh(towerGeo, towerMat, 60);
   const trims = new T.InstancedMesh(towerGeo, trimMat, 60);
   const d = new T.Object3D();
-  const radiusBase = Math.max(b.rx, b.rz) + 24;
+  const radiusBase = b.outerR + 24;
   for (let i = 0; i < 60; i++) {
     const a = (i / 60) * Math.PI * 2;
     const r = radiusBase + (i % 5) * 18;
@@ -887,7 +908,7 @@ function buildFoundryScenery(w, group, b) {
   lavaSea.position.set(b.cx, b.minY - 8.5, b.cz);
   group.add(lavaSea);
 
-  addMountainRing(group, 36, Math.max(b.rx, b.rz) + 18, Math.max(b.rx, b.rz) + 80, b.minY - 9, 22, 52, 0x1c1414, false, 1010);
+  addMountainRing(group, 36, b.outerR + 46, b.outerR + 96, b.minY - 9, 22, 52, 0x1c1414, false, 1010);
 
   const steelMat = new T.MeshStandardMaterial({ color: 0x2b2220, roughness: 0.6, metalness: 0.6 });
   const glowMat = new T.MeshBasicMaterial({ color: 0xff7b29 });
@@ -904,8 +925,8 @@ function buildFoundryScenery(w, group, b) {
 }
 
 function buildOutpostScenery(w, group, b) {
-  addMountainRing(group, 36, Math.max(b.rx, b.rz) + 28, Math.max(b.rx, b.rz) + 92, b.minY - 5, 26, 56, 0x3b4738, false, 1111);
-  addPineTrees(group, 90, Math.max(b.rx, b.rz) + 6, Math.max(b.rx, b.rz) + 52, b.minY - 0.5, false, 1112);
+  addMountainRing(group, 36, b.outerR + 46, b.outerR + 108, b.minY - 5, 26, 56, 0x3b4738, false, 1111);
+  addPineTrees(group, 90, b.outerR + 10, b.outerR + 54, b.minY - 0.5, false, 1112);
   addHelipad(group, b.cx, b.minY, b.minZ - 14, 0xa8e06c);
   addRadarTower(w, group, b.minX - 9, b.minY, b.minZ - 9, 0xa8e06c, 17);
   addRadarTower(w, group, b.maxX + 9, b.minY, b.maxZ + 9, 0xffaa44, 17);
@@ -913,10 +934,10 @@ function buildOutpostScenery(w, group, b) {
 }
 
 function buildBadlandsScenery(w, group, b) {
-  addMesaRing(group, 36, Math.max(b.rx, b.rz) + 24, Math.max(b.rx, b.rz) + 96, b.minY - 5, 24, 58, 0x9c4830, 1212);
+  addMesaRing(group, 36, b.outerR + 44, b.outerR + 112, b.minY - 5, 24, 58, 0x9c4830, 1212);
 
   const archMat = new T.MeshStandardMaterial({ color: 0xa64e33, roughness: 0.88, metalness: 0.04, flatShading: true });
-  for (const [ax, az, rot] of [[0, b.minZ - 26, 0], [0, b.maxZ + 26, 0], [b.minX - 26, 0, Math.PI / 2], [b.maxX + 26, 0, Math.PI / 2], [-35, b.minZ - 35, 0.7], [35, b.maxZ + 35, 0.7]]) {
+  for (const [ax, az, rot] of [[b.cx, b.minZ - 34, 0], [b.cx, b.maxZ + 34, 0], [b.minX - 34, b.cz, Math.PI / 2], [b.maxX + 34, b.cz, Math.PI / 2]]) {
     const arch = new T.Mesh(new T.TorusGeometry(16, 3.6, 7, 16, Math.PI), archMat);
     arch.position.set(ax, b.minY - 1, az);
     arch.rotation.y = rot;
@@ -930,9 +951,10 @@ function buildBadlandsScenery(w, group, b) {
   const d = new T.Object3D();
   for (let i = 0; i < 60; i++) {
     const a = rand() * Math.PI * 2;
-    const r = Math.max(b.rx, b.rz) + 6 + rand() * 38;
+    const r = b.outerR + 9 + rand() * 38;
+    const [cx, cz] = pushOutsideRect(b.cx + Math.cos(a) * r, b.cz + Math.sin(a) * r, b, 9);
     const s = 0.8 + rand() * 0.95;
-    d.position.set(Math.cos(a) * r, b.minY + 2.4 * s, Math.sin(a) * r);
+    d.position.set(cx, b.minY + 2.4 * s, cz);
     d.rotation.set(0, rand() * Math.PI, 0);
     d.scale.setScalar(s);
     d.updateMatrix();

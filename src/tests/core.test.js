@@ -14,7 +14,9 @@ import { normalizeOptions } from "../js/systems/Rules.js";
 import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
 import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
-import { Group } from "../vendor/three.module.js";
+import { buildSurfBhopMap } from "../js/world/SurfBhopMaps.js";
+import { Physics } from "../js/core/Physics.js";
+import { Group, Vector3 } from "../vendor/three.module.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -181,6 +183,16 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
       assert.ok(world.sceneryGroup, `${id} should attach sceneryGroup`);
       assert.ok(world.sceneryGroup.children.length > 0, `${id} sceneryGroup should have 3D objects`);
       animateMapScenery(world, 1.5);
+    }
+    for (const courseId of ["surf_nebula", "bhop_hyperion"]) {
+      const world = { root: new Group(), surfaces: [], pads: [], nodes: [], physics: new Physics(), detailTextures: [], pad(x, y, z, vx, vy, vz, label, target) { return { x, y, z, vx, vy, vz, label, target }; }, node() {} };
+      buildSurfBhopMap(world, courseId);
+      assert.ok(world.physics.triangleCollider, `${courseId} must build triangleCollider`);
+      assert.ok(world.checkpoints.length >= 5, `${courseId} must have >=5 checkpoints`);
+      for (const cp of world.checkpoints) {
+        const hitDown = world.physics.raycast(cp.p.clone(), new Vector3(0, -1, 0), 4);
+        assert.ok(hitDown && hitDown.normal.y > 0.85, `${courseId} checkpoint ${cp.label} must sit directly above flat stage floor`);
+      }
     }
   } finally {
     globalThis.document = prevDoc;

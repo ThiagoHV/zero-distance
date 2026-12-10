@@ -471,11 +471,10 @@ export class Skybreak {
     const y = groundHit.point.y + 0.06;
     const headHit = this.cast(new T.Vector3(pt.x, y + 0.35, pt.z), up, 2.0);
     if (headHit) return null;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
       const dir = new T.Vector3(Math.cos(a), 0, Math.sin(a));
-      if (this.cast(new T.Vector3(pt.x, y + 0.55, pt.z), dir, 0.8)) return null;
-      if (this.cast(new T.Vector3(pt.x, y + 1.35, pt.z), dir, 0.8)) return null;
+      if (this.cast(new T.Vector3(pt.x, y + 0.85, pt.z), dir, 0.78)) return null;
     }
     if (!this.physics.triangleCollider && this.physics.boxes?.length) {
       for (const box of this.physics.boxes) {
@@ -496,10 +495,9 @@ export class Skybreak {
     for (const s of this.spawns) {
       let clear = this.isPointClearForSpawn(s);
       if (!clear) {
-        // Search expanding rings around blocked spawn (e.g. rock/crate in GLB)
-        outer: for (const rad of [1.6, 3.0, 4.8, 7.0]) {
-          for (let i = 0; i < 8; i++) {
-            const a = (i / 8) * Math.PI * 2;
+        outer: for (const rad of [2.2, 4.8]) {
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
             const candidate = new T.Vector3(s.x + Math.cos(a) * rad, s.y, s.z + Math.sin(a) * rad);
             clear = this.isPointClearForSpawn(candidate);
             if (clear) break outer;
@@ -507,18 +505,13 @@ export class Skybreak {
         }
       }
       if (!clear && this.nodes?.length) {
-        // Fallback to nearest clear walkable PATROL node
-        let bestNode = null;
-        let bestDist = Infinity;
-        for (const n of this.nodes) {
-          if (n.type !== "PATROL") continue;
-          const d = n.pos.distanceToSquared(s);
-          if (d < bestDist) {
-            const test = this.isPointClearForSpawn(n.pos);
-            if (test) { bestDist = d; bestNode = test; }
-          }
+        // Test only up to 12 closest PATROL nodes so large maps never stall the thread
+        const patrol = this.nodes.filter(n => n.type === "PATROL");
+        patrol.sort((a, b) => a.pos.distanceToSquared(s) - b.pos.distanceToSquared(s));
+        for (let i = 0; i < Math.min(12, patrol.length); i++) {
+          const test = this.isPointClearForSpawn(patrol[i].pos);
+          if (test) { clear = test; break; }
         }
-        if (bestNode) clear = bestNode;
       }
       if (clear) validated.push(clear);
     }

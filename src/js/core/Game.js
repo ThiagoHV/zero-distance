@@ -268,6 +268,10 @@ void main(){
   }
   _applyMapEnv(meta) {
     if (!this.renderer || !meta?.id) return;
+    if (this.profile?.data?.settings?.preset === "LOW") {
+      this.scene.environment = null;
+      return;
+    }
     if (!this._envCache) this._envCache = new Map();
     let tex = this._envCache.get(meta.id);
     if (!tex) {
@@ -303,7 +307,7 @@ void main(){
       }
     }
     this.scene.environment = tex || null;
-    if ("environmentIntensity" in this.scene) this.scene.environmentIntensity = 0.72;
+    if ("environmentIntensity" in this.scene) this.scene.environmentIntensity = 0.55;
   }
   syncWorldLighting(world) {
     if(world!==this.world||!world?.meta?.embeddedSun||!world.exactMapVisual)return;

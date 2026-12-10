@@ -94,11 +94,12 @@ function makeHoloTexture(title, sub, accentHex, bgHex = "#07131c") {
   return tex;
 }
 
-function addParticles(w, group, { count = 240, radius = 75, minY = 0, maxY = 34, color = 0xffffff, size = 0.45, mode = "fall", speed = 2.2, seed = 101 }) {
+function addParticles(w, group, { count = 120, radius = 75, minY = 0, maxY = 34, color = 0xffffff, size = 0.45, mode = "fall", speed = 2.2, seed = 101 }) {
+  const actualCount = Math.min(count, 140);
   const rand = seeded(seed);
-  const pos = new Float32Array(count * 3);
-  const vel = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
+  const pos = new Float32Array(actualCount * 3);
+  const vel = new Float32Array(actualCount * 3);
+  for (let i = 0; i < actualCount; i++) {
     pos[i * 3] = (rand() - 0.5) * radius * 2;
     pos[i * 3 + 1] = minY + rand() * (maxY - minY);
     pos[i * 3 + 2] = (rand() - 0.5) * radius * 2;
@@ -115,13 +116,13 @@ function addParticles(w, group, { count = 240, radius = 75, minY = 0, maxY = 34,
     map: tex,
     size,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.78,
     depthWrite: false,
     blending: T.AdditiveBlending,
     sizeAttenuation: true,
   });
   const pts = new T.Points(geo, mat);
-  pts.frustumCulled = false;
+  pts.frustumCulled = true;
   group.add(pts);
   w.sceneryAnimated.push({ type: "particles", pts, vel, minY, maxY, radius, mode });
   return pts;
@@ -145,16 +146,17 @@ function addSkyBeacons(group, corners, height, color, width = 0.48) {
 }
 
 function addMountainRing(group, count, minR, maxR, baseY, minH, maxH, color, snowCap = false, seed = 77) {
+  const actualCount = Math.min(count, 24);
   const rand = seeded(seed);
-  const geo = new T.ConeGeometry(1, 1, 6);
-  const mat = new T.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0.04, flatShading: true });
-  const mesh = new T.InstancedMesh(geo, mat, count);
-  const capGeo = snowCap ? new T.ConeGeometry(0.46, 0.42, 6) : null;
-  const capMat = snowCap ? new T.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.72, metalness: 0.02, flatShading: true }) : null;
-  const capMesh = snowCap ? new T.InstancedMesh(capGeo, capMat, count) : null;
+  const geo = new T.ConeGeometry(1, 1, 5);
+  const mat = new T.MeshLambertMaterial({ color, flatShading: true });
+  const mesh = new T.InstancedMesh(geo, mat, actualCount);
+  const capGeo = snowCap ? new T.ConeGeometry(0.46, 0.42, 5) : null;
+  const capMat = snowCap ? new T.MeshLambertMaterial({ color: 0xeef6ff, flatShading: true }) : null;
+  const capMesh = snowCap ? new T.InstancedMesh(capGeo, capMat, actualCount) : null;
   const d = new T.Object3D();
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+  for (let i = 0; i < actualCount; i++) {
+    const a = (i / actualCount) * Math.PI * 2 + (rand() - 0.5) * 0.14;
     const r = minR + rand() * (maxR - minR);
     const h = minH + rand() * (maxH - minH);
     const w = 15 + rand() * 26;
@@ -181,13 +183,14 @@ function addMountainRing(group, count, minR, maxR, baseY, minH, maxH, color, sno
 }
 
 function addMesaRing(group, count, minR, maxR, baseY, minH, maxH, color, seed = 88) {
+  const actualCount = Math.min(count, 24);
   const rand = seeded(seed);
-  const geo = new T.CylinderGeometry(0.68, 1.0, 1, 7);
-  const mat = new T.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.04, flatShading: true });
-  const mesh = new T.InstancedMesh(geo, mat, count);
+  const geo = new T.CylinderGeometry(0.68, 1.0, 1, 6);
+  const mat = new T.MeshLambertMaterial({ color, flatShading: true });
+  const mesh = new T.InstancedMesh(geo, mat, actualCount);
   const d = new T.Object3D();
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.15;
+  for (let i = 0; i < actualCount; i++) {
+    const a = (i / actualCount) * Math.PI * 2 + (rand() - 0.5) * 0.15;
     const r = minR + rand() * (maxR - minR);
     const h = minH + rand() * (maxH - minH);
     const w = 16 + rand() * 28;
@@ -202,18 +205,19 @@ function addMesaRing(group, count, minR, maxR, baseY, minH, maxH, color, seed = 
 }
 
 function addPineTrees(group, count, minR, maxR, baseY, snow = false, seed = 55) {
+  const actualCount = Math.min(count, 40);
   const rand = seeded(seed);
-  const trunkGeo = new T.CylinderGeometry(0.25, 0.4, 3.2, 6);
-  const trunkMat = new T.MeshStandardMaterial({ color: 0x473323, roughness: 0.9 });
-  const leafGeo = new T.ConeGeometry(2.1, 6.2, 7);
-  const leafMat = new T.MeshStandardMaterial({ color: snow ? 0x2b4a3d : 0x26442c, roughness: 0.85, flatShading: true });
-  const trunks = new T.InstancedMesh(trunkGeo, trunkMat, count);
-  const leaves = new T.InstancedMesh(leafGeo, leafMat, count);
-  const capGeo = snow ? new T.ConeGeometry(1.4, 2.8, 7) : null;
-  const capMat = snow ? new T.MeshStandardMaterial({ color: 0xecf6ff, roughness: 0.72, flatShading: true }) : null;
-  const caps = snow ? new T.InstancedMesh(capGeo, capMat, count) : null;
+  const trunkGeo = new T.CylinderGeometry(0.25, 0.4, 3.2, 5);
+  const trunkMat = new T.MeshLambertMaterial({ color: 0x473323 });
+  const leafGeo = new T.ConeGeometry(2.1, 6.2, 5);
+  const leafMat = new T.MeshLambertMaterial({ color: snow ? 0x2b4a3d : 0x26442c, flatShading: true });
+  const trunks = new T.InstancedMesh(trunkGeo, trunkMat, actualCount);
+  const leaves = new T.InstancedMesh(leafGeo, leafMat, actualCount);
+  const capGeo = snow ? new T.ConeGeometry(1.4, 2.8, 5) : null;
+  const capMat = snow ? new T.MeshLambertMaterial({ color: 0xecf6ff, flatShading: true }) : null;
+  const caps = snow ? new T.InstancedMesh(capGeo, capMat, actualCount) : null;
   const d = new T.Object3D();
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < actualCount; i++) {
     const a = rand() * Math.PI * 2;
     const r = minR + rand() * (maxR - minR);
     const s = 0.85 + rand() * 1.15;
@@ -317,8 +321,8 @@ function addArenaArchitecturalFrame(w, group, id, b) {
   const theme = MAP_THEMES[id];
   const accentHex = theme?.accent || "#5ef2df";
   const accent = new T.Color(accentHex);
-  const darkMetal = new T.MeshStandardMaterial({ color: 0x1d252e, roughness: 0.46, metalness: 0.6 });
-  const crateMat = new T.MeshStandardMaterial({ color: 0x3b4854, roughness: 0.65, metalness: 0.3 });
+  const darkMetal = new T.MeshLambertMaterial({ color: 0x1d252e });
+  const crateMat = new T.MeshLambertMaterial({ color: 0x3b4854 });
   const glowMat = new T.MeshBasicMaterial({ color: accent });
 
   // 1) 20 Perimeter architectural light pylons (2 instanced draw calls)
@@ -1031,9 +1035,9 @@ export function animateMapScenery(w, time) {
       const dt = 0.016;
       const spanY = a.maxY - a.minY;
       for (let i = 0; i < arr.length; i += 3) {
-        arr[i] += vel[i] * dt + Math.sin(time * 0.9 + i) * 0.008;
+        arr[i] += vel[i] * dt;
         arr[i + 1] += vel[i + 1] * dt;
-        arr[i + 2] += vel[i + 2] * dt + Math.cos(time * 0.8 + i) * 0.008;
+        arr[i + 2] += vel[i + 2] * dt;
         if (arr[i + 1] < a.minY) arr[i + 1] += spanY;
         else if (arr[i + 1] > a.maxY) arr[i + 1] -= spanY;
       }

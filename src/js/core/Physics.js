@@ -82,10 +82,19 @@ class TriangleSpatialCollider {
           const d2=this._normal.lengthSq();
           if(d2>=r*r||d2<1e-12)continue;
           const d=Math.sqrt(d2),depth=r-d+1e-5;this._normal.multiplyScalar(1/d);
-          pos.addScaledVector(this._normal,depth);
-          const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
-          if(this._normal.y>.35){grounded=true;correctionY=Math.max(correctionY,this._normal.y);}
-          if(this._normal.y<-.45)ceiling=true;
+          if(this._normal.y>.52){
+            // Walkable floor/ramp: push purely vertically so uphill movement isn't pushed backward
+            // and keep horizontal velocity intact.
+            pos.y+=depth/this._normal.y;
+            if(vel.y<0)vel.y=0;
+            grounded=true;
+            correctionY=Math.max(correctionY,this._normal.y);
+          }else{
+            pos.addScaledVector(this._normal,depth);
+            const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
+            if(this._normal.y>.35){grounded=true;correctionY=Math.max(correctionY,this._normal.y);}
+            if(this._normal.y<-.45)ceiling=true;
+          }
         }
       }
     }
@@ -171,15 +180,22 @@ export class Physics {
   }
   moveTriangles(a,dt){
     const steps=Math.max(1,Math.ceil((a.vel.length()*dt)/.18)),h=dt/steps,r=a.radius||.34,height=a.height||1.75;
-    let landed=0;a.grounded=false;
+    let landed=0;const wasGrounded=a.grounded;a.grounded=false;
     for(let i=0;i<steps;i++){
       const vy=a.vel.y,previousY=a.pos.y;a.pos.addScaledVector(a.vel,h);
       const hit=this.triangleCollider.resolveCapsule(a.pos,r,height,a.vel);
       if(hit.grounded&&vy<=0){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
       if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
       const slopeY=this.slopeHeightAt(a.pos,r);
-      if(slopeY!=null&&a.vel.y<=1.2&&previousY>=slopeY-.24&&a.pos.y<=slopeY+.44){
+      if(slopeY!=null&&a.vel.y<=1.5&&previousY>=slopeY-.35&&a.pos.y<=slopeY+.5){
         landed=Math.min(landed,vy);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
+      }
+      if(!a.grounded&&wasGrounded&&a.vel.y<=0.15){
+        // Smooth ramp-down ground snap so descending slopes never stutters or bounces
+        const downHit=this.triangleCollider.raycast(new T.Vector3(a.pos.x,a.pos.y+.25,a.pos.z),new T.Vector3(0,-1,0),.72);
+        if(downHit&&downHit.normal?.y>.52&&downHit.point.y<=a.pos.y+.05){
+          a.pos.y=downHit.point.y;a.vel.y=0;a.grounded=true;
+        }
       }
     }
     return landed;
@@ -238,12 +254,18 @@ export class Physics {
         }
       }
       const slopeY=this.slopeHeightAt(a.pos,r);
-      if(slopeY!=null&&a.vel.y<=1.2&&previousY>=slopeY-.22&&a.pos.y<=slopeY+.42){
+      if(slopeY!=null&&a.vel.y<=1.5&&previousY>=slopeY-.35&&a.pos.y<=slopeY+.5){
         landed=Math.min(landed,a.vel.y);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
       }
       const liftY=this.liftSlopeHeightAt(a.pos,r);
-      if(liftY!=null&&a.pos.y<liftY&&a.pos.y>=liftY-.65&&a.vel.y<=1.2){
+      if(liftY!=null&&a.pos.y<liftY&&a.pos.y>=liftY-.75&&a.vel.y<=1.5){
         landed=Math.min(landed,a.vel.y);a.pos.y=liftY;if(a.vel.y<0)a.vel.y=0;a.grounded=true;
+      }
+      if(!a.grounded&&supported&&a.vel.y<=0.15&&this.detailCollider){
+        const downHit=this.detailCollider.raycast(new T.Vector3(a.pos.x,a.pos.y+.25,a.pos.z),new T.Vector3(0,-1,0),.72);
+        if(downHit&&downHit.normal?.y>.52&&downHit.point.y<=a.pos.y+.05){
+          a.pos.y=downHit.point.y;a.vel.y=0;a.grounded=true;
+        }
       }
       if(this.detailCollider){
         const vy=a.vel.y,hit=this.detailCollider.resolveCapsule(a.pos,r,height,a.vel);

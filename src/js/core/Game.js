@@ -250,6 +250,7 @@ void main(){
     }
     this.renderer.toneMapping = meta.tone === "agx" ? T.AgXToneMapping : T.NoToneMapping;
     this.renderer.toneMappingExposure = meta.exposure ?? 1;
+    this._applyMapEnv(meta);
     if (this.sky?.material?.uniforms) {
       const u=this.sky.material.uniforms;
       u.top.value.set(meta.skyTop);
@@ -264,6 +265,45 @@ void main(){
         u.sunColor.value.set(meta.sun);
       }
     }
+  }
+  _applyMapEnv(meta) {
+    if (!this.renderer || !meta?.id) return;
+    if (!this._envCache) this._envCache = new Map();
+    let tex = this._envCache.get(meta.id);
+    if (!tex) {
+      try {
+        const pmrem = this._pmrem || (this._pmrem = new T.PMREMGenerator(this.renderer));
+        const envScene = new T.Scene();
+        const skyMat = new T.MeshBasicMaterial({ color: meta.skyTop ?? 0x1c3d5e, side: T.BackSide });
+        const skySphere = new T.Mesh(new T.SphereGeometry(20, 16, 12), skyMat);
+        const horizRing = new T.Mesh(
+          new T.CylinderGeometry(19.5, 19.5, 10, 16, 1, true),
+          new T.MeshBasicMaterial({ color: meta.skyBottom ?? 0xc9c2ab, side: T.BackSide }),
+        );
+        const floorDisc = new T.Mesh(
+          new T.CircleGeometry(19.5, 16),
+          new T.MeshBasicMaterial({ color: meta.hemiGround ?? 0x293645, side: T.DoubleSide }),
+        );
+        floorDisc.rotation.x = -Math.PI / 2;
+        floorDisc.position.y = -4;
+        const sunDisc = new T.Mesh(
+          new T.SphereGeometry(2.8, 10, 8),
+          new T.MeshBasicMaterial({ color: meta.sun ?? 0xffd8a5 }),
+        );
+        sunDisc.position.set(10, 12, -8);
+        envScene.add(skySphere, horizRing, floorDisc, sunDisc);
+        tex = pmrem.fromScene(envScene, 0.04).texture;
+        skySphere.geometry.dispose(); skyMat.dispose();
+        horizRing.geometry.dispose(); horizRing.material.dispose();
+        floorDisc.geometry.dispose(); floorDisc.material.dispose();
+        sunDisc.geometry.dispose(); sunDisc.material.dispose();
+        this._envCache.set(meta.id, tex);
+      } catch {
+        tex = null;
+      }
+    }
+    this.scene.environment = tex || null;
+    if ("environmentIntensity" in this.scene) this.scene.environmentIntensity = 0.72;
   }
   syncWorldLighting(world) {
     if(world!==this.world||!world?.meta?.embeddedSun||!world.exactMapVisual)return;

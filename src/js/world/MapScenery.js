@@ -781,6 +781,61 @@ const SCENERY_BUILDERS = {
   badlands: buildBadlandsScenery,
 };
 
+function addArenaArchitecturalFrame(w, group, id, b) {
+  const theme = MAP_THEMES[id];
+  const accentHex = theme?.accent || "#5ef2df";
+  const accent = new T.Color(accentHex);
+  const darkMetal = new T.MeshStandardMaterial({ color: 0x1d252e, roughness: 0.48, metalness: 0.58 });
+  const glowMat = new T.MeshBasicMaterial({ color: accent });
+
+  // 1) Perimeter architectural light pylons (16 total, 2 instanced draw calls -> 0 lag)
+  const pylonCount = 16;
+  const mastGeo = new T.BoxGeometry(0.65, 9.5, 0.65);
+  const headGeo = new T.BoxGeometry(1.4, 0.32, 0.75);
+  const masts = new T.InstancedMesh(mastGeo, darkMetal, pylonCount);
+  const heads = new T.InstancedMesh(headGeo, glowMat, pylonCount);
+  const d = new T.Object3D();
+  const padX = b.rx + 1.8;
+  const padZ = b.rz + 1.8;
+  for (let i = 0; i < pylonCount; i++) {
+    const side = Math.floor(i / 4);
+    const t = ((i % 4) + 0.5) / 4 * 2 - 1;
+    let x = 0, z = 0, rotY = 0;
+    if (side === 0) { x = t * b.rx * 0.85; z = b.cz - padZ; rotY = 0; }
+    else if (side === 1) { x = t * b.rx * 0.85; z = b.cz + padZ; rotY = Math.PI; }
+    else if (side === 2) { x = b.cx - padX; z = t * b.rz * 0.85; rotY = Math.PI * 0.5; }
+    else { x = b.cx + padX; z = t * b.rz * 0.85; rotY = -Math.PI * 0.5; }
+    d.position.set(x, b.minY + 4.75, z);
+    d.rotation.set(0, rotY, 0);
+    d.scale.setScalar(1);
+    d.updateMatrix();
+    masts.setMatrixAt(i, d.matrix);
+
+    d.position.set(x + Math.sin(rotY) * 0.6, b.minY + 9.4, z + Math.cos(rotY) * 0.6);
+    d.rotation.set(0.18, rotY, 0);
+    d.updateMatrix();
+    heads.setMatrixAt(i, d.matrix);
+  }
+  masts.instanceMatrix.needsUpdate = true;
+  heads.instanceMatrix.needsUpdate = true;
+  group.add(masts, heads);
+
+  // 2) Sleek glowing perimeter trim rails framing all 4 sides of the arena
+  const railW = (b.maxX - b.minX) + 4;
+  const railD = (b.maxZ - b.minZ) + 4;
+  const railY = b.minY + 0.25;
+  for (const [rx, rz, sx, sz] of [
+    [b.cx, b.cz - padZ, railW, 0.14],
+    [b.cx, b.cz + padZ, railW, 0.14],
+    [b.cx - padX, b.cz, 0.14, railD],
+    [b.cx + padX, b.cz, 0.14, railD],
+  ]) {
+    const rail = new T.Mesh(new T.BoxGeometry(sx, 0.16, sz), glowMat);
+    rail.position.set(rx, railY, rz);
+    group.add(rail);
+  }
+}
+
 export function attachMapScenery(w, id, visualRoot = null) {
   if (!w?.root || w.sceneryAttached) return;
   w.sceneryAttached = true;
@@ -793,6 +848,7 @@ export function attachMapScenery(w, id, visualRoot = null) {
   w.sceneryGroup = group;
 
   const bounds = getBounds(w, visualRoot);
+  addArenaArchitecturalFrame(w, group, id, bounds);
   const fn = SCENERY_BUILDERS[id];
   if (fn) fn(w, group, bounds);
 }

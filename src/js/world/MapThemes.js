@@ -437,10 +437,11 @@ function makeThemedMaterial(spec, seedKey, repeat = 1) {
     color: 0xffffff,
     map: useMap,
     bumpMap: useBump,
-    bumpScale: 0.045,
+    bumpScale: 0.055,
     roughnessMap: useBump,
     roughness: spec.rough ?? 0.75,
     metalness: spec.metal ?? 0.12,
+    envMapIntensity: 0.9,
   });
 }
 
@@ -465,7 +466,9 @@ export function applyExactMapTheme(mapId, root) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       let changed = false;
       const next = mats.map((m) => {
-        if (!m || m.map || m.emissiveIntensity > 0.2) return m;
+        if (!m) return m;
+        if ("envMapIntensity" in m) m.envMapIntensity = 0.95;
+        if (m.map || m.emissiveIntensity > 0.2) return m;
         const luma = 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b;
         if (luma > 0.65) return m;
         changed = true;
@@ -510,6 +513,9 @@ export function applyExactMapTheme(mapId, root) {
         target = roleMats.accent;
       } else if (texName.includes('13') || texName.includes('133') || texName.startsWith('texture_')) {
         target = roleMats.cover;
+      } else if (m.color) {
+        const luma = 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b;
+        target = luma > 0.55 ? roleMats.wall : roleMats.cover;
       }
       if (!target) return m;
 

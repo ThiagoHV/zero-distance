@@ -65,17 +65,20 @@ export class Player {
     if (this.anchor) this.momentumUntil = this.game.time + 0.65;
     this.anchor = null;
     this.grappleState = "retracting";
-    this.grappleCD = C.GRAPPLE_COOLDOWN;
+    const modeRules = getModeRules(this.game.match?.mode);
+    this.grappleCD = modeRules.grappleCD ?? C.GRAPPLE_COOLDOWN;
   }
   updateGrapple(dt) {
     const g = this.game,
       held = g.input.held("grapple");
+    const modeRules = getModeRules(g.match?.mode);
+    const grappleRange = modeRules.grappleRange || C.GRAPPLE_RANGE;
     const pressed = held && !this.grappleHeld;
     this.grappleHeld = held;
     g.grappleReady =
       this.grappleState === "idle" &&
       this.grappleCD <= 0 &&
-      !!g.world.cast(this.eye, this.pull, C.GRAPPLE_RANGE);
+      !!g.world.cast(this.eye, this.pull, grappleRange);
     if (!held) this.retractGrapple();
     if (pressed && this.grappleState === "idle" && this.grappleCD <= 0) {
       this.grappleState = "flying";
@@ -88,7 +91,7 @@ export class Player {
     if (this.grappleState === "flying") {
       const travel = Math.min(
         C.GRAPPLE_LAUNCH_SPEED * dt,
-        C.GRAPPLE_RANGE - this.hookTravel,
+        grappleRange - this.hookTravel,
       );
       const hit = g.world.cast(this.hookPosition, this.hookDirection, travel);
       if (hit) {
@@ -104,7 +107,7 @@ export class Player {
       } else {
         this.hookPosition.addScaledVector(this.hookDirection, travel);
         this.hookTravel += travel;
-        if (this.hookTravel >= C.GRAPPLE_RANGE) this.retractGrapple();
+        if (this.hookTravel >= grappleRange) this.retractGrapple();
       }
     }
     if (this.grappleState === "attached") {
@@ -184,23 +187,34 @@ export class Player {
       (g.match?.upgrades?.speed || 1) *
       (this.ads ? 0.6 : 1);
     const modeRules = getModeRules(g.match?.mode);
-    this.surfSlide = !!modeRules.surfSlide;
-    const autoBhopNow = !!(modeRules.autoBhop && i.held("jump") && this.grounded);
+    const isSurfNow = !!(modeRules.surfSlide || g.world?.isSurfMap);
+    const isBhopNow = !!(modeRules.autoBhop || g.world?.isBhopMap || g.world?.isSurfMap);
+    const airStrafeNow = !!(modeRules.airStrafe || g.world?.isSurfMap || g.world?.isBhopMap);
+    this.surfSlide = isSurfNow;
+    const autoBhopNow = !!(isBhopNow && i.held("jump") && this.grounded);
     this.dashTime = Math.max(0, this.dashTime - dt);
     const accel = this.grounded && !autoBhopNow
       ? this.dashTime > 0 || this.anchor || g.time < this.momentumUntil
         ? 1.5
         : 13
       : C.AIR_CONTROL;
-    if (!this.grounded && modeRules.airStrafe && (front || side)) {
+    if (!this.grounded && airStrafeNow && (front || side)) {
       // Source-style air-strafe acceleration: strafing while turning builds clean surf/bhop speed
-      const wishSpd = 3.2;
+      const wishSpd = this.onSurfSlope ? 5.2 : 3.6;
       const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
       const addSpd = wishSpd - curSpd;
       if (addSpd > 0) {
-        const accelSpd = Math.min(120 * dt * wishSpd, addSpd);
+        const accelSpd = Math.min((this.onSurfSlope ? 150 : 125) * dt * wishSpd, addSpd);
         this.vel.x += accelSpd * this.wish.x;
         this.vel.z += accelSpd * this.wish.z;
+      }
+      if (this.onSurfSlope) {
+        // Gentle forward surf-glide assist along view direction when riding a 45-deg surf ramp
+        const spdNow = Math.hypot(this.vel.x, this.vel.z);
+        if (spdNow < 22) {
+          this.vel.x += this.forward.x * 11 * dt;
+          this.vel.z += this.forward.z * 11 * dt;
+        }
       }
     } else {
       for (const k of ["x", "z"]) {
@@ -213,17 +227,27 @@ export class Player {
       }
     }
     const horizontal = Math.hypot(this.vel.x, this.vel.z);
-    const maxSpeed = modeRules.airStrafe ? 44 : (this.anchor || g.time < this.momentumUntil ? 40 : 30);
+    const maxSpeed = airStrafeNow ? 44 : (this.anchor || g.time < this.momentumUntil ? 40 : 30);
     if (horizontal > maxSpeed) {
       this.vel.x *= maxSpeed / horizontal;
       this.vel.z *= maxSpeed / horizontal;
     }
     this.coyote = this.grounded ? C.COYOTE : Math.max(0, this.coyote - dt);
-    this.jumpBuffer = (i.tap("jump") || (modeRules.autoBhop && i.held("jump")))
+    this.jumpBuffer = (i.tap("jump") || (isBhopNow && i.held("jump")))
       ? C.JUMP_BUFFER
       : Math.max(0, this.jumpBuffer - dt);
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       this.vel.y = C.JUMP_FORCE;
+      if (isBhopNow && (front || side)) {
+        const curH = Math.hypot(this.vel.x, this.vel.z);
+        if (curH < 9.5) {
+          this.vel.x += this.wish.x * 1.4;
+          this.vel.z += this.wish.z * 1.4;
+        } else if (curH < 18.5) {
+          this.vel.x *= 1.04;
+          this.vel.z *= 1.04;
+        }
+      }
       this.coyote = 0;
       this.jumpBuffer = 0;
       this.grounded = false;
@@ -285,7 +309,7 @@ export class Player {
       for (const p of g.world.pads)
         if (
           (this.pos.x-p.x)*(this.pos.x-p.x)+(this.pos.z-p.z)*(this.pos.z-p.z) < (p.radius??1.7)*(p.radius??1.7) &&
-          this.pos.y < 0.7
+          Math.abs(this.pos.y - p.y) < 1.1
         ) {
           if (p.directional) {
             this.vel.x = p.velocity.x;

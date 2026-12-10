@@ -141,7 +141,7 @@ const _tmpMat = new Float32Array(16);
 
 export function createScCsgoGunViewModel(
   weaponId,
-  skinId = 'mint',
+  skinId = 'default',
   { includeArms = true, placement = 'viewmodel' } = {}
 ) {
   const cfg = getGunConfig(weaponId);
@@ -328,7 +328,7 @@ export function createScCsgoGunViewModel(
     const sharedNorm = new T.BufferAttribute(partsData.normals, 3);
     const sharedUv = new T.BufferAttribute(partsData.uvs, 2);
 
-    const bodyMat = buildGunMaterial(finish.prefix, finish.tint, isGarage, worldEnvMap);
+    const bodyMat = buildGunMaterial(finish.prefix, 0xffffff, isGarage, worldEnvMap);
     state.bodyMaterials.push(bodyMat);
     state.ownedMaterials.push(bodyMat);
 
@@ -404,8 +404,8 @@ export function createScCsgoGunViewModel(
       mat.aoMap = orm;
       mat.roughnessMap = orm;
       mat.metalnessMap = orm;
-      mat.userData.baseTint.set(f.tint ?? 0xffffff);
-      mat.color.set(f.tint ?? 0xffffff);
+      mat.userData.baseTint.set(0xffffff);
+      if (isGarage) mat.color.set(0xffffff);
       mat.needsUpdate = true;
     }
   };

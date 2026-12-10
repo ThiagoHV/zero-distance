@@ -508,7 +508,7 @@ export class Skybreak {
       }
       if (!clear && this.nodes?.length) {
         // Test only up to 12 closest PATROL nodes so large maps never stall the thread
-        const patrol = this.nodes.filter(n => n.type === "PATROL");
+        const patrol = this.nodes.filter(n => n.tag === "PATROL");
         patrol.sort((a, b) => a.pos.distanceToSquared(s) - b.pos.distanceToSquared(s));
         for (let i = 0; i < Math.min(12, patrol.length); i++) {
           const test = this.isPointClearForSpawn(patrol[i].pos);
@@ -527,6 +527,20 @@ export class Skybreak {
       const cClear = this.isPointClearForSpawn(this.courseSpawn);
       if (cClear) this.courseSpawn.copy(cClear);
       else if (this.spawns[0]) this.courseSpawn.copy(this.spawns[0]);
+    }
+    // Snap course checkpoints on combat maps out of any solid walls/obstacles
+    if (this.checkpoints?.length && !this.teleporters?.length) {
+      for (let idx = 0; idx < this.checkpoints.length; idx++) {
+        const cp = this.checkpoints[idx];
+        const test = this.isPointClearForSpawn(cp.p);
+        if (test) {
+          cp.p.set(test.x, Math.max(cp.p.y, test.y + 1.0), test.z);
+        } else if (this.spawns?.length) {
+          const fallback = this.spawns[idx % this.spawns.length];
+          cp.p.set(fallback.x, fallback.y + 1.2, fallback.z);
+        }
+        if (this.rings?.[idx]) this.rings[idx].position.copy(cp.p);
+      }
     }
   }
   safeSpawn(actors, recent = []) {

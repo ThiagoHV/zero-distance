@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import { KNIVES } from '../config.js';
 import { createScCsgoViewModel } from './knives/scscgoknives/ScCsgoViewModel.js';
-import { resolveKnifeId } from './knives/scscgoknives/ScCsgoCatalog.js';
+import { resolveKnifeId, getActiveKnifeSkin } from './knives/scscgoknives/ScCsgoCatalog.js';
 import { CS2_VIEWMODEL_FOV_Y } from './knives/scscgoknives/ScCsgoRig.js';
 import { preloadKnifeAudio, SC_AUDIO } from './knives/scscgoknives/ScCsgoKnifeLoader.js';
 import {
@@ -50,7 +50,8 @@ export class Knife {
 
     this.type = resolveKnifeId(this.g.profile.data.knife);
     this.spec = KNIVES[this.type];
-    this.asset = createScCsgoViewModel(this.type, { includeArms: true, placement: 'viewmodel' });
+    const finishId = getActiveKnifeSkin(this.g.profile.data, this.type);
+    this.asset = createScCsgoViewModel(this.type, { includeArms: true, placement: 'viewmodel', finishId });
     this.root = this.model = this.asset.root;
     this.group.add(this.root);
 
@@ -73,6 +74,10 @@ export class Knife {
     this.wasInspectActive = false;
     this.wasVisible = false;
     this.group.visible = false;
+  }
+
+  setSkin(finishId) {
+    this.asset?.setFinish(finishId);
   }
 
   getDrawDuration() {

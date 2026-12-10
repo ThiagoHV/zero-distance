@@ -65,7 +65,8 @@ class TriangleSpatialCollider {
   resolveCapsule(pos,r,height,vel,surfSlide=false){
     const minX=pos.x-r-.03,maxX=pos.x+r+.03,minZ=pos.z-r-.03,maxZ=pos.z+r+.03;
     const ids=[...this.query(minX,maxX,minZ,maxZ)];
-    let grounded=false,ceiling=false,correctionY=0;
+    let grounded=false,ceiling=false,correctionY=0,onSurfSlope=false;
+    let surfNx=0,surfNy=0,surfNz=0;
     const centers=[
       new T.Vector3(pos.x,pos.y+r,pos.z),
       new T.Vector3(pos.x,pos.y+height*.5,pos.z),
@@ -82,11 +83,13 @@ class TriangleSpatialCollider {
           const d2=this._normal.lengthSq();
           if(d2>=r*r||d2<1e-12)continue;
           const d=Math.sqrt(d2),depth=r-d+1e-5;this._normal.multiplyScalar(1/d);
-          const isSurfSlope=surfSlide&&this._normal.y>.35&&this._normal.y<.82;
+          const isSurfSlope=surfSlide&&this._normal.y>.30&&this._normal.y<.85;
           if(isSurfSlope){
-            // Surf ramp (45 deg): slide smoothly along the angled plane without grounding
+            // Surf ramp (~45 deg): slide smoothly along the angled plane without grounding
             pos.addScaledVector(this._normal,depth);
             const into=vel.dot(this._normal);if(into<0)vel.addScaledVector(this._normal,-into);
+            onSurfSlope=true;
+            surfNx=this._normal.x;surfNy=this._normal.y;surfNz=this._normal.z;
           }else if(this._normal.y>.52){
             // Walkable floor/ramp: push purely vertically so uphill movement isn't pushed backward
             // and keep horizontal velocity intact.
@@ -103,7 +106,7 @@ class TriangleSpatialCollider {
         }
       }
     }
-    return {grounded,ceiling,correctionY};
+    return {grounded,ceiling,correctionY,onSurfSlope,surfNormal:onSurfSlope?{x:surfNx,y:surfNy,z:surfNz}:null};
   }
   dispose(){this.grid.clear();this._ids.clear();}
 }
@@ -185,20 +188,21 @@ export class Physics {
   }
   moveTriangles(a,dt){
     const steps=Math.max(1,Math.ceil((a.vel.length()*dt)/.18)),h=dt/steps,r=a.radius||.34,height=a.height||1.75;
-    let landed=0;const wasGrounded=a.grounded;a.grounded=false;
+    let landed=0;const wasGrounded=a.grounded;a.grounded=false;a.onSurfSlope=false;a.surfNormal=null;
     for(let i=0;i<steps;i++){
       const vy=a.vel.y,previousY=a.pos.y;a.pos.addScaledVector(a.vel,h);
       const hit=this.triangleCollider.resolveCapsule(a.pos,r,height,a.vel,!!a.surfSlide);
+      if(hit.onSurfSlope){a.onSurfSlope=true;a.surfNormal=hit.surfNormal;}
       if(hit.grounded&&vy<=0){landed=Math.min(landed,vy);a.grounded=true;if(a.vel.y<0)a.vel.y=0;}
       if(hit.ceiling&&a.vel.y>0)a.vel.y=0;
       const slopeY=this.slopeHeightAt(a.pos,r);
       if(slopeY!=null&&a.vel.y<=1.5&&previousY>=slopeY-.35&&a.pos.y<=slopeY+.5){
         landed=Math.min(landed,vy);a.pos.y=slopeY;a.vel.y=0;a.grounded=true;
       }
-      if(!a.grounded&&wasGrounded&&a.vel.y<=0.15){
+      if(!a.grounded&&!a.onSurfSlope&&wasGrounded&&a.vel.y<=0.15){
         // Smooth ramp-down ground snap so descending slopes never stutters or bounces
         const downHit=this.triangleCollider.raycast(new T.Vector3(a.pos.x,a.pos.y+.25,a.pos.z),new T.Vector3(0,-1,0),.72);
-        if(downHit&&downHit.normal?.y>.52&&downHit.point.y<=a.pos.y+.05){
+        if(downHit&&downHit.normal?.y>(a.surfSlide?.85:.52)&&downHit.point.y<=a.pos.y+.05){
           a.pos.y=downHit.point.y;a.vel.y=0;a.grounded=true;
         }
       }

@@ -2,9 +2,11 @@ import * as T from '../../../../vendor/three.module.js';
 import {
   loadKnifeBundle,
   getPbrMaterial,
+  getTextureTriple,
   createWorldPbrMaterial,
   createWorldEnvMap,
 } from './ScCsgoKnifeLoader.js';
+import { getKnifeFinish } from './ScCsgoCatalog.js';
 import {
   ScCsgoRig,
   ScCsgoSkinRunner,
@@ -89,7 +91,7 @@ function resolveArmMaterial(materialName, isGarage, worldEnvMap, ownedMaterials)
  */
 export function createScCsgoViewModel(
   knifeId,
-  { includeArms = true, placement = 'viewmodel' } = {}
+  { includeArms = true, placement = 'viewmodel', finishId = 'default' } = {}
 ) {
   const root = new T.Group();
   root.name = `sc_knife_${knifeId}`;
@@ -99,11 +101,14 @@ export function createScCsgoViewModel(
 
   const state = {
     knifeId,
+    finishId,
     root,
     rig: null,
     controller: null,
     skinTargets: [],
     knifeTarget: null,
+    knifeMesh: null,
+    knifeMaterial: null,
     geometries: [],
     ownedMaterials: [],
     worldEnvMap,
@@ -146,16 +151,17 @@ export function createScCsgoViewModel(
     }
 
     const knifeBuilt = buildDynamicMeshGeometry(knifeSkin);
+    const finish = getKnifeFinish(knifeId, state.finishId);
     let knifeMat;
     if (isGarage) {
-      knifeMat = getPbrMaterial(`${knifeId}_cs2`, {
+      knifeMat = getPbrMaterial(finish.prefix, {
         roughness: 0.76,
         metalness: 0.90,
         envMapIntensity: 1.40,
         aoMapIntensity: 0.85,
       });
     } else {
-      knifeMat = createWorldPbrMaterial(`${knifeId}_cs2`, worldEnvMap, {
+      knifeMat = createWorldPbrMaterial(finish.prefix, worldEnvMap, {
         roughness: 0.48,
         metalness: 0.66,
         envMapIntensity: 0.85,
@@ -172,6 +178,8 @@ export function createScCsgoViewModel(
     knifeMesh.castShadow = false;
     knifeMesh.receiveShadow = !isGarage;
     root.add(knifeMesh);
+    state.knifeMesh = knifeMesh;
+    state.knifeMaterial = knifeMat;
     state.geometries.push(knifeBuilt.geo);
     const knifeTarget = {
       runner: new ScCsgoSkinRunner(knifeSkin),
@@ -185,6 +193,30 @@ export function createScCsgoViewModel(
     state.ready = true;
     return state;
   });
+
+  state.setFinish = (nextFinishId) => {
+    state.finishId = nextFinishId;
+    if (!state.knifeMesh || state.disposed) return;
+    const f = getKnifeFinish(knifeId, nextFinishId);
+    if (isGarage) {
+      const mat = getPbrMaterial(f.prefix, {
+        roughness: 0.76,
+        metalness: 0.90,
+        envMapIntensity: 1.40,
+        aoMapIntensity: 0.85,
+      });
+      state.knifeMesh.material = mat;
+      state.knifeMaterial = mat;
+    } else if (state.knifeMaterial) {
+      const { map, normalMap, ormMap } = getTextureTriple(f.prefix);
+      state.knifeMaterial.map = map;
+      state.knifeMaterial.normalMap = normalMap;
+      state.knifeMaterial.aoMap = ormMap;
+      state.knifeMaterial.roughnessMap = ormMap;
+      state.knifeMaterial.metalnessMap = ormMap;
+      state.knifeMaterial.needsUpdate = true;
+    }
+  };
 
   state.updatePose = (clipName, phase, dt = 0, reducedMotion = false, audioEngine = null) => {
     if (!state.ready || state.disposed) return;

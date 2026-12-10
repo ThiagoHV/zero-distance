@@ -1,4 +1,5 @@
-import { resolveKnifeId } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
+import { resolveKnifeId, resolveKnifeFinishId, SC_KNIFE_IDS } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
+import { resolveGunFinishId } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES } from "../config.js";
 import { rank } from "../ranking/RankSystem.js";
 import { MAP_IDS, resolveMapId } from "../world/MapCatalog.js";
@@ -9,8 +10,10 @@ export const freshProfile = () => ({
   settings: { ...DEFAULT_SETTINGS },
   keybinds: { ...DEFAULT_BINDS },
   weapon: "ranger",
-  skin: "mint",
+  skin: "default",
+  gunSkins: {},
   knife: "tactical",
+  knifeSkins: {},
   mastery: {},
   ghost: null,
   ghosts: {},
@@ -50,13 +53,23 @@ export function validateSave(x) {
       throw Error("Progresso inválido: " + k);
     d[k] = x[k];
   }
-  if (
-    !Object.hasOwn(WEAPONS, x.weapon) ||
-    !["mint", "ember", "frost", "carbon"].includes(x.skin)
-  )
+  if (!Object.hasOwn(WEAPONS, x.weapon))
     throw Error("Equipamento inválido.");
   d.knife = resolveKnifeId(x.knife ?? "tactical");
   if (!Object.hasOwn(KNIVES, d.knife)) throw Error("Faca inválida.");
+  const rawGunSkins = x.gunSkins && typeof x.gunSkins === "object" && !Array.isArray(x.gunSkins) ? x.gunSkins : {};
+  for (const wid of Object.keys(WEAPONS)) {
+    const candidate = rawGunSkins[wid] ?? (wid === x.weapon ? x.skin : undefined);
+    const resolved = resolveGunFinishId(wid, candidate);
+    if (resolved !== "default") d.gunSkins[wid] = resolved;
+  }
+  const rawKnifeSkins = x.knifeSkins && typeof x.knifeSkins === "object" && !Array.isArray(x.knifeSkins) ? x.knifeSkins : {};
+  for (const kid of SC_KNIFE_IDS) {
+    if (rawKnifeSkins[kid] != null) {
+      const resolved = resolveKnifeFinishId(kid, rawKnifeSkins[kid]);
+      if (resolved !== "default") d.knifeSkins[kid] = resolved;
+    }
+  }
   for (const id of Object.keys(WEAPONS)) {
     const value = x.mastery?.[id] ?? 0;
     if (!Number.isInteger(value) || value < 0 || value > 10000000) throw Error("Domínio inválido.");
@@ -86,7 +99,7 @@ export function validateSave(x) {
   }
   if (d.ghost && !d.ghosts[d.ghost.map]) d.ghosts[d.ghost.map]=d.ghost;
   d.weapon = x.weapon;
-  d.skin = x.skin;
+  d.skin = resolveGunFinishId(x.weapon, d.gunSkins[x.weapon] ?? x.skin);
   if (
     !x.settings ||
     !x.keybinds ||

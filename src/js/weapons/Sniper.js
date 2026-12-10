@@ -3,7 +3,7 @@ import * as T from '../../vendor/three.module.js';
 import { WEAPONS, HITBOX } from '../config.js';
 import { getModeRules } from '../systems/Rules.js';
 import { createScCsgoGunViewModel, preloadGunAudio } from './guns/ScCsgoGunViewModel.js';
-import { getGunConfig } from './guns/ScCsgoGunCatalog.js';
+import { getGunConfig, getActiveGunSkin } from './guns/ScCsgoGunCatalog.js';
 import { CS2_VIEWMODEL_FOV_Y } from './knives/scscgoknives/ScCsgoRig.js';
 import {
   createViewmodelLightState,
@@ -64,7 +64,7 @@ export class Sniper {
     this.knife?.reset();
 
     const type = this.g.profile.data.weapon;
-    const skin = this.g.profile.data.skin;
+    const skin = getActiveGunSkin(this.g.profile.data, type);
     this.spec = WEAPONS[type];
     this.gunCfg = getGunConfig(type);
     this.ammo = this.spec.mag;
@@ -287,7 +287,7 @@ export class Sniper {
     this.flash.rotation.y = this.shotAge * 100;
 
     if (!p.alive) return;
-    if (g.input.tap('reload')) this.reload();
+    if (g.input.tap('reload') && !g.world?.stageZones?.length) this.reload();
     if (g.input.held('fire') || g.input.tap('fire')) this.fire();
     if (!this.ammo && s.autoReload) this.reload();
   }

@@ -1,6 +1,7 @@
 import { createScCsgoViewModel } from '../weapons/knives/scscgoknives/ScCsgoViewModel.js';
-import { resolveKnifeId } from '../weapons/knives/scscgoknives/ScCsgoCatalog.js';
+import { resolveKnifeId, getActiveKnifeSkin } from '../weapons/knives/scscgoknives/ScCsgoCatalog.js';
 import { createScCsgoGunViewModel } from '../weapons/guns/ScCsgoGunViewModel.js';
+import { getActiveGunSkin } from '../weapons/guns/ScCsgoGunCatalog.js';
 import * as T from '../../vendor/three.module.js';
 
 export class Garage {
@@ -37,9 +38,11 @@ export class Garage {
 
     if (knife) {
       const knifeId = resolveKnifeId(game.profile.data.knife);
+      const knifeSkin = getActiveKnifeSkin(game.profile.data, knifeId);
       this.knifeAsset = createScCsgoViewModel(knifeId, {
         includeArms: false,
         placement: 'garage',
+        finishId: knifeSkin,
       });
       this.tiltGroup.rotation.z = -0.22;
       this.tiltGroup.add(this.knifeAsset.root);
@@ -57,7 +60,7 @@ export class Garage {
       });
     } else {
       const weaponId = game.profile.data.weapon;
-      const skinId = game.profile.data.skin;
+      const skinId = getActiveGunSkin(game.profile.data, weaponId);
       this.gunAsset = createScCsgoGunViewModel(weaponId, skinId, {
         includeArms: false,
         placement: 'garage',
@@ -140,6 +143,10 @@ export class Garage {
 
   setGunSkin(skinId) {
     this.gunAsset?.setFinish(skinId);
+  }
+
+  setKnifeSkin(finishId) {
+    this.knifeAsset?.setFinish(finishId);
   }
 
   dispose() {

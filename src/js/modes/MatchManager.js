@@ -106,7 +106,7 @@ export class MatchManager {
       }
       return;
     }
-    if (isCourse(this)) {
+    if (isCourse(this) || g.world.teleporters?.length) {
       if (g.world.teleporters?.length) {
         const p = g.player;
         if (this.time - this.lastTeleportAt > 0.6) {
@@ -138,8 +138,11 @@ export class MatchManager {
           p.voidTime = 0;
           g.audio.play("respawn", 0.4);
         }
-        return;
+        if (isCourse(this)) return;
       }
+      if (!isCourse(this)) {
+        // Non-course modes (e.g. sandbox on Surf/Bhop map) continue normal match checks
+      } else {
       const c = g.world.checkpoints[this.checkpoint];
       const rules = getModeRules(this.mode);
       g.world.rings.forEach((r, i) => {
@@ -167,6 +170,7 @@ export class MatchManager {
         if (this.checkpoint === g.world.checkpoints.length) { this.success = true; this.finish(); }
       }
       return;
+      }
     }
     if (!["challenges", "surf", "bhop"].includes(this.mode)) {
       if (
@@ -335,7 +339,7 @@ export class MatchManager {
       rank: rank(p.mmr),
     });
     p.history = p.history.slice(0, 50);
-    if (this.mode === "movement" && this.checkpoint === 6 && this.options.modifier === "standard") {
+    if (this.mode === "movement" && this.checkpoint === g.world.checkpoints.length && this.options.modifier === "standard") {
       const map=this.options.map;
       p.records.movementByMap ||= { skybreak: p.records.movement || 0, breakwater: 0 };
       p.ghosts ||= {};

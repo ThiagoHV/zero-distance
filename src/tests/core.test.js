@@ -5,11 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseCs2Skin } from "../js/weapons/knives/scscgoknives/ScCsgoSkinParser.js";
 import { parseCs2Animation } from "../js/weapons/knives/scscgoknives/ScCsgoAnimationParser.js";
-import { SC_KNIFE_LIST, SC_KNIVES, SC_KNIFE_IDS, resolveKnifeId } from "../js/weapons/knives/scscgoknives/ScCsgoCatalog.js";
+import { SC_KNIFE_LIST, SC_KNIVES, SC_KNIFE_IDS, SC_KNIFE_FINISHES, resolveKnifeId } from "../js/weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { ScCsgoRig, ScCsgoSkinRunner, PLACEMENT_VIEWMODEL } from "../js/weapons/knives/scscgoknives/ScCsgoRig.js";
 import { ScCsgoAnimationController } from "../js/weapons/knives/scscgoknives/ScCsgoAnimationController.js";
 import { parseCs2Parts } from "../js/weapons/guns/ScCsgoPartParser.js";
 import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
+import { freshProfile, validateSave } from "../js/progression/PlayerProfile.js";
 import { normalizeOptions } from "../js/systems/Rules.js";
 import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
@@ -65,7 +66,11 @@ test("All 6 primary rifles ship valid CS2 .cs2.parts, animations, finishes, and 
     const anim = parseCs2Animation(JSON.parse(fs.readFileSync(aFile, "utf8")));
     assert.ok(anim.clips.size >= 5, `${id} missing animation clips`);
 
+    const usedPrefixes = new Set();
     for (const f of Object.values(cfg.finishes)) {
+      assert.equal(f.tint, undefined, `${id}/${f.id} must not use fake tint`);
+      assert.ok(!usedPrefixes.has(f.prefix), `${id}/${f.id} duplicates texture prefix ${f.prefix}`);
+      usedPrefixes.add(f.prefix);
       for (const suf of ["", "_normal", "_orm"]) {
         assert.ok(
           fs.existsSync(path.join(GUN_ROOT, "Textures", `${f.prefix}${suf}.png`)),
@@ -102,9 +107,16 @@ test("All 22 knives have .cs2.skin, .cs2.animation.json, PBR textures, and audio
   for (const id of SC_KNIFE_IDS) {
     assert.ok(fs.existsSync(path.join(ANIM_DIR, `${id}.cs2.skin`)), `Missing ${id}.cs2.skin`);
     assert.ok(fs.existsSync(path.join(ANIM_DIR, `${id}.cs2.animation.json`)), `Missing ${id}.cs2.animation.json`);
-    assert.ok(fs.existsSync(path.join(TEX_DIR, `${id}_cs2.png`)), `Missing ${id}_cs2.png`);
-    assert.ok(fs.existsSync(path.join(TEX_DIR, `${id}_cs2_normal.png`)), `Missing ${id}_cs2_normal.png`);
-    assert.ok(fs.existsSync(path.join(TEX_DIR, `${id}_cs2_orm.png`)), `Missing ${id}_cs2_orm.png`);
+    const finishes = SC_KNIFE_FINISHES[id];
+    assert.ok(finishes && finishes.default, `Missing finishes entry for ${id}`);
+    const seen = new Set();
+    for (const f of Object.values(finishes)) {
+      assert.ok(!seen.has(f.prefix), `Duplicate knife finish prefix ${f.prefix}`);
+      seen.add(f.prefix);
+      assert.ok(fs.existsSync(path.join(TEX_DIR, `${f.prefix}.png`)), `Missing ${f.prefix}.png`);
+      assert.ok(fs.existsSync(path.join(TEX_DIR, `${f.prefix}_normal.png`)), `Missing ${f.prefix}_normal.png`);
+      assert.ok(fs.existsSync(path.join(TEX_DIR, `${f.prefix}_orm.png`)), `Missing ${f.prefix}_orm.png`);
+    }
   }
 });
 
@@ -151,12 +163,30 @@ test("Service worker ASSETS all exist on disk", () => {
   }
 });
 
-test("Legacy knife IDs migrate cleanly", () => {
+test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(resolveKnifeId("karambit"), "karambit");
   assert.equal(resolveKnifeId("butterfly"), "butterfly");
   assert.equal(resolveKnifeId("tactical"), "tactical");
   assert.equal(resolveKnifeId("tanto"), "tactical");
   assert.equal(resolveKnifeId("unknown"), "tactical");
+
+  const legacy = { ...freshProfile(), weapon: "ranger", skin: "ember", knife: "tanto" };
+  const migrated = validateSave(legacy);
+  assert.equal(migrated.skin, "dragon_lore");
+  assert.equal(migrated.gunSkins.ranger, "dragon_lore");
+  assert.equal(migrated.knife, "tactical");
+
+  const modern = validateSave({
+    ...freshProfile(),
+    weapon: "scout",
+    gunSkins: { scout: "dragonfire", ranger: "gungnir" },
+    knife: "bayonet",
+    knifeSkins: { bayonet: "ruby", karambit: "gamma_p4" },
+  });
+  assert.equal(modern.gunSkins.scout, "dragonfire");
+  assert.equal(modern.gunSkins.ranger, "gungnir");
+  assert.equal(modern.knifeSkins.bayonet, "ruby");
+  assert.equal(modern.knifeSkins.karambit, "gamma_p4");
 });
 
 test("All 12 map scenery builders & animations execute cleanly without errors", () => {
@@ -205,6 +235,34 @@ test("All 12 map scenery builders & animations execute cleanly without errors", 
         assert.ok(hitPortal && hitPortal.normal.y > 0.85, `${courseId} portal ${tp.label} must sit above flat deck`);
         const hitDest = world.physics.raycast(tp.to.clone().add(new Vector3(0, 1, 0)), new Vector3(0, -1, 0), 4);
         assert.ok(hitDest && hitDest.normal.y > 0.85, `${courseId} teleport destination for ${tp.label} must land on flat deck`);
+      }
+      if (world.isSurfMap) {
+        // Verify walking straight forward from each start deck does NOT slam into a vertical wall
+        for (const z of world.stageZones) {
+          const eyeOrigin = z.respawn.clone().add(new Vector3(0, 1.2, 0));
+          const fwdHit = world.physics.raycast(eyeOrigin, new Vector3(0, 0, 1), 16);
+          assert.ok(!fwdHit, `${courseId} stage ${z.index} has a blocking wall straight ahead at dist=${fwdHit?.distance}`);
+        }
+      }
+      if (world.isBhopMap && world.bhopStages?.length) {
+        // Verify every single platform-to-platform jump gap in Bhop is comfortably reachable (<= 3.4m)
+        const edgeGap = (a, b) => {
+          const dx = Math.max(0, Math.abs(b.x - a.x) - (a.w + b.w) * 0.5);
+          const dz = Math.max(0, Math.abs(b.z - a.z) - (a.d + b.d) * 0.5);
+          return Math.hypot(dx, dz);
+        };
+        for (let sIdx = 0; sIdx < world.bhopStages.length; sIdx++) {
+          const plats = world.bhopStages[sIdx];
+          for (let i = 0; i < plats.length - 1; i++) {
+            const cur = plats[i];
+            const nextCandidates = plats.slice(i + 1).filter(p => p.z > cur.z && (!cur.branch || !p.branch || cur.branch === p.branch));
+            if (!nextCandidates.length) continue;
+            const minZ = Math.min(...nextCandidates.map(p => p.z));
+            const nextRow = nextCandidates.filter(p => Math.abs(p.z - minZ) < 0.5);
+            const bestGap = Math.min(...nextRow.map(p => edgeGap(cur, p)));
+            assert.ok(bestGap <= 3.4, `${courseId} stage ${sIdx} plat ${i} has unreachable gap ${bestGap.toFixed(2)}m`);
+          }
+        }
       }
     }
   } finally {

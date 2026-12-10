@@ -2,7 +2,7 @@ const AUDIO_BASE = 'assets/guns/scscgoknives/Audio';
 
 /**
  * Maps ZERO DISTANCE's 6 primary weapon slots to authentic CS2 3D scoped rifles,
- * finishes (mapped onto existing profile skin keys: mint, ember, frost, carbon),
+ * verified official CS2 PBR finishes (no fake tinted duplicates),
  * and original CS2 firing/bolt/reload/zoom sound samples.
  */
 export const SC_GUN_CATALOG = Object.freeze({
@@ -13,11 +13,10 @@ export const SC_GUN_CATALOG = Object.freeze({
     shortModel: 'SSG 08',
     role: 'BOLT-ACTION LEVE',
     description: 'Fuzil leve de ferrolho rápido. Mobilidade extrema para flancos aéreos e quick-scopes.',
+    defaultFinish: 'default',
     finishes: {
-      mint: { name: 'Tactical Blue', prefix: 'ssg08_hd', tint: 0xffffff, swatch: '#6d8ca8' },
-      ember: { name: 'Dragonfire', prefix: 'ssg08_hd__cu_ssg08_dragonfire_scope', tint: 0xffffff, swatch: '#ff6e30' },
-      frost: { name: 'Arctic Wolf', prefix: 'ssg08_hd', tint: 0xcbe8ff, swatch: '#8fd7ff' },
-      carbon: { name: 'Shadow Scout', prefix: 'ssg08_hd', tint: 0x767f8c, swatch: '#2e3642' },
+      default: { id: 'default', name: 'Padrão CS2', prefix: 'ssg08_hd', swatch: '#6d8ca8' },
+      dragonfire: { id: 'dragonfire', name: 'Dragonfire', prefix: 'ssg08_hd__cu_ssg08_dragonfire_scope', swatch: '#ff6e30' },
     },
     sounds: {
       fire: [`${AUDIO_BASE}/ssg08_fire_1.ogg`],
@@ -37,11 +36,12 @@ export const SC_GUN_CATALOG = Object.freeze({
     shortModel: 'AWP',
     role: 'SNIPER MAGNUM',
     description: 'O ícone absoluto do FPS tático. Um disparo limpo no peito ou cabeça elimina instantaneamente.',
+    defaultFinish: 'default',
     finishes: {
-      mint: { name: 'Safari Olive', prefix: 'awp_hd', tint: 0xffffff, swatch: '#5f7356' },
-      ember: { name: 'Dragon Lore', prefix: 'awp_hd__cu_medieval_dragon_awp', tint: 0xffffff, swatch: '#e5b24c' },
-      frost: { name: 'Gungnir', prefix: 'awp_hd__gs_awp_gungnir', tint: 0xffffff, swatch: '#4bb3ff' },
-      carbon: { name: 'Lightning Strike', prefix: 'awp_hd__am_lightning_awp', tint: 0xffffff, swatch: '#9c59ff' },
+      default: { id: 'default', name: 'Padrão CS2', prefix: 'awp_hd', swatch: '#5f7356' },
+      dragon_lore: { id: 'dragon_lore', name: 'Dragon Lore', prefix: 'awp_hd__cu_medieval_dragon_awp', swatch: '#e5b24c' },
+      gungnir: { id: 'gungnir', name: 'Gungnir', prefix: 'awp_hd__gs_awp_gungnir', swatch: '#4bb3ff' },
+      lightning_strike: { id: 'lightning_strike', name: 'Lightning Strike', prefix: 'awp_hd__am_lightning_awp', swatch: '#9c59ff' },
     },
     sounds: {
       fire: [`${AUDIO_BASE}/awp_fire_1.ogg`, `${AUDIO_BASE}/awp_fire_2.ogg`],
@@ -61,11 +61,10 @@ export const SC_GUN_CATALOG = Object.freeze({
     shortModel: 'G3SG1',
     role: 'SNIPER PESADA',
     description: 'Plataforma pesada de alto impacto. Dano brutal capaz de punir qualquer exposição.',
+    defaultFinish: 'default',
     finishes: {
-      mint: { name: 'Special Ops', prefix: 'g3sg1_hd__so_green', tint: 0xffffff, swatch: '#5b8764' },
-      ember: { name: 'Sandstorm', prefix: 'g3sg1_hd', tint: 0xf4c497, swatch: '#d48652' },
-      frost: { name: 'Polar Recon', prefix: 'g3sg1_hd', tint: 0xc4e2ff, swatch: '#8abce6' },
-      carbon: { name: ' Matte', prefix: 'g3sg1_hd', tint: 0xffffff, swatch: '#3d4552' },
+      default: { id: 'default', name: 'Padrão CS2', prefix: 'g3sg1_hd', swatch: '#4c545e' },
+      special_ops: { id: 'special_ops', name: 'Special Ops', prefix: 'g3sg1_hd__so_green', swatch: '#5b8764' },
     },
     sounds: {
       fire: [`${AUDIO_BASE}/g3sg1_fire_1.ogg`, `${AUDIO_BASE}/g3sg1_fire_2.ogg`, `${AUDIO_BASE}/g3sg1_fire_3.ogg`],
@@ -85,11 +84,10 @@ export const SC_GUN_CATALOG = Object.freeze({
     shortModel: 'SG 553',
     role: 'RIFLE DE ESCOPO RÁPIDO',
     description: 'Cadência agressiva com luneta tática. Ideal para duelos em movimento contínuo.',
+    defaultFinish: 'default',
     finishes: {
-      mint: { name: 'Commando', prefix: 'sg556_hd', tint: 0xffffff, swatch: '#647973' },
-      ember: { name: 'Caution!', prefix: 'sg556_hd__cu_sg553_caution', tint: 0xffffff, swatch: '#f5b82e' },
-      frost: { name: 'Cryo Alloy', prefix: 'sg556_hd', tint: 0xc2e6ff, swatch: '#7cc7eb' },
-      carbon: { name: 'Blackout', prefix: 'sg556_hd', tint: 0x767d88, swatch: '#29303b' },
+      default: { id: 'default', name: 'Padrão CS2', prefix: 'sg556_hd', swatch: '#647973' },
+      caution: { id: 'caution', name: 'Caution!', prefix: 'sg556_hd__cu_sg553_caution', swatch: '#f5b82e' },
     },
     sounds: {
       fire: [`${AUDIO_BASE}/sg556_fire_1.ogg`, `${AUDIO_BASE}/sg556_fire_2.ogg`, `${AUDIO_BASE}/sg556_fire_3.ogg`],
@@ -109,11 +107,10 @@ export const SC_GUN_CATALOG = Object.freeze({
     shortModel: 'AUG',
     role: 'BULLPUP DE PRECISÃO',
     description: 'Dispersão quase nula mesmo em velocidade. Controle cirúrgico em média e longa distância.',
+    defaultFinish: 'default',
     finishes: {
-      mint: { name: 'Steyr Tactical', prefix: 'aug_hd', tint: 0xffffff, swatch: '#6c807a' },
-      ember: { name: 'Akihabara', prefix: 'aug_hd__cu_anime_aug', tint: 0xffffff, swatch: '#ff6f9c' },
-      frost: { name: 'Zero Kelvin', prefix: 'aug_hd', tint: 0xc4e8ff, swatch: '#84d2f7' },
-      carbon: { name: 'Obsidian Bullpup', prefix: 'aug_hd', tint: 0x7a8090, swatch: '#363d4d' },
+      default: { id: 'default', name: 'Padrão CS2', prefix: 'aug_hd', swatch: '#6c807a' },
+      akihabara: { id: 'akihabara', name: 'Akihabara Accept', prefix: 'aug_hd__cu_anime_aug', swatch: '#ff6f9c' },
     },
     sounds: {
       fire: [`${AUDIO_BASE}/aug_fire_1.ogg`, `${AUDIO_BASE}/aug_fire_2.ogg`, `${AUDIO_BASE}/aug_fire_3.ogg`],
@@ -133,11 +130,10 @@ export const SC_GUN_CATALOG = Object.freeze({
     shortModel: 'SCAR-20',
     role: 'CANHÃO ANTIMATERIAL',
     description: 'Força máxima do arsenal: dois disparos devastadores de 190 de dano com zoom profundo.',
+    defaultFinish: 'default',
     finishes: {
-      mint: { name: 'Cyrex Redline', prefix: 'scar20_hd__cu_scar20_intervention', tint: 0xffffff, swatch: '#e84848' },
-      ember: { name: 'FN Tan Mk20', prefix: 'scar20_hd', tint: 0xffffff, swatch: '#cfa46b' },
-      frost: { name: 'Cobalt Core', prefix: 'scar20_hd__cu_scar20_intervention', tint: 0xaadfff, swatch: '#5cb8ff' },
-      carbon: { name: 'Dark Matter', prefix: 'scar20_hd', tint: 0x747b86, swatch: '#2b313a' },
+      default: { id: 'default', name: 'Padrão CS2', prefix: 'scar20_hd', swatch: '#cfa46b' },
+      cyrex: { id: 'cyrex', name: 'Cyrex', prefix: 'scar20_hd__cu_scar20_intervention', swatch: '#e84848' },
     },
     sounds: {
       fire: [`${AUDIO_BASE}/scar20_fire_1.ogg`, `${AUDIO_BASE}/scar20_fire_2.ogg`, `${AUDIO_BASE}/scar20_fire_3.ogg`],
@@ -152,11 +148,35 @@ export const SC_GUN_CATALOG = Object.freeze({
   },
 });
 
+const LEGACY_GUN_SKIN_MAP = Object.freeze({
+  scout: { mint: 'default', ember: 'dragonfire', frost: 'default', carbon: 'default' },
+  ranger: { mint: 'default', ember: 'dragon_lore', frost: 'gungnir', carbon: 'lightning_strike' },
+  titan: { mint: 'special_ops', ember: 'default', frost: 'default', carbon: 'default' },
+  viper: { mint: 'default', ember: 'caution', frost: 'default', carbon: 'default' },
+  spectre: { mint: 'default', ember: 'akihabara', frost: 'default', carbon: 'default' },
+  rail: { mint: 'cyrex', ember: 'default', frost: 'cyrex', carbon: 'default' },
+});
+
 export function getGunConfig(weaponId) {
   return SC_GUN_CATALOG[weaponId] || SC_GUN_CATALOG.ranger;
 }
 
-export function getGunFinish(weaponId, skinId = 'mint') {
+export function resolveGunFinishId(weaponId, skinId) {
   const gun = getGunConfig(weaponId);
-  return gun.finishes[skinId] || gun.finishes.mint;
+  if (typeof skinId === 'string' && Object.hasOwn(gun.finishes, skinId)) return skinId;
+  const legacy = LEGACY_GUN_SKIN_MAP[gun.id]?.[skinId];
+  if (legacy && Object.hasOwn(gun.finishes, legacy)) return legacy;
+  return gun.defaultFinish || 'default';
+}
+
+export function getGunFinish(weaponId, skinId = 'default') {
+  const gun = getGunConfig(weaponId);
+  const resolved = resolveGunFinishId(weaponId, skinId);
+  return gun.finishes[resolved] || gun.finishes.default;
+}
+
+export function getActiveGunSkin(profileData, weaponId = profileData?.weapon) {
+  const wid = weaponId || 'ranger';
+  const stored = profileData?.gunSkins?.[wid] ?? profileData?.skin;
+  return resolveGunFinishId(wid, stored);
 }

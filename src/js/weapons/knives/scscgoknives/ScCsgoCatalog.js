@@ -1,7 +1,97 @@
 /**
- * Official catalog of all 22 knives from ScCsgoKnives (`knives.json`).
- * Display names and gameplay specs for ZERO DISTANCE.
+ * Official catalog of all 22 knives from ScCsgoKnives (`knives.json`)
+ * and their authentic CS2 PBR finishes (no fake tinted textures).
  */
+export const SC_KNIFE_FINISHES = Object.freeze({
+  karambit: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'karambit_cs2', swatch: '#8f9ba6' },
+    gamma_p4: { id: 'gamma_p4', name: 'Gamma Doppler P4', prefix: 'karambit_finish__am_gamma_doppler_phase4', swatch: '#3be8b0' },
+  },
+  m9: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'm9_cs2', swatch: '#8f9ba6' },
+    gamma_p1: { id: 'gamma_p1', name: 'Gamma Doppler P1', prefix: 'm9_finish__am_gamma_doppler_phase1', swatch: '#1f8a70' },
+  },
+  butterfly: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'butterfly_cs2', swatch: '#8f9ba6' },
+    gamma_p2: { id: 'gamma_p2', name: 'Gamma Doppler P2', prefix: 'butterfly_finish__am_gamma_doppler_phase2', swatch: '#2de38b' },
+  },
+  bayonet: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'bayonet_cs2', swatch: '#8f9ba6' },
+    gamma_p3: { id: 'gamma_p3', name: 'Gamma Doppler P3', prefix: 'bayonet_finish__am_gamma_doppler_phase3', swatch: '#28c9c2' },
+    ruby: { id: 'ruby', name: 'Doppler Ruby', prefix: 'bayonet_finish__am_ruby_marbleized', swatch: '#e62e4d' },
+  },
+  bowie: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'bowie_cs2', swatch: '#8f9ba6' },
+    gamma_p4: { id: 'gamma_p4', name: 'Gamma Doppler P4', prefix: 'bowie_finish__am_gamma_doppler_phase4', swatch: '#3be8b0' },
+  },
+  canis: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'canis_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'canis_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  cord: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'cord_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'cord_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  css: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'css_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'css_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  default_ct: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'default_ct_cs2', swatch: '#7290a8' },
+  },
+  default_t: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'default_t_cs2', swatch: '#a8876d' },
+  },
+  falchion: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'falchion_cs2', swatch: '#8f9ba6' },
+    gamma_p2: { id: 'gamma_p2', name: 'Gamma Doppler P2', prefix: 'falchion_finish__am_gamma_doppler_phase2', swatch: '#2de38b' },
+  },
+  flip: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'flip_cs2', swatch: '#8f9ba6' },
+    gamma_p3: { id: 'gamma_p3', name: 'Gamma Doppler P3', prefix: 'flip_finish__am_gamma_doppler_phase3', swatch: '#28c9c2' },
+  },
+  gut: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'gut_cs2', swatch: '#8f9ba6' },
+    gamma_p4: { id: 'gamma_p4', name: 'Gamma Doppler P4', prefix: 'gut_finish__am_gamma_doppler_phase4', swatch: '#3be8b0' },
+  },
+  kukri: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'kukri_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'kukri_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  navaja: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'navaja_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'navaja_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  outdoor: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'outdoor_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'outdoor_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  push: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'push_cs2', swatch: '#8f9ba6' },
+    gamma_p4: { id: 'gamma_p4', name: 'Gamma Doppler P4', prefix: 'push_finish__am_gamma_doppler_phase4', swatch: '#3be8b0' },
+  },
+  skeleton: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'skeleton_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'skeleton_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  stiletto: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'stiletto_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'stiletto_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  tactical: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'tactical_cs2', swatch: '#8f9ba6' },
+    gamma_p3: { id: 'gamma_p3', name: 'Gamma Doppler P3', prefix: 'tactical_finish__am_gamma_doppler_phase3', swatch: '#28c9c2' },
+  },
+  talon: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'talon_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'talon_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+  ursus: {
+    default: { id: 'default', name: 'Padrão CS2', prefix: 'ursus_cs2', swatch: '#8f9ba6' },
+    fade: { id: 'fade', name: 'Fade', prefix: 'ursus_finish__aa_fade', swatch: 'linear-gradient(135deg,#ffd15c,#ff5e9c,#7a5cff)' },
+  },
+});
+
 export const SC_KNIFE_LIST = [
   { id: 'karambit', name: 'KARAMBIT', displayName: 'Karambit', damage: 65, interval: 0.42, range: 2.25, color: 0xf1aa72 },
   { id: 'm9', name: 'M9 BAYONET', displayName: 'M9 Bayonet', damage: 75, interval: 0.58, range: 2.50, color: 0x98cad0 },
@@ -38,4 +128,28 @@ export function resolveKnifeId(id) {
   if (Object.hasOwn(SC_KNIVES, id)) return id;
   if (id === 'tanto') return 'tactical';
   return 'tactical';
+}
+
+export function getKnifeFinishes(knifeId) {
+  const id = resolveKnifeId(knifeId);
+  return SC_KNIFE_FINISHES[id] || {
+    default: { id: 'default', name: 'Padrão CS2', prefix: `${id}_cs2`, swatch: '#8f9ba6' },
+  };
+}
+
+export function resolveKnifeFinishId(knifeId, finishId) {
+  const finishes = getKnifeFinishes(knifeId);
+  if (typeof finishId === 'string' && Object.hasOwn(finishes, finishId)) return finishId;
+  return 'default';
+}
+
+export function getKnifeFinish(knifeId, finishId = 'default') {
+  const finishes = getKnifeFinishes(knifeId);
+  const resolved = resolveKnifeFinishId(knifeId, finishId);
+  return finishes[resolved] || finishes.default;
+}
+
+export function getActiveKnifeSkin(profileData, knifeId = profileData?.knife) {
+  const kid = resolveKnifeId(knifeId);
+  return resolveKnifeFinishId(kid, profileData?.knifeSkins?.[kid]);
 }

@@ -296,10 +296,10 @@ export class Bot {
             n.pos.distanceTo(this.pos) > 8 &&
             (!high || n.tag === "HIGH_GROUND"),
         );
-        goal = (
+        const picked =
           choices[Math.floor(this.g.random() * choices.length)] ||
-          g.world.nodes[0]
-        ).pos;
+          g.world.nodes[0];
+        if (picked) goal = picked.pos;
       }
       if (goal) this.chooseRoute(goal);
     }
@@ -458,7 +458,7 @@ export class Bot {
     else this.stuck = Math.max(0, this.stuck - dt * 0.4);
     for (const pad of g.world.pads)
       if (
-        this.pos.y < 0.4 &&
+        Math.abs(this.pos.y - pad.y) < 1.1 &&
         (this.pos.x-pad.x)*(this.pos.x-pad.x)+(this.pos.z-pad.z)*(this.pos.z-pad.z) < (pad.radius??1.5)*(pad.radius??1.5)
       ) {
         if (pad.directional) {

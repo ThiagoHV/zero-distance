@@ -161,19 +161,19 @@ function addWallSign(w, x, y, z, title, sub, badge, colorHex, rotY = Math.PI, wi
 
 function addPortalGate(w, pos, dest, destYaw, label, color, isLoop = false, stageIndex = 0) {
   const frame = new T.Mesh(
-    new T.TorusGeometry(2.7, 0.24, 6, 22),
+    new T.TorusGeometry(3.0, 0.26, 6, 22),
     new T.MeshBasicMaterial({ color }),
   );
-  frame.position.set(pos[0], pos[1] + 2.5, pos[2]);
+  frame.position.set(pos[0], pos[1] + 2.7, pos[2]);
   const core = new T.Mesh(
-    new T.CircleGeometry(2.45, 18),
+    new T.CircleGeometry(2.75, 18),
     new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.36, side: T.DoubleSide }),
   );
   core.position.copy(frame.position);
   w.root.add(frame, core);
   w.teleporters.push({
-    from: new T.Vector3(pos[0], pos[1] + 2.0, pos[2]),
-    radius: 3.6,
+    from: new T.Vector3(pos[0], pos[1] + 2.2, pos[2]),
+    radius: 4.5,
     to: new T.Vector3(...dest),
     yaw: destYaw,
     label,
@@ -396,6 +396,7 @@ function levelMats(lvl, w) {
    1. SURF NEBULA — 16 BIOMAS COM TELEPORTES + ROTAS BIFURCADAS
    ============================================================ */
 export function buildSurfNebula(w) {
+  w.isSurfMap = true;
   w.mapAnimated = [];
   w.teleporters = [];
   w.stageZones = [];
@@ -410,31 +411,33 @@ export function buildSurfNebula(w) {
     const oz = 0;
 
     addStageDeck(w, collisionGeos, ox, oy, oz, 16, 16, mats.pad, lvl.accent);
-    addWallSign(w, ox, oy + 5.4, oz + 12, lvl.name, lvl.split ? "2 CAMINHOS DISPONÍVEIS · ESCOLHA SUA ROTA" : "DESLIZE SUAVE E ENTRE NO PORTAL", lv + 1, lvl.accentHex, Math.PI, 13);
+    addWallSign(w, ox, oy + 9.2, oz + 18, lvl.name, lvl.split ? "2 ROTAS PARALELAS · ESCOLHA ESQUERDA OU DIREITA" : "CAIA NA RAMPA 45° E SEGURE A OU D", lv + 1, lvl.accentHex, Math.PI, 14);
     addStageProps(w, ox, oy, oz, lvl);
 
     if (lvl.split) {
+      // Entry ridges sit 1.0m below deck (oy - 8.8 + 7.8 = oy - 1.0) so players drop cleanly onto either slope
       const ramps = [
-        [[ox - 10, oy - 5, oz + 14], [ox - 16, oy - 13, oz + 64]],
-        [[ox + 10, oy - 5, oz + 14], [ox + 16, oy - 13, oz + 64]],
-        [[ox - 14, oy - 14, oz + 72], [ox - 4, oy - 22, oz + 122]],
-        [[ox + 14, oy - 14, oz + 72], [ox + 4, oy - 22, oz + 122]],
+        [[ox - 10.5, oy - 8.8, oz + 11], [ox - 13.5, oy - 15.0, oz + 60]],
+        [[ox + 10.5, oy - 8.8, oz + 11], [ox + 13.5, oy - 15.0, oz + 60]],
+        [[ox - 12.0, oy - 16.5, oz + 66], [ox - 5.5, oy - 23.0, oz + 118]],
+        [[ox + 12.0, oy - 16.5, oz + 66], [ox + 5.5, oy - 23.0, oz + 118]],
       ];
       for (const [st, en] of ramps) {
-        const { mesh, geo } = makeWedgeMesh(st, en, 7.6, 7.2, mats.ramp);
+        const { mesh, geo } = makeWedgeMesh(st, en, 8.2, 7.8, mats.ramp);
         w.root.add(mesh);
         w.surfaces.push(mesh);
         collisionGeos.push(geo.clone());
       }
     } else {
       const dir = lv % 2 ? 1 : -1;
+      // Offset ramp 1 center so walking straight forward drops directly onto its smooth 45° face
       const ramps = [
-        [[ox, oy - 5, oz + 14], [ox + dir * 10, oy - 11, oz + 54]],
-        [[ox + dir * 2, oy - 12, oz + 60], [ox - dir * 10, oy - 17, oz + 96]],
-        [[ox - dir * 2, oy - 18, oz + 102], [ox, oy - 22, oz + 130]],
+        [[ox - dir * 5.2, oy - 8.8, oz + 11], [ox + dir * 2.0, oy - 14.2, oz + 54]],
+        [[ox + dir * 6.5, oy - 16.5, oz + 58], [ox - dir * 2.5, oy - 21.5, oz + 100]],
+        [[ox - dir * 5.5, oy - 23.0, oz + 104], [ox, oy - 26.5, oz + 134]],
       ];
       for (const [st, en] of ramps) {
-        const { mesh, geo } = makeWedgeMesh(st, en, 8.2, 7.6, mats.ramp);
+        const { mesh, geo } = makeWedgeMesh(st, en, 8.4, 7.8, mats.ramp);
         w.root.add(mesh);
         w.surfaces.push(mesh);
         collisionGeos.push(geo.clone());
@@ -442,23 +445,24 @@ export function buildSurfNebula(w) {
     }
 
     if (lvl.enclosed) {
-      addBoxMesh(w, collisionGeos, ox - 34, oy - 6, oz + 70, 1.5, 44, 170, mats.wall, false);
-      addBoxMesh(w, collisionGeos, ox + 34, oy - 6, oz + 70, 1.5, 44, 170, mats.wall, false);
-      addBoxMesh(w, collisionGeos, ox, oy - 28, oz + 70, 70, 1.5, 170, mats.floor, false);
-      addBoxMesh(w, collisionGeos, ox, oy + 16, oz + 70, 70, 1.5, 170, mats.wall, false);
+      addBoxMesh(w, collisionGeos, ox - 36, oy - 8, oz + 74, 1.5, 48, 184, mats.wall, false);
+      addBoxMesh(w, collisionGeos, ox + 36, oy - 8, oz + 74, 1.5, 48, 184, mats.wall, false);
+      addBoxMesh(w, collisionGeos, ox, oy - 33, oz + 74, 74, 1.5, 184, mats.floor, false);
+      addBoxMesh(w, collisionGeos, ox, oy + 17, oz + 74, 74, 1.5, 184, mats.wall, false);
     } else {
-      addBoxMesh(w, collisionGeos, ox, oy - 27, oz + 70, 96, 1.0, 180, mats.floor, false);
+      addBoxMesh(w, collisionGeos, ox, oy - 32, oz + 74, 100, 1.0, 190, mats.floor, false);
     }
 
-    const exitZ = lvl.split ? oz + 134 : oz + 142;
-    const exitPos = [ox, oy - 23, exitZ];
-    addStageDeck(w, collisionGeos, exitPos[0], exitPos[1], exitPos[2], 20, 20, mats.pad, lvl.accent);
+    const exitZ = lvl.split ? oz + 132 : oz + 144;
+    const exitY = lvl.split ? oy - 23.5 : oy - 24.0;
+    const exitPos = [ox, exitY, exitZ];
+    addStageDeck(w, collisionGeos, exitPos[0], exitPos[1], exitPos[2], 24, 24, mats.pad, lvl.accent);
 
     const nextLv = (lv + 1) % LEVELS_16.length;
     const nextOx = nextLv * 380;
     addPortalGate(
       w,
-      [exitPos[0], exitPos[1], exitPos[2] + 4],
+      [exitPos[0], exitPos[1], exitPos[2] + 5],
       [nextOx, oy + 0.3, oz],
       Math.PI,
       nextLv === 0 ? "VOLTA COMPLETA! FASE 1" : `FASE ${nextLv + 1} · ${LEVELS_16[nextLv].name}`,
@@ -470,11 +474,11 @@ export function buildSurfNebula(w) {
     w.stageZones.push({
       index: lv,
       name: LEVELS_16[lv].name,
-      fallY: oy - 25,
+      fallY: oy - 30,
       respawn: new T.Vector3(ox, oy + 0.3, oz),
       yaw: Math.PI,
     });
-    checkpoints.push({ p: new T.Vector3(exitPos[0], exitPos[1] + 2.0, exitPos[2] + 4), label: lvl.name, action: "combo" });
+    checkpoints.push({ p: new T.Vector3(exitPos[0], exitPos[1] + 2.0, exitPos[2] + 5), label: lvl.name, action: "combo" });
   }
 
   finalizeCourseCollision(w, collisionGeos);
@@ -485,18 +489,19 @@ export function buildSurfNebula(w) {
   w.trainingSpawn = new T.Vector3(0, 20.3, 0);
   w.trainingYaw = Math.PI;
   w.trainingTargets = checkpoints.slice(0, 7).map((c) => c.p.clone());
-  w.voidStartY = -32;
+  w.voidStartY = -36;
   w.voidSeconds = 0.04;
   w.aiBounds = { x: 6400, z: 220 };
   w.checkpoints = checkpoints;
   w.rings = [];
-  w.regions = LEVELS_16.map((l, i) => [l.name, i * 380, 20, 0]);
+  w.regions = LEVELS_16.map((l, i) => [l.name, i * 380, 20.3, 0]);
 }
 
 /* ============================================================
    2. SURF MESA CHILL — DESCIDA CONTÍNUA ABERTA GIGANTE (2 ROTAS!)
    ============================================================ */
 export function buildSurfMesaChill(w) {
+  w.isSurfMap = true;
   w.mapAnimated = [];
   w.teleporters = [];
   w.stageZones = [];
@@ -508,19 +513,20 @@ export function buildSurfMesaChill(w) {
   const padMat = new T.MeshLambertMaterial({ map: sandstoneTex(2, 2) });
 
   addStageDeck(w, collisionGeos, 0, 96, 0, 20, 20, padMat, 0xffa63d);
-  addWallSign(w, 0, 101.5, 12, "SURF MESA CHILL", "DESCIDA ABERTA CONTÍNUA · 2 ROTAS INFINITAS", "∞", "#ffa63d", Math.PI, 14);
+  addWallSign(w, 0, 105.5, 22, "SURF MESA CHILL", "DESCIDA ABERTA CONTÍNUA · 2 ROTAS INFINITAS", "∞", "#ffa63d", Math.PI, 15);
 
   const flowRamps = [
-    [[0, 89, 14], [0, 81, 66], 9.0, 8.2, canyonMat],
-    [[-12, 80, 74], [-26, 71, 126], 9.0, 8.2, canyonMat],
-    [[14, 80, 74], [28, 71, 126], 9.0, 8.2, altMat],
-    [[-16, 70, 134], [0, 61, 186], 9.2, 8.4, woodMat],
-    [[18, 70, 134], [2, 61, 186], 9.2, 8.4, altMat],
-    [[0, 58, 196], [20, 49, 250], 9.2, 8.4, canyonMat],
-    [[14, 48, 258], [-12, 38, 314], 9.4, 8.6, woodMat],
-    [[-6, 36, 322], [18, 26, 378], 9.4, 8.6, canyonMat],
-    [[10, 24, 386], [-10, 14, 442], 9.6, 8.8, altMat],
-    [[0, 12, 450], [0, 2, 510], 10.2, 9.2, woodMat],
+    // Entry ridge at 87 + 8 = 95 < 96, offset in X so dropping forward lands right on the 45° slope
+    [[-5.2, 87.0, 13], [0, 79.0, 66], 9.0, 8.0, canyonMat],
+    [[-12, 77.0, 72], [-22, 68.5, 126], 9.2, 8.2, canyonMat],
+    [[12, 77.0, 72], [22, 68.5, 126], 9.2, 8.2, altMat],
+    [[-14, 66.5, 132], [-4, 58.0, 184], 9.4, 8.2, woodMat],
+    [[14, 66.5, 132], [4, 58.0, 184], 9.4, 8.2, altMat],
+    [[-4.5, 53.0, 202], [14, 44.5, 256], 9.4, 8.4, canyonMat],
+    [[12, 42.5, 262], [-10, 33.5, 318], 9.6, 8.4, woodMat],
+    [[-8, 31.5, 324], [12, 22.5, 380], 9.6, 8.6, canyonMat],
+    [[10, 20.5, 386], [-8, 11.5, 442], 9.8, 8.6, altMat],
+    [[-4, 9.5, 448], [0, 1.5, 508], 10.4, 8.8, woodMat],
   ];
 
   for (const [st, en, hw, h, mat] of flowRamps) {
@@ -530,13 +536,13 @@ export function buildSurfMesaChill(w) {
     collisionGeos.push(geo.clone());
   }
 
-  addStageDeck(w, collisionGeos, 0, 59, 191, 18, 14, padMat, 0x64d8ff);
-  addStageDeck(w, collisionGeos, 0, 1, 526, 28, 28, padMat, 0xffd166);
+  addStageDeck(w, collisionGeos, 0, 56, 192, 22, 16, padMat, 0x64d8ff);
+  addStageDeck(w, collisionGeos, 0, 1, 526, 30, 30, padMat, 0xffd166);
   addPortalGate(w, [0, 1, 534], [0, 96.3, 0], Math.PI, "NOVA DESCIDA · SURF MESA", 0xffd166, true, 0);
 
   const archMat = new T.MeshLambertMaterial({ color: 0xa64e33 });
-  for (const [ax, ay, az] of [[0, 74, 65], [0, 54, 190], [6, 30, 318], [0, 0, 448]]) {
-    const arch = new T.Mesh(new T.TorusGeometry(22, 2.2, 6, 16, Math.PI), archMat);
+  for (const [ax, ay, az] of [[0, 74, 65], [0, 52, 192], [6, 28, 318], [0, 0, 448]]) {
+    const arch = new T.Mesh(new T.TorusGeometry(24, 2.2, 6, 16, Math.PI), archMat);
     arch.position.set(ax, ay, az);
     w.root.add(arch);
   }
@@ -548,23 +554,25 @@ export function buildSurfMesaChill(w) {
   w.courseYaw = Math.PI;
   w.trainingSpawn = new T.Vector3(0, 96.3, 0);
   w.trainingYaw = Math.PI;
-  w.trainingTargets = [new T.Vector3(0, 59.3, 191), new T.Vector3(0, 1.3, 526)];
+  w.trainingTargets = [new T.Vector3(0, 56.3, 192), new T.Vector3(0, 1.3, 526)];
   w.stageZones = [{ index: 0, name: "SURF MESA CHILL", fallY: -18, respawn: new T.Vector3(0, 96.3, 0), yaw: Math.PI }];
   w.voidStartY = -22;
   w.voidSeconds = 0.04;
   w.aiBounds = { x: 140, z: 580 };
   w.checkpoints = [{ p: new T.Vector3(0, 3, 534), label: "SURF MESA CHILL", action: "combo" }];
   w.rings = [];
-  w.regions = [["TOPO", 0, 96, 0], ["MEIO", 0, 59, 191], ["BASE", 0, 1, 526]];
+  w.regions = [["TOPO", 0, 96.3, 0], ["MEIO", 0, 56.3, 192], ["BASE", 0, 1.3, 526]];
 }
 
 /* ============================================================
    3. BHOP HYPERION — 16 BIOMAS COM TELEPORTES + ROTAS DUPLAS!
    ============================================================ */
 export function buildBhopHyperion(w) {
+  w.isBhopMap = true;
   w.mapAnimated = [];
   w.teleporters = [];
   w.stageZones = [];
+  w.bhopStages = [];
   const collisionGeos = [];
   const checkpoints = [];
 
@@ -576,22 +584,44 @@ export function buildBhopHyperion(w) {
     const oz = 0;
 
     addStageDeck(w, collisionGeos, ox, oy, oz, 15, 15, mats.pad, lvl.accent);
-    addWallSign(w, ox, oy + 4.8, oz + 12, lvl.name, lvl.split ? "ROTA ESQUERDA (RELAX) OU DIREITA (RÁPIDA)" : "SEGURE ESPAÇO + A/D COM O MOUSE", lv + 1, lvl.accentHex, Math.PI, 12);
+    addWallSign(w, ox, oy + 6.4, oz + 14, lvl.name, lvl.split ? "ROTA ESQUERDA (RELAX) OU DIREITA (RÁPIDA)" : "SEGURE ESPAÇO + A/D COM O MOUSE", lv + 1, lvl.accentHex, Math.PI, 12);
     addStageProps(w, ox, oy, oz, lvl);
 
-    let curZ = oz + 11;
+    // Track exact platform front/back edges so every jump gap is strictly <= 2.9m
+    let prevBackZ = oz + 7.5;
+    let prevX = ox;
+    const stagePlats = [{ x: ox, y: oy, z: oz, w: 15, d: 15 }];
+
     for (let bIdx = 0; bIdx < 12; bIdx++) {
-      const gap = 3.0 + (bIdx % 3) * 0.6;
-      const bLen = bIdx < 3 ? 5.2 : 4.4;
-      const bWide = bIdx < 3 ? 6.2 : 5.0;
-      const yStep = oy + bIdx * 0.32;
-      curZ += gap + bLen;
-      if (lvl.split && bIdx >= 3 && bIdx <= 9) {
-        addStageDeck(w, collisionGeos, ox - 7.5, yStep, curZ, 5.4, bLen, mats.ramp, lvl.accent);
-        addStageDeck(w, collisionGeos, ox + 7.5 + Math.sin(bIdx * 1.4) * 2.5, yStep + 0.5, curZ, 4.4, bLen, mats.pad, 0xffffff);
+      const zGap = 2.2 + (bIdx % 3) * 0.32;
+      const bLen = bIdx < 2 ? 5.2 : 4.6;
+      const yStep = oy + bIdx * 0.24;
+      const centerZ = prevBackZ + zGap + bLen * 0.5;
+      prevBackZ = centerZ + bLen * 0.5;
+
+      if (lvl.split && bIdx === 2) {
+        // Wide fork platform so both left and right branches are comfortably reachable
+        addStageDeck(w, collisionGeos, ox, yStep, centerZ, 11.5, bLen, mats.pad, lvl.accent);
+        stagePlats.push({ x: ox, y: yStep, z: centerZ, w: 11.5, d: bLen });
+        prevX = ox;
+      } else if (lvl.split && bIdx >= 3 && bIdx <= 8) {
+        const spread = 4.8 + Math.sin(((bIdx - 3) / 5) * Math.PI) * 1.8;
+        addStageDeck(w, collisionGeos, ox - spread, yStep, centerZ, 5.4, bLen, mats.ramp, lvl.accent);
+        addStageDeck(w, collisionGeos, ox + spread, yStep + 0.2, centerZ, 4.8, bLen, mats.pad, 0xffffff);
+        stagePlats.push({ x: ox - spread, y: yStep, z: centerZ, w: 5.4, d: bLen, branch: "L" });
+        stagePlats.push({ x: ox + spread, y: yStep + 0.2, z: centerZ, w: 4.8, d: bLen, branch: "R" });
+      } else if (lvl.split && bIdx === 9) {
+        // Wide merge platform uniting both left & right routes cleanly
+        addStageDeck(w, collisionGeos, ox, yStep, centerZ, 12.5, bLen, mats.pad, lvl.accent);
+        stagePlats.push({ x: ox, y: yStep, z: centerZ, w: 12.5, d: bLen });
+        prevX = ox;
       } else {
-        const lat = bIdx < 2 ? 0 : Math.sin((bIdx + lv) * 1.1) * (3.6 + (lv % 3) * 0.8);
-        addStageDeck(w, collisionGeos, ox + lat, yStep, curZ, bWide, bLen, mats.ramp, lvl.accent);
+        const bWide = bIdx < 2 ? 6.4 : 5.4;
+        const targetLat = bIdx < 2 || bIdx === 11 ? 0 : Math.sin((bIdx + lv) * 0.95) * 3.4;
+        const nextX = ox + Math.max(prevX - ox - 2.4, Math.min(prevX - ox + 2.4, targetLat));
+        addStageDeck(w, collisionGeos, nextX, yStep, centerZ, bWide, bLen, mats.ramp, lvl.accent);
+        stagePlats.push({ x: nextX, y: yStep, z: centerZ, w: bWide, d: bLen });
+        prevX = nextX;
       }
     }
 
@@ -604,15 +634,17 @@ export function buildBhopHyperion(w) {
       addBoxMesh(w, collisionGeos, ox, oy - 10, oz + 70, 88, 1.0, 180, mats.floor, false);
     }
 
-    const endY = oy + 12 * 0.32;
-    const endZ = curZ + 9;
+    const endY = oy + 12 * 0.24;
+    const endZ = prevBackZ + 2.5 + 9;
     addStageDeck(w, collisionGeos, ox, endY, endZ, 18, 18, mats.pad, lvl.accent);
+    stagePlats.push({ x: ox, y: endY, z: endZ, w: 18, d: 18 });
+    w.bhopStages.push(stagePlats);
 
     const nextLv = (lv + 1) % LEVELS_16.length;
     const nextOx = nextLv * 380;
     addPortalGate(
       w,
-      [ox, endY, endZ + 3],
+      [ox, endY, endZ + 4],
       [nextOx, oy + 0.3, oz],
       Math.PI,
       nextLv === 0 ? "VOLTA COMPLETA! FASE 1" : `FASE ${nextLv + 1} · ${LEVELS_16[nextLv].name}`,
@@ -628,7 +660,7 @@ export function buildBhopHyperion(w) {
       respawn: new T.Vector3(ox, oy + 0.3, oz),
       yaw: Math.PI,
     });
-    checkpoints.push({ p: new T.Vector3(ox, endY + 2.0, endZ + 3), label: lvl.name, action: "combo" });
+    checkpoints.push({ p: new T.Vector3(ox, endY + 2.0, endZ + 4), label: lvl.name, action: "combo" });
   }
 
   finalizeCourseCollision(w, collisionGeos);
@@ -644,16 +676,18 @@ export function buildBhopHyperion(w) {
   w.aiBounds = { x: 6400, z: 220 };
   w.checkpoints = checkpoints;
   w.rings = [];
-  w.regions = LEVELS_16.map((l, i) => [l.name, i * 380, 10, 0]);
+  w.regions = LEVELS_16.map((l, i) => [l.name, i * 380, 10.3, 0]);
 }
 
 /* ============================================================
    4. BHOP WOODLAND — VALE ABERTO COM RIO, MADEIRA E TÚNEIS!
    ============================================================ */
 export function buildBhopForestChill(w) {
+  w.isBhopMap = true;
   w.mapAnimated = [];
   w.teleporters = [];
   w.stageZones = [];
+  w.bhopStages = [];
   const collisionGeos = [];
 
   const woodMat = new T.MeshLambertMaterial({ map: woodPlanksTex(2, 2) });
@@ -662,38 +696,61 @@ export function buildBhopForestChill(w) {
   const riverMat = new T.MeshLambertMaterial({ color: 0x1e5c8a });
 
   addStageDeck(w, collisionGeos, 0, 10, 0, 16, 16, woodMat, 0xffa63d);
-  addWallSign(w, 0, 14.8, 12, "BHOP WOODLAND", "VALE ABERTO · PONTES DE MADEIRA E TÚNEIS DE PEDRA", "∞", "#82e874", Math.PI, 13);
+  addWallSign(w, 0, 16.5, 16, "BHOP WOODLAND", "VALE ABERTO · PONTES DE MADEIRA E TÚNEIS DE PEDRA", "∞", "#82e874", Math.PI, 13);
 
-  addBoxMesh(w, collisionGeos, 0, 2, 170, 56, 0.8, 380, riverMat, false);
-  addBoxMesh(w, collisionGeos, -36, 14, 170, 18, 26, 380, stoneMat, false);
-  addBoxMesh(w, collisionGeos, 36, 14, 170, 18, 26, 380, stoneMat, false);
-  addBoxMesh(w, collisionGeos, -55, 28, 170, 32, 34, 380, grassMat, false);
-  addBoxMesh(w, collisionGeos, 55, 28, 170, 32, 34, 380, grassMat, false);
+  addBoxMesh(w, collisionGeos, 0, 2, 160, 56, 0.8, 370, riverMat, false);
+  addBoxMesh(w, collisionGeos, -36, 14, 160, 18, 26, 370, stoneMat, false);
+  addBoxMesh(w, collisionGeos, 36, 14, 160, 18, 26, 370, stoneMat, false);
+  addBoxMesh(w, collisionGeos, -55, 28, 160, 32, 34, 370, grassMat, false);
+  addBoxMesh(w, collisionGeos, 55, 28, 160, 32, 34, 370, grassMat, false);
 
-  for (const tz of [65, 165, 265]) {
-    const tunnel = new T.Mesh(new T.TorusGeometry(19, 3.2, 6, 16, Math.PI), stoneMat);
+  for (const tz of [65, 155, 245]) {
+    const tunnel = new T.Mesh(new T.TorusGeometry(20, 3.2, 6, 16, Math.PI), stoneMat);
     tunnel.position.set(0, 6, tz);
     w.root.add(tunnel);
   }
 
-  let curZ = 12;
+  let prevBackZ = 8;
+  let prevX = 0;
+  const stagePlats = [{ x: 0, y: 10, z: 0, w: 16, d: 16 }];
+
   for (let i = 0; i < 34; i++) {
-    const gap = 3.1 + (i % 4) * 0.55;
-    const len = i % 7 === 0 ? 7.2 : 4.6;
-    const y = 10 + Math.sin(i * 0.35) * 2.2;
-    curZ += gap + len;
-    if (i >= 10 && i <= 18) {
-      addStageDeck(w, collisionGeos, -9 + Math.sin(i) * 2, y, curZ, 5.4, len, woodMat, 0xffa63d);
-      addStageDeck(w, collisionGeos, 9 - Math.sin(i) * 2, y + 0.6, curZ, 5.4, len, woodMat, 0x82e874);
+    const zGap = 2.3 + (i % 4) * 0.25;
+    const len = i % 7 === 0 ? 6.6 : 4.8;
+    const y = 10 + Math.sin(i * 0.25) * 1.4;
+    const centerZ = prevBackZ + zGap + len * 0.5;
+    prevBackZ = centerZ + len * 0.5;
+
+    if (i === 9) {
+      // Wide wooden bridge fork
+      addStageDeck(w, collisionGeos, 0, y, centerZ, 12.5, len, woodMat, 0xffa63d);
+      stagePlats.push({ x: 0, y, z: centerZ, w: 12.5, d: len });
+      prevX = 0;
+    } else if (i >= 10 && i <= 18) {
+      const spread = 5.2 + Math.sin(((i - 10) / 8) * Math.PI) * 2.2;
+      addStageDeck(w, collisionGeos, -spread, y, centerZ, 5.6, len, woodMat, 0xffa63d);
+      addStageDeck(w, collisionGeos, spread, y + 0.25, centerZ, 5.6, len, woodMat, 0x82e874);
+      stagePlats.push({ x: -spread, y, z: centerZ, w: 5.6, d: len, branch: "L" });
+      stagePlats.push({ x: spread, y: y + 0.25, z: centerZ, w: 5.6, d: len, branch: "R" });
+    } else if (i === 19) {
+      // Wide wooden merge bridge
+      addStageDeck(w, collisionGeos, 0, y, centerZ, 13.0, len, woodMat, 0x82e874);
+      stagePlats.push({ x: 0, y, z: centerZ, w: 13.0, d: len });
+      prevX = 0;
     } else {
-      const lat = i < 3 ? 0 : Math.sin(i * 0.75) * 6.5;
-      addStageDeck(w, collisionGeos, lat, y, curZ, 5.8, len, woodMat, 0xffa63d);
+      const targetLat = i < 3 || i >= 32 ? 0 : Math.sin(i * 0.55) * 4.2;
+      const nextX = Math.max(prevX - 2.4, Math.min(prevX + 2.4, targetLat));
+      addStageDeck(w, collisionGeos, nextX, y, centerZ, 6.0, len, woodMat, 0xffa63d);
+      stagePlats.push({ x: nextX, y, z: centerZ, w: 6.0, d: len });
+      prevX = nextX;
     }
   }
 
-  const endZ = curZ + 12;
+  const endZ = prevBackZ + 2.5 + 11;
   addStageDeck(w, collisionGeos, 0, 10, endZ, 22, 22, woodMat, 0x82e874);
-  addPortalGate(w, [0, 10, endZ + 4], [0, 10.3, 0], Math.PI, "NOVA VOLTA · BHOP WOODLAND", 0x82e874, true, 0);
+  stagePlats.push({ x: 0, y: 10, z: endZ, w: 22, d: 22 });
+  w.bhopStages.push(stagePlats);
+  addPortalGate(w, [0, 10, endZ + 5], [0, 10.3, 0], Math.PI, "NOVA VOLTA · BHOP WOODLAND", 0x82e874, true, 0);
 
   finalizeCourseCollision(w, collisionGeos);
   w.spawns = [new T.Vector3(0, 10.3, 0)];
@@ -707,9 +764,9 @@ export function buildBhopForestChill(w) {
   w.voidStartY = 0;
   w.voidSeconds = 0.04;
   w.aiBounds = { x: 80, z: endZ + 40 };
-  w.checkpoints = [{ p: new T.Vector3(0, 12, endZ + 4), label: "BHOP WOODLAND", action: "combo" }];
+  w.checkpoints = [{ p: new T.Vector3(0, 12, endZ + 5), label: "BHOP WOODLAND", action: "combo" }];
   w.rings = [];
-  w.regions = [["INÍCIO DO VALE", 0, 10, 0], ["FIM DO VALE", 0, 10, endZ]];
+  w.regions = [["INÍCIO DO VALE", 0, 10.3, 0], ["FIM DO VALE", 0, 10.3, endZ]];
 }
 
 export const SURF_BHOP_MAP_IDS = Object.freeze(["surf_nebula", "surf_mesa_chill", "bhop_hyperion", "bhop_forest_chill"]);

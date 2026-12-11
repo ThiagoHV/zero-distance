@@ -153,8 +153,6 @@ export class MatchManager {
             if (b && pMaxX >= b.minX && pMinX <= b.maxX && pMaxY >= b.minY && pMinY <= b.maxY && pMaxZ >= b.minZ && pMinZ <= b.maxZ) {
               if (this.currentStage !== si) {
                 this.currentStage = si;
-                g.medal = st.name;
-                g.medalAt = g.time;
               }
               break;
             }
@@ -198,10 +196,8 @@ export class MatchManager {
                 g.audio.play("head");
                 g.medal = `MAPA CONCLUÍDO! · VOLTA ${this.loops}`;
                 g.medalAt = g.time;
-              } else if (tp.isStageGate && tp.label) {
-                g.audio.play("head", 0.75);
-                g.medal = tp.label;
-                g.medalAt = g.time;
+              } else if (tp.isStageGate) {
+                g.audio.play("head", 0.55);
               } else {
                 g.audio.play("respawn", 0.35);
               }

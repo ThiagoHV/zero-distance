@@ -634,20 +634,44 @@ void main(){
       }
       this.time += dt;
       if (this.match.phase !== "countdown") {
-        // Framerate-independent physics substeps (<= 1/120s) so jump height, surf, and bhop are identical at any FPS
-        const subSteps = Math.max(1, Math.min(6, Math.ceil(dt * 120)));
-        const subDt = dt / subSteps;
-        for (let sIdx = 0; sIdx < subSteps; sIdx++) {
-          this.player.update(subDt);
-          if (sIdx === 0) {
-            this.weapon.update(dt);
-            this.match.update(subDt);
-            // Clear one-shot mouse delta and key taps so subsequent substeps don't double-apply look or taps
+        if (this.world?.isRealCsCourse) {
+          // Exact 100-tick fixed-timestep CS:S / CS:GO server simulation (10ms per tick)
+          // Guarantees 100% identical AirAccelerate, Surf ramp feel, and Bhop timing on 60/120/144/240Hz monitors!
+          const CS_TICK = 1 / 100;
+          this.player.applyLook?.();
+          this.accumulator = Math.min(CS_TICK * 5, (this.accumulator || 0) + dt);
+          let ranTick = false;
+          while (this.accumulator >= CS_TICK) {
+            this.accumulator -= CS_TICK;
+            this.player.update(CS_TICK);
+            this.match.update(CS_TICK);
+            if (!ranTick) {
+              this.weapon.update(dt);
+              ranTick = true;
+            }
             this.input.dx = 0;
             this.input.dy = 0;
             this.input.pressed.clear();
-          } else {
-            this.match.update(subDt);
+          }
+          if (!ranTick) {
+            this.weapon.update(dt);
+            this.player.syncCamera?.(dt);
+          }
+        } else {
+          // Framerate-independent physics substeps (<= 1/120s) for combat/arena maps
+          const subSteps = Math.max(1, Math.min(6, Math.ceil(dt * 120)));
+          const subDt = dt / subSteps;
+          for (let sIdx = 0; sIdx < subSteps; sIdx++) {
+            this.player.update(subDt);
+            if (sIdx === 0) {
+              this.weapon.update(dt);
+              this.match.update(subDt);
+              this.input.dx = 0;
+              this.input.dy = 0;
+              this.input.pressed.clear();
+            } else {
+              this.match.update(subDt);
+            }
           }
         }
         for (const b of this.bots) b.update(dt);

@@ -178,6 +178,40 @@ export class Player {
     this.vel.x += accelSpd * wishDir.x;
     this.vel.z += accelSpd * wishDir.z;
   }
+  applyLook() {
+    if (!this.alive) return;
+    const g = this.game,
+      i = g.input,
+      s = g.profile.data.settings;
+    if (!i.dx && !i.dy) return;
+    const sense = 0.002 * s.sensitivity * (this.ads ? s.adsSensitivity : 1);
+    this.yaw -= i.dx * sense;
+    this.pitch = Math.max(
+      -1.5,
+      Math.min(1.5, this.pitch - i.dy * sense * (s.invertY ? -1 : 1)),
+    );
+    i.dx = 0;
+    i.dy = 0;
+  }
+  syncCamera(dt) {
+    if (!this.alive) return;
+    const g = this.game,
+      s = g.profile.data.settings;
+    const isRealCs = !!g.world?.isRealCsCourse;
+    const eyeHeight = isRealCs ? 1.22 - this.crouchBlend * 0.34 : 1.6;
+    g.camera.position.copy(this.pos);
+    g.camera.position.y +=
+      eyeHeight - (s.cameraEffects && !s.reduceMotion ? this.landKick : 0);
+    g.camera.rotation.set(
+      this.pitch +
+        this.recoil +
+        (s.cameraEffects && !s.reduceMotion ? this.hurtKick * s.shake : 0),
+      this.yaw,
+      this.roll,
+      "YXZ",
+    );
+    g.camera.updateProjectionMatrix();
+  }
   update(dt) {
     const g = this.game,
       i = g.input,
@@ -198,12 +232,7 @@ export class Player {
       if (this.deathTimer <= 0 && (g.match.phase === "warmup" || !["duel", "survival"].includes(g.match.mode))) g.respawn(this);
       return;
     }
-    const sense = 0.002 * s.sensitivity * (this.ads ? s.adsSensitivity : 1);
-    this.yaw -= i.dx * sense;
-    this.pitch = Math.max(
-      -1.5,
-      Math.min(1.5, this.pitch - i.dy * sense * (s.invertY ? -1 : 1)),
-    );
+    this.applyLook();
     this.ads = i.held("scope") && !g.weapon.reloadLeft && !g.weapon.melee && !g.weapon.swapLeft;
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.wish.set(0, 0, 0);
@@ -251,7 +280,7 @@ export class Player {
       (g.weapon.melee ? 1.2 : WEAPONS[g.profile.data.weapon].mobility) *
       (g.match?.upgrades?.speed || 1) *
       (this.ads ? 0.6 : 1);
-    const csBaseSpeed = (g.weapon.melee ? 5.15 : 4.9) * (i.held("sprint") ? 1.12 : 1.0);
+    const csBaseSpeed = (g.weapon.melee ? 5.05 : 4.85) * (i.held("sprint") ? 1.08 : 1.0);
     const moveSpeed = isRealCs
       ? csBaseSpeed * (this.crouching && this.grounded ? 0.55 : 1.0)
       : normalSpeed;
@@ -269,8 +298,8 @@ export class Player {
     if (this.grounded && !willJump && !autoBhopNow) {
       const keepMomentum = this.dashTime > 0 || this.anchor || g.time < this.momentumUntil;
       if (isRealCs) {
-        // Authentic Source Engine ground friction & acceleration
-        this._applyFriction(dt, 5.2, 1.55);
+        // Authentic Source Engine CS:S ground friction (sv_friction 4.2, sv_stopspeed 80u, sv_accelerate 10)
+        this._applyFriction(dt, 4.2, 1.52);
         if (hasWish) this._accelerate(this.wish, moveSpeed, 10.0, dt);
       } else {
         // Crisp tactical FPS ground control (stops cleanly without ice slide; preserves dash/grapple momentum briefly)
@@ -279,13 +308,16 @@ export class Player {
       }
     } else if (!this.grounded && hasWish) {
       if (isRealCs || airStrafeNow) {
-        // Authentic Source Engine PM_AirAccelerate (sv_airaccelerate 150 surf / 120 bhop)
-        const wishCap = isSurfNow ? 0.60 : 0.68;
-        const airAccel = isSurfNow ? 150 : 120;
+        // Authentic 100-tick CS:S / CS:GO Surf & Auto-Bhop PM_AirAccelerate (gamemovement.cpp):
+        // Surf: sv_airaccelerate 150, m_flMaxSpeed 260u (4.95 m/s), wishCap 34u (0.65 m/s)
+        // Bhop: sv_airaccelerate 1000, m_flMaxSpeed 260u (4.95 m/s), wishCap 36u (0.69 m/s)
+        const wishCap = isSurfNow ? 0.65 : 0.69;
+        const airAccel = isSurfNow ? 150 : 1000;
+        const airWishSpeed = isRealCs ? 4.95 : moveSpeed;
         const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
         const addSpd = wishCap - curSpd;
         if (addSpd > 0) {
-          const accelSpd = Math.min(airAccel * moveSpeed * dt, addSpd);
+          const accelSpd = Math.min(airAccel * airWishSpeed * dt, addSpd);
           this.vel.x += accelSpd * this.wish.x;
           this.vel.z += accelSpd * this.wish.z;
         }
@@ -315,16 +347,16 @@ export class Player {
     }
 
     if (willJump) {
-      this.vel.y = isRealCs ? 5.82 : C.JUMP_FORCE;
+      this.vel.y = isRealCs ? 5.86 : C.JUMP_FORCE;
       if (isBhopNow && hasWish) {
         const curH = Math.hypot(this.vel.x, this.vel.z);
-        const cap = isRealCs ? 20 : 18;
-        if (curH < (isRealCs ? 5.8 : 9.0)) {
-          this.vel.x += this.wish.x * (isRealCs ? 0.55 : 1.1);
-          this.vel.z += this.wish.z * (isRealCs ? 0.55 : 1.1);
+        const cap = isRealCs ? 24 : 18;
+        if (curH < (isRealCs ? 6.4 : 9.0)) {
+          this.vel.x += this.wish.x * (isRealCs ? 0.65 : 1.1);
+          this.vel.z += this.wish.z * (isRealCs ? 0.65 : 1.1);
         } else if (curH < cap) {
-          this.vel.x *= 1.022;
-          this.vel.z *= 1.022;
+          this.vel.x *= 1.028;
+          this.vel.z *= 1.028;
         }
       }
       this.coyote = 0;

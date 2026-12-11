@@ -286,6 +286,25 @@ test("Physics capsule handles flat floor, 45-deg surf ramp without grounding, ve
   const stepper = { pos: new Vector3(4, 0, -3.5), vel: new Vector3(0, 0, -5), radius: 0.3, height: 1.75, grounded: true, surfSlide: false };
   for (let i = 0; i < 30; i++) p.move(stepper, 1 / 120);
   assert.ok(stepper.pos.z < -4.2 && stepper.pos.y >= 0.25, `Actor should step up 0.28m stair, got (${stepper.pos.x.toFixed(2)}, ${stepper.pos.y.toFixed(2)}, ${stepper.pos.z.toFixed(2)})`);
+
+  // Test concave curved surf ramp (flat ramp transitioning smoothly into upward-curving ramp): must retain >95% speed!
+  const pCurve = new Physics();
+  const cVerts = new Float32Array([
+    // Segment 1 (z: -10..0): flat along Z, 45-deg sideways (normal = (-0.707, 0.707, 0))
+    0, 6, -10,  0, 6, 0,   6, 0, 0,
+    0, 6, -10,  6, 0, 0,   6, 0, -10,
+    // Segment 2 (z: 0..10): curves upward by +1.5m along Z while keeping 45-deg sideways tilt
+    0, 6, 0,    0, 7.5, 10, 6, 1.5, 10,
+    0, 6, 0,    6, 1.5, 10, 6, 0, 0,
+  ]);
+  const cGeo = new BufferGeometry();
+  cGeo.setAttribute("position", new BufferAttribute(cVerts, 3));
+  pCurve.setTriangleCollider(cGeo);
+  const cSurf = { pos: new Vector3(3.2, 3.0, -3), vel: new Vector3(0, 0, 18), radius: 0.3, height: 1.36, grounded: false, surfSlide: true };
+  for (let i = 0; i < 40; i++) pCurve.move(cSurf, 1 / 100);
+  assert.equal(cSurf.grounded, false, "Curved surf ramp must never ground");
+  assert.ok(cSurf.vel.length() > 17.2, `Curved surf ramp must preserve >95% speed across seam, got ${cSurf.vel.length().toFixed(2)}`);
+  assert.ok(cSurf.vel.y > 1.25, `Curved surf ramp must deflect velocity upward (~1.33 m/s exact), got vy=${cSurf.vel.y.toFixed(2)}`);
 });
 
 test("Surf and Bhop disable Dash, Grapple, and Glide", () => {

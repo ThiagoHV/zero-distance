@@ -27,6 +27,12 @@ class TriangleSpatialCollider {
     this._downOrigin = new T.Vector3();
     this._downDir = new T.Vector3(0, -1, 0);
     this._candList = [];
+    // Pre-allocated scratch planes for authentic Source Engine multi-plane ClipVelocity (zero GC)
+    this._planes = Array.from({ length: 16 }, () => ({ x: 0, y: 0, z: 0 }));
+    this._primalVel = new T.Vector3();
+    this._candVel = new T.Vector3();
+    this._bestVel = new T.Vector3();
+    this._crease = new T.Vector3();
     this.build();
   }
   key(x, z) {
@@ -140,6 +146,115 @@ class TriangleSpatialCollider {
         }
       : null;
   }
+  _addClipPlane(planeCount, nx, ny, nz) {
+    if (planeCount >= this._planes.length) return planeCount;
+    // Deduplicate near-identical coplanar triangle normals
+    for (let k = 0; k < planeCount; k++) {
+      const p = this._planes[k];
+      if (p.x * nx + p.y * ny + p.z * nz > 0.992) return planeCount;
+    }
+    const p = this._planes[planeCount];
+    p.x = nx;
+    p.y = ny;
+    p.z = nz;
+    return planeCount + 1;
+  }
+  /**
+   * Authentic Valve Source Engine (gamemovement.cpp TryPlayerMove) multi-plane ClipVelocity.
+   * Resolves velocity ONCE against all unique active blocking planes from primalVel so
+   * curved surf ramps, triangle seams, and convex V-ramp spines NEVER double-clip or kill speed!
+   */
+  _clipVelocityMultiPlane(vel, planeCount) {
+    if (planeCount <= 0) return;
+    const pv = this._primalVel.copy(vel);
+    const planes = this._planes;
+
+    // 1) Fast path: single plane
+    if (planeCount === 1) {
+      const p = planes[0];
+      const into = pv.x * p.x + pv.y * p.y + pv.z * p.z;
+      if (into < 0) {
+        vel.x = pv.x - p.x * into;
+        vel.y = pv.y - p.y * into;
+        vel.z = pv.z - p.z * into;
+      }
+      return;
+    }
+
+    // 2) Try clipping primalVel against each single plane; pick highest-speed result that
+    //    doesn't penetrate any other plane (handles curved concave surf ramps with ~100% speed retention!)
+    let bestSpeedSq = -1;
+    const cand = this._candVel;
+    const best = this._bestVel;
+    for (let i = 0; i < planeCount; i++) {
+      const pi = planes[i];
+      const into = pv.x * pi.x + pv.y * pi.y + pv.z * pi.z;
+      if (into >= 0) continue;
+      cand.set(pv.x - pi.x * into, pv.y - pi.y * into, pv.z - pi.z * into);
+      let ok = true;
+      for (let j = 0; j < planeCount; j++) {
+        if (j === i) continue;
+        const pj = planes[j];
+        if (cand.x * pj.x + cand.y * pj.y + cand.z * pj.z < -0.025) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        const sq = cand.lengthSq();
+        if (sq > bestSpeedSq) {
+          bestSpeedSq = sq;
+          best.copy(cand);
+        }
+      }
+    }
+    if (bestSpeedSq >= 0) {
+      vel.copy(best);
+      return;
+    }
+
+    // 3) True concave crease (2 planes intersecting): slide along cross(pi, pj) preserving full speed along crease
+    const cr = this._crease;
+    for (let i = 0; i < planeCount; i++) {
+      const pi = planes[i];
+      for (let j = i + 1; j < planeCount; j++) {
+        const pj = planes[j];
+        cr.set(
+          pi.y * pj.z - pi.z * pj.y,
+          pi.z * pj.x - pi.x * pj.z,
+          pi.x * pj.y - pi.y * pj.x,
+        );
+        const lenSq = cr.lengthSq();
+        if (lenSq < 1e-6) continue;
+        cr.multiplyScalar(1 / Math.sqrt(lenSq));
+        const proj = pv.x * cr.x + pv.y * cr.y + pv.z * cr.z;
+        cand.set(cr.x * proj, cr.y * proj, cr.z * proj);
+        let ok = true;
+        for (let k = 0; k < planeCount; k++) {
+          if (k === i || k === j) continue;
+          const pk = planes[k];
+          if (cand.x * pk.x + cand.y * pk.y + cand.z * pk.z < -0.025) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          const sq = cand.lengthSq();
+          if (sq > bestSpeedSq) {
+            bestSpeedSq = sq;
+            best.copy(cand);
+          }
+        }
+      }
+    }
+    if (bestSpeedSq >= 0) {
+      vel.copy(best);
+      return;
+    }
+
+    // 4) Wedged in a 3-plane orthogonal corner: stop
+    vel.set(0, 0, 0);
+  }
   resolveCapsule(pos, r, height, vel, surfSlide = false) {
     const pad = r + 0.06;
     const ids = this.query(pos.x - pad, pos.x + pad, pos.z - pad, pos.z + pad);
@@ -162,7 +277,8 @@ class TriangleSpatialCollider {
     let surfNx = 0,
       surfNy = 0,
       surfNz = 0;
-    const walkMinY = surfSlide ? 0.74 : 0.56;
+    let planeCount = 0;
+    const walkMinY = surfSlide ? 0.72 : 0.56;
     const rSq = r * r;
     const footGroundSq = (r + 0.008) * (r + 0.008);
     const segSpan = Math.max(0.01, height - 2 * r);
@@ -195,7 +311,6 @@ class TriangleSpatialCollider {
           const isHead = s === sampleCount - 1;
           if (d2 < 1e-12) continue;
           if (d2 >= rSq) {
-            // Maintain stable ground contact when resting flush on a flat floor (vel.y == 0)
             if (isFoot && isTriFloor && d2 <= footGroundSq && this._normal.y > 0) {
               grounded = true;
               correctionY = Math.max(correctionY, fny);
@@ -214,21 +329,31 @@ class TriangleSpatialCollider {
           const depth = r - d + 1e-4;
           this._normal.multiplyScalar(1 / d);
 
-          // If the raw sphere-to-edge vector opposes the face normal on a front-side hit, ignore backface snag
-          if (this._normal.x * fnx + this._normal.y * fny + this._normal.z * fnz < -0.15) continue;
+          // Ignore backface edge snags
+          const align = this._normal.x * fnx + this._normal.y * fny + this._normal.z * fnz;
+          if (align < -0.15) continue;
+
+          // Voronoi / convex-edge approach test:
+          // On a convex ridge (like the top spine of a V-ramp!), if you are moving AWAY from the contact point,
+          // do NOT clip velocity against the opposite face you're leaving!
+          const approachingContact =
+            vel.x * this._normal.x + vel.y * this._normal.y + vel.z * this._normal.z < 0.05;
 
           if (isTriSurf) {
-            // Authentic Source surf ramp: always use true face normal for silky seam-free sliding!
             const push = Math.max(0, r - planeDist) + 1e-4;
             const usePush = Math.min(depth, push > 0 && push < r * 1.15 ? push : depth);
-            pos.x += fnx * usePush;
-            pos.y += fny * usePush;
-            pos.z += fnz * usePush;
-            const into = vel.x * fnx + vel.y * fny + vel.z * fnz;
-            if (into < 0) {
-              vel.x -= fnx * into;
-              vel.y -= fny * into;
-              vel.z -= fnz * into;
+            // Push along contact normal on convex edges, or face normal on interior hits
+            if (align > 0.85) {
+              pos.x += fnx * usePush;
+              pos.y += fny * usePush;
+              pos.z += fnz * usePush;
+            } else {
+              pos.x += this._normal.x * depth;
+              pos.y += this._normal.y * depth;
+              pos.z += this._normal.z * depth;
+            }
+            if (approachingContact && vel.x * fnx + vel.y * fny + vel.z * fnz < 0) {
+              planeCount = this._addClipPlane(planeCount, fnx, fny, fnz);
             }
             if (isFoot || s === 1) {
               onSurfSlope = true;
@@ -239,7 +364,6 @@ class TriangleSpatialCollider {
             moved = true;
           } else if (isTriFloor) {
             if (isFoot && this._normal.y > 0.25) {
-              // Walkable floor/ramp under feet: push purely vertically so uphill never loses speed
               const lift = Math.min(depth / Math.max(0.65, fny), r * 1.1);
               pos.y += lift;
               if (vel.y < 0) vel.y = 0;
@@ -247,7 +371,6 @@ class TriangleSpatialCollider {
               correctionY = Math.max(correctionY, fny);
               moved = true;
             } else {
-              // Torso/head brushed the side edge of a floor slab: push horizontally only (never teleport up!)
               const hx = this._normal.x,
                 hz = this._normal.z,
                 hl = Math.hypot(hx, hz);
@@ -256,17 +379,14 @@ class TriangleSpatialCollider {
                   nz = hz / hl;
                 pos.x += nx * depth;
                 pos.z += nz * depth;
-                const into = vel.x * nx + vel.z * nz;
-                if (into < 0) {
-                  vel.x -= nx * into;
-                  vel.z -= nz * into;
+                if (vel.x * nx + vel.z * nz < 0) {
+                  planeCount = this._addClipPlane(planeCount, nx, 0, nz);
                 }
                 wallBlocked = true;
                 moved = true;
               }
             }
           } else if (isTriWall) {
-            // Pure horizontal wall push so vertical walls NEVER lift feet or stick on edges
             let nx = this._normal.x,
               nz = this._normal.z,
               hl = Math.hypot(nx, nz);
@@ -280,10 +400,8 @@ class TriangleSpatialCollider {
               nz /= hl;
               pos.x += nx * depth;
               pos.z += nz * depth;
-              const into = vel.x * nx + vel.z * nz;
-              if (into < 0) {
-                vel.x -= nx * into;
-                vel.z -= nz * into;
+              if (approachingContact && vel.x * nx + vel.z * nz < 0) {
+                planeCount = this._addClipPlane(planeCount, nx, 0, nz);
               }
               wallBlocked = true;
               moved = true;
@@ -292,15 +410,26 @@ class TriangleSpatialCollider {
             pos.x += this._normal.x * depth;
             pos.y += this._normal.y * depth;
             pos.z += this._normal.z * depth;
-            const into = vel.dot(this._normal);
-            if (into < 0) vel.addScaledVector(this._normal, -into);
+            if (approachingContact) {
+              planeCount = this._addClipPlane(
+                planeCount,
+                this._normal.x,
+                this._normal.y,
+                this._normal.z,
+              );
+            }
             if (isHead || this._normal.y < -0.45) ceiling = true;
             moved = true;
           } else {
-            // Non-surf steep slope (between wall and walkable floor): slide off cleanly without grounding
             pos.addScaledVector(this._normal, depth);
-            const into = vel.dot(this._normal);
-            if (into < 0) vel.addScaledVector(this._normal, -into);
+            if (approachingContact) {
+              planeCount = this._addClipPlane(
+                planeCount,
+                this._normal.x,
+                this._normal.y,
+                this._normal.z,
+              );
+            }
             if (this._normal.y < -0.45 && isHead) ceiling = true;
             else wallBlocked = true;
             moved = true;
@@ -308,6 +437,11 @@ class TriangleSpatialCollider {
         }
       }
       if (!moved) break;
+    }
+
+    // Apply Source Engine multi-plane velocity clip ONCE after position resolution
+    if (planeCount > 0) {
+      this._clipVelocityMultiPlane(vel, planeCount);
     }
 
     return {
@@ -435,7 +569,7 @@ export class Physics {
   moveTriangles(a, dt) {
     const r = a.radius || 0.34,
       height = a.height || 1.75;
-    const stepMax = Math.max(0.12, r * 0.5);
+    const stepMax = Math.max(0.12, r * 0.45);
     const steps = Math.max(1, Math.min(16, Math.ceil((a.vel.length() * dt) / stepMax)));
     const h = dt / steps;
     let landed = 0;
@@ -444,7 +578,7 @@ export class Physics {
     a.grounded = false;
     a.onSurfSlope = false;
     a.surfNormal = null;
-    const walkMinY = a.surfSlide ? 0.74 : 0.56;
+    const walkMinY = a.surfSlide ? 0.72 : 0.56;
     const stepHeight = a.surfSlide ? 0.34 : 0.42;
 
     for (let i = 0; i < steps; i++) {
@@ -491,7 +625,6 @@ export class Physics {
           !!a.surfSlide,
         );
         if (!upHit.ceiling) {
-          // Probe both capsule center and leading edge so the step lip right under the front edge is detected
           this._tmpOrigin.set(a.pos.x, a.pos.y + 0.05, a.pos.z);
           let floorCheck = this.triangleCollider.raycast(
             this._tmpOrigin,

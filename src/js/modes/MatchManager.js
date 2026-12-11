@@ -163,11 +163,32 @@ export class MatchManager {
 
         // Check ALL real CS trigger_teleport, respawn pits, and finish triggers
         if (this.time - this.lastTeleportAt > 0.16 && g.world.csTeleports?.length) {
+          const px = p.pos.x, pyFeet = p.pos.y + 0.05, pz = p.pos.z;
           for (let ti = 0; ti < g.world.csTeleports.length; ti++) {
             const tp = g.world.csTeleports[ti];
-            // Use lower-body check for inflated RESPAWN pits so upper-room triggers never false-fire
-            const checkMaxY = tp.isRespawnZone ? feetMaxY : pMaxY;
-            if (pMaxX >= tp.minX && pMinX <= tp.maxX && checkMaxY >= tp.minY && pMinY <= tp.maxY && pMaxZ >= tp.minZ && pMinZ <= tp.maxZ) {
+            let inside = false;
+            if (tp.inflated) {
+              // Inflated triggers in airdrift-maps are pre-expanded by player hull: test feet point directly
+              // (with tiny 0.05m horizontal forgiveness on RESPAWN pits so bhop block edges never false-trigger!)
+              const pad = tp.isRespawnZone ? 0.05 : 0;
+              inside =
+                px >= tp.minX + pad &&
+                px <= tp.maxX - pad &&
+                pyFeet >= tp.minY &&
+                pyFeet <= tp.maxY &&
+                pz >= tp.minZ + pad &&
+                pz <= tp.maxZ - pad;
+            } else {
+              const checkMaxY = tp.isRespawnZone ? feetMaxY : pMaxY;
+              inside =
+                pMaxX >= tp.minX &&
+                pMinX <= tp.maxX &&
+                checkMaxY >= tp.minY &&
+                pMinY <= tp.maxY &&
+                pMaxZ >= tp.minZ &&
+                pMinZ <= tp.maxZ;
+            }
+            if (inside) {
               this.lastTeleportAt = this.time;
               resetPlayerTo(tp.dest, tp.yaw);
               if (tp.stageIndex >= 0) this.currentStage = tp.stageIndex;

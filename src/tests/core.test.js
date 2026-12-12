@@ -255,9 +255,9 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
       assert.ok(world.csPushes.some((p) => p.minVel && p.ringPos?.[0] > 78 && p.ringPos?.[0] < 96), "surf_kitsune Stage 9 gap 1 boost must float between Pink and Rainbow ramps");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -50 && p.ringPos?.[0] < -197), "surf_kitsune Stage 9 gap 2 boost must float between Rainbow ramp and END");
     } else if (id === "surf_rookie") {
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 25 && p.ringPos?.[0] > 8), "surf_rookie Stage 1 must include ramp-end boost portal");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 30 && p.ringPos?.[0] > 80 && p.ringPos?.[1] < -120), "surf_rookie Stage 9 must include ramp-end boost portal");
     } else if (id === "surf_beginner2") {
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 8.5 && p.ringPos?.[0] > -240 && p.ringPos?.[0] < -226), "surf_beginner2 Stage 1 must include gap boost portal");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
     }
     assert.ok(world.csStages.length >= 4, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
   }

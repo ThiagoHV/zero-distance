@@ -223,10 +223,19 @@ export function attachRealCsMap(w, id, preloaded = null) {
         matOpts.emissive = baseColor.clone().multiplyScalar(0.18);
         if (diffMap) matOpts.emissiveMap = diffMap;
       }
+      const isGrateSurf =
+        matName.includes("metalgrate013b") || matName.includes("nuke_metalgrate_01");
       if (surf.translucent) {
         matOpts.transparent = true;
         matOpts.opacity = 0.48;
         matOpts.depthWrite = false;
+      } else if (isGrateSurf && surf.role === "FLOOR") {
+        // CS surf stages place non-solid func_illusionary grate panes inside archway frames;
+        // render them faintly transparent so passages and exit portals stay clearly visible.
+        matOpts.transparent = true;
+        matOpts.opacity = 0.16;
+        matOpts.depthWrite = false;
+        matOpts.side = T.DoubleSide;
       }
 
       const mat = new T.MeshLambertMaterial(matOpts);
@@ -238,7 +247,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
       // Build clean position-only non-indexed collision geometry.
       // Exclude non-solid portals, water/lava/waterfall triggers, and decorative translucent decals/panels
       // (while preserving solid translucent glass like filter/glass50 in bhop_fury),
-      // and strip internal vertical brush end-caps & upside-down undersides on surf RAMP surfaces.
+      // strip internal vertical brush end-caps & upside-down undersides on surf RAMP surfaces,
+      // and skip vertical non-solid func_illusionary grate panes in CS surf archways.
       const isNonSolid =
         matName.includes("water") ||
         matName.includes("lava") ||
@@ -256,7 +266,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const ax = positions[idx0], ay = positions[idx0 + 1], az = positions[idx0 + 2];
           const bx = positions[idx1], by = positions[idx1 + 1], bz = positions[idx1 + 2];
           const cx = positions[idx2], cy = positions[idx2 + 1], cz = positions[idx2 + 2];
-          if (isRampSurf) {
+          if (isRampSurf || isGrateSurf) {
             const abx = bx - ax, aby = by - ay, abz = bz - az;
             const acx = cx - ax, acy = cy - ay, acz = cz - az;
             const nx = aby * acz - abz * acy;
@@ -265,8 +275,9 @@ export function attachRealCsMap(w, id, preloaded = null) {
             const len = Math.hypot(nx, ny, nz);
             if (len < 1e-6) continue;
             const uNy = ny / len;
-            // Skip vertical internal segment caps (|ny| < 0.14) and upside-down undersides (ny < -0.20)
-            if (Math.abs(uNy) < 0.14 || uNy < -0.20) continue;
+            // Skip vertical internal ramp caps / upside-down undersides & vertical func_illusionary grate gates
+            if (isRampSurf && (Math.abs(uNy) < 0.14 || uNy < -0.20)) continue;
+            if (isGrateSurf && Math.abs(uNy) < 0.35) continue;
           }
           colCoords.push(ax, ay, az, bx, by, bz, cx, cy, cz);
         }
@@ -577,26 +588,26 @@ export function attachRealCsMap(w, id, preloaded = null) {
       ];
       stage9Turbos.forEach(addBoostPortal);
     } else if (id === "surf_rookie") {
-      // Stage 1 ramp end (X=7.56) -> launch cleanly into the Stage 2 exit portal (X=17.4, Y=252.5, Z=-212.4)
+      // Stage 9 ramp end (X=77.3) -> clear the X=89.6 platform lip cleanly into Stage 10 exit portal (X=97.4, Y=-125.4, Z=67.67)
       addBoostPortal({
-        minX: 6.0, maxX: 15.5, minY: 247.5, maxY: 259.0, minZ: -218.5, maxZ: -206.5,
+        minX: 76.5, maxX: 89.0, minY: -134.5, maxY: -127.0, minZ: 61.0, maxZ: 74.5,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(26, 4.8, 0),
+        minVel: new T.Vector3(32, 9.2, 0),
         once: false,
-        ringPos: [10.8, 252.4, -212.4],
-        ringRadius: 2.3,
+        ringPos: [83.5, -126.2, 67.65],
+        ringRadius: 3.1,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
     } else if (id === "surf_beginner2") {
-      // Stage 1 gap between ramp end (X=-242.8) and high exit ledge (X=-224.1, Y=268.2) + portal (X=-219, Y=270.5)
+      // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
       addBoostPortal({
-        minX: -241.0, maxX: -226.5, minY: 259.5, maxY: 270.2, minZ: -286.5, maxZ: -273.0,
+        minX: 7.5, maxX: 18.0, minY: 170.5, maxY: 180.6, minZ: -152.5, maxZ: -140.0,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(24, 8.8, 0),
+        minVel: new T.Vector3(0, 13.5, 21),
         once: false,
-        ringPos: [-233.5, 265.2, -279.8],
-        ringRadius: 2.8,
+        ringPos: [12.8, 178.4, -146.5],
+        ringRadius: 2.9,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });

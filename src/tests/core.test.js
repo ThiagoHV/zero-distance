@@ -256,7 +256,8 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -50 && p.ringPos?.[0] < -197), "surf_kitsune Stage 9 gap 2 boost must float between Rainbow ramp and END");
     } else if (id === "surf_rookie") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 30 && p.ringPos?.[0] > 80 && p.ringPos?.[1] < -120), "surf_rookie Stage 9 must include ramp-end boost portal");
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 30 && p.ringPos?.[0] < -60 && p.ringPos?.[1] < -190), "surf_rookie Stage 10 must include ramp-end boost portal");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 20 && p.ringPos?.[0] < -60 && p.ringPos?.[1] < -190), "surf_rookie Stage 10 must include ramp-end boost portal");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 20 && p.ringPos?.[0] < -200 && p.ringPos?.[1] > 250), "surf_rookie Stage 11 must include ramp-end boost portal");
       assert.ok(world.physics.raycast(new Vector3(26, -125, 67.6), new Vector3(1, 0, 0), 5), "surf_rookie Stage 9 arch wall X=28 must be solid");
       assert.ok(world.physics.raycast(new Vector3(84, -125, 67.6), new Vector3(1, 0, 0), 5), "surf_rookie Stage 9 arch wall X=86 must be solid");
     } else if (id === "surf_beginner2") {

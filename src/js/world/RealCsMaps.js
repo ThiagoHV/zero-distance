@@ -596,16 +596,27 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      // Stage 10 ramp 1 end (X=-70.66) -> launch through the open lane past the glass pillars onto ramp 2
+      // Stage 10 ramp 1 end (X=-70.66) -> centered gentle boost toward the pillar slalom
       addBoostPortal({
         minX: -69.5, maxX: -59.0, minY: -204.0, maxY: -189.0, minZ: 95.0, maxZ: 114.5,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(36, 9.2, 0),
+        minVel: new T.Vector3(26, 7.2, 0),
         once: false,
-        ringPos: [-63.5, -198.2, 101.2],
+        ringPos: [-63.5, -198.2, 104.55],
         ringRadius: 2.9,
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
+      });
+      // Stage 11 ramp end (X=-216.3) -> centered gentle boost through the twin glass pillars
+      addBoostPortal({
+        minX: -215.5, maxX: -195.0, minY: 249.5, maxY: 263.5, minZ: -17.5, maxZ: -2.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(24, 6.8, 0),
+        once: false,
+        ringPos: [-207.5, 255.5, -9.9],
+        ringRadius: 2.9,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
       });
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)

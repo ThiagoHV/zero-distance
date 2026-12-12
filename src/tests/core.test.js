@@ -10,7 +10,7 @@ import { ScCsgoRig, ScCsgoSkinRunner, PLACEMENT_VIEWMODEL } from "../js/weapons/
 import { ScCsgoAnimationController } from "../js/weapons/knives/scscgoknives/ScCsgoAnimationController.js";
 import { parseCs2Parts } from "../js/weapons/guns/ScCsgoPartParser.js";
 import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
-import { freshProfile, validateSave } from "../js/progression/PlayerProfile.js";
+import { freshProfile, validateSave, normalizeUserKey } from "../js/progression/PlayerProfile.js";
 import { normalizeOptions } from "../js/systems/Rules.js";
 import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
@@ -188,6 +188,22 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(modern.gunSkins.ranger, "gungnir");
   assert.equal(modern.knifeSkins.bayonet, "ruby");
   assert.equal(modern.knifeSkins.karambit, "gamma_p4");
+  assert.equal(modern.keybinds.photoMode, "KeyV");
+
+  const withCourse = validateSave({
+    ...freshProfile(),
+    name: "ThiagoHV",
+    courseProgress: {
+      surf_kitsune: { stage: 5, label: "FASE 5", dest: [-97.5, -103.5, 289.8], yaw: 0, updatedAt: 12345 },
+      bhop_badges: { stage: 0, label: "INÍCIO", dest: [0, 0, 0], yaw: 0, updatedAt: 10 },
+    },
+  });
+  assert.equal(withCourse.courseProgress.surf_kitsune.stage, 5);
+  assert.equal(withCourse.courseProgress.bhop_badges, undefined, "Stage 0 should not create a resume prompt");
+
+  assert.equal(normalizeUserKey("PLAYER"), "");
+  assert.equal(normalizeUserKey(" player "), "");
+  assert.equal(normalizeUserKey("Thiago HV!"), "thiago_hv");
 });
 
 test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
@@ -230,7 +246,9 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
       assert.equal(world.csStages.length, 10, "surf_kitsune should have Start + 9 stages");
       assert.ok(world.csStages[0].dest.distanceTo(world.courseSpawn) < 0.2, "surf_kitsune stage 0 must match spawn room");
       assert.ok(world.csStages[1].dest.y > 15.6, `surf_kitsune stage 1 dest must be on top of platform (>15.6m), got ${world.csStages[1].dest.y}`);
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -50), "surf_kitsune must include Stage 9 finale turbo boost");
     }
+    assert.ok(world.csStages.length >= 4, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
   }
 });
 

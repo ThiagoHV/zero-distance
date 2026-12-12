@@ -3690,3 +3690,64 @@ footer.zd-footer {
     aspect-ratio: 16 / 9 !important;
   }
 }
+
+
+/* ===== V4.7.0 CLOUD PROFILE CHIP & LEVEL SAVER MODALS ===== */
+.profile-chip-btn {
+  appearance: none;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+.profile-chip-btn:hover {
+  border-color: var(--zd-lime) !important;
+  transform: translateY(-1px);
+}
+.profile-chip .dot.cloud-on {
+  background: #62f5ff;
+  box-shadow: 0 0 8px rgba(98, 245, 255, 0.85);
+}
+
+.zd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 11, 18, 0.78);
+  backdrop-filter: blur(8px);
+}
+.zd-modal-card {
+  width: min(460px, 100%);
+  padding: 24px 26px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid rgba(110, 218, 206, 0.35) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+}
+.zd-modal-card h3 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 0.5px;
+}
+.zd-modal-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #b8ced9;
+}
+.zd-modal-hint {
+  font-size: 11.5px;
+  color: #88a7b8;
+}
+.zd-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.zd-modal-actions.stack {
+  flex-direction: column;
+}

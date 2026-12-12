@@ -54,8 +54,8 @@ export class UI {
     this.tab = "GRAPHICS";
     this.settingOrigin = "home";
     this.mapFilter = "all";
+    this.activeScreen = "home";
     this.hudReady = false;
-    this.lastHud = -Infinity;
     this.lastHud = 0;
     document
       .querySelector("#import-file")
@@ -72,6 +72,7 @@ export class UI {
     });
   }
   shell(content, active = "", pageClass = "") {
+    this.activeScreen = active || "home";
     this.voteToken = (this.voteToken || 0) + 1;
     this.garage?.dispose(); this.garage = null;
     this.el.hidden = false;
@@ -79,6 +80,10 @@ export class UI {
     this.el.className = pageClass;
     this.el.scrollTop = 0;
     document.querySelector("#shade").className = "menu-shade";
+    const cloudCustom = this.g.profile.hasCustomUser();
+    const cloudStatusText = cloudCustom
+      ? (this.g.profile.cloudStatus === "offline" ? "LOCAL" : "NUVEM")
+      : "ENTRAR";
     this.el.innerHTML = `<header class="zd-topbar zd-topbar-clean"><a class="brand" href="#" id="home"><span class="brand-mark">Z<i>//</i>D</span><small>ZERO DISTANCE</small></a><nav class="zd-nav">${[
       ["play", "JOGAR"],
       ["loadout", "ARSENAL"],
@@ -91,8 +96,9 @@ export class UI {
       )
       .join(
         "",
-      )}</nav><div class="topbar-right"><div class="profile-chip"><span class="dot"></span><b>${esc(this.p.name)}</b><span class="rank-mini">${esc(rank(this.p.mmr))}</span><span class="level">LV ${this.g.profile.level}</span></div></div></header>${content}`;
+      )}</nav><div class="topbar-right"><button type="button" class="profile-chip profile-chip-btn" id="open-user-modal" title="Salvar ou carregar progresso por nome de usuário em qualquer PC"><span class="dot ${cloudCustom ? "cloud-on" : ""}"></span><b>${esc(this.p.name)}</b><span class="rank-mini">${cloudStatusText} · ${esc(rank(this.p.mmr))}</span><span class="level">LV ${this.g.profile.level}</span></button></div></header>${content}`;
     this.button("home", () => this.home());
+    this.button("open-user-modal", () => this.showUserModal());
     this.el.querySelectorAll("[data-nav]").forEach(
       (b) =>
         (b.onclick = () => {
@@ -327,8 +333,112 @@ export class UI {
     this.button("start", () => {
       const options = { ...this.options, weapon: this.p.weapon };
       if (voteActive) this.mapVote(options);
-      else this.g.start(options);
+      else this.launchWithCourseCheck(options);
     });
+  }
+  refreshActiveScreen() {
+    if (this.g.running || this.g._startingMatch) return;
+    if (this.activeScreen === "play") this.play();
+    else if (this.activeScreen === "loadout") this.loadout();
+    else if (this.activeScreen === "stats") this.stats();
+    else if (this.activeScreen === "settings") this.settings();
+    else this.home();
+  }
+  showUserModal() {
+    this.el.querySelector(".zd-modal-backdrop")?.remove();
+    const modal = document.createElement("div");
+    modal.className = "zd-modal-backdrop";
+    modal.innerHTML = `
+      <div class="zd-modal-card panel" role="dialog" aria-modal="true">
+        <div class="eyebrow">SAVE GLOBAL · NUVEM POR USUÁRIO</div>
+        <h3>SEU USUÁRIO<span class="accent">.</span></h3>
+        <p>Digite seu nome de usuário para salvar e continuar seu progresso (fases do Surf/Bhop, skins, XP e patente) de qualquer PC, internet ou IP.</p>
+        <label class="clean-field">NOME DE USUÁRIO
+          <input id="cloud-user-input" type="text" maxlength="24" placeholder="Ex: ThiagoHV" value="${this.g.profile.hasCustomUser() ? esc(this.p.name) : ""}">
+        </label>
+        <small id="cloud-user-status" class="zd-modal-hint">${this.g.profile.hasCustomUser() ? `Conectado como <b>${esc(this.p.name)}</b>.` : "Sem usuário personalizado (usando apenas este navegador)."}</small>
+        <div class="zd-modal-actions">
+          <button type="button" class="primary" id="cloud-user-confirm">ENTRAR / SINCRONIZAR ↗</button>
+          <button type="button" class="secondary" id="cloud-user-cancel">FECHAR</button>
+        </div>
+      </div>`;
+    this.el.appendChild(modal);
+    const input = modal.querySelector("#cloud-user-input");
+    const status = modal.querySelector("#cloud-user-status");
+    const btn = modal.querySelector("#cloud-user-confirm");
+    input?.focus();
+    const submit = async () => {
+      const raw = (input?.value || "").trim().slice(0, 24);
+      if (!raw || raw.toUpperCase() === "PLAYER") {
+        status.textContent = "Digite um nome diferente de PLAYER para salvar na nuvem.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "SINCRONIZANDO…";
+      const res = await this.g.profile.switchUser(raw);
+      this.g.applySettings();
+      modal.remove();
+      this.refreshActiveScreen();
+      const msg =
+        res.mode === "loaded_cloud"
+          ? `Progresso de ${this.p.name} carregado da nuvem!`
+          : res.mode === "created_cloud"
+            ? `Usuário ${this.p.name} salvo na nuvem!`
+            : `Usuário ${this.p.name} salvo neste navegador.`;
+      this.g.toast(msg);
+    };
+    btn?.addEventListener("click", submit);
+    input?.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    modal.querySelector("#cloud-user-cancel")?.addEventListener("click", () => modal.remove());
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
+  }
+  async launchWithCourseCheck(options) {
+    const isSurfBhop =
+      options.mode === "surf" ||
+      options.mode === "bhop" ||
+      REAL_CS_MAP_IDS.includes(options.map);
+    if (!isSurfBhop) {
+      this.g.start(options);
+      return;
+    }
+    if (this.g.profile.hasCustomUser()) {
+      await Promise.race([
+        this.g.profile.syncFromCloud(this.p.name),
+        new Promise((r) => setTimeout(r, 1200)),
+      ]);
+    }
+    const saved = this.p.courseProgress?.[options.map];
+    if (!saved || !(saved.stage > 0)) {
+      this.g.start(options);
+      return;
+    }
+    this.el.querySelector(".zd-modal-backdrop")?.remove();
+    const modal = document.createElement("div");
+    modal.className = "zd-modal-backdrop";
+    const mapName = MAPS[options.map]?.name || options.map;
+    modal.innerHTML = `
+      <div class="zd-modal-card panel" role="dialog" aria-modal="true">
+        <div class="eyebrow">LEVEL SAVER · ${esc(this.p.name)}</div>
+        <h3>${esc(mapName)}<span class="accent">.</span></h3>
+        <p>Você tem progresso salvo na <b>Fase ${saved.stage + 1}</b> (${esc(saved.label || `FASE ${saved.stage + 1}`)}). Deseja continuar de onde parou ou começar uma nova run?</p>
+        <div class="zd-modal-actions stack">
+          <button type="button" class="primary full" id="ls-continue">CONTINUAR DE ONDE PAREI (FASE ${saved.stage + 1}) ↗</button>
+          <button type="button" class="secondary full" id="ls-new-run">COMEÇAR NOVA RUN (FASE 1)</button>
+          <button type="button" class="text-button" id="ls-cancel">CANCELAR</button>
+        </div>
+      </div>`;
+    this.el.appendChild(modal);
+    modal.querySelector("#ls-continue")?.addEventListener("click", () => {
+      modal.remove();
+      this.g.start({ ...options, resumeStage: saved });
+    });
+    modal.querySelector("#ls-new-run")?.addEventListener("click", () => {
+      this.g.profile.clearCourseProgress(options.map);
+      modal.remove();
+      this.g.start(options);
+    });
+    modal.querySelector("#ls-cancel")?.addEventListener("click", () => modal.remove());
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
   }
   mapVote(options) {
     options={...options,map:resolveMapId(options.map)};
@@ -537,10 +647,13 @@ export class UI {
       "stats",
     );
     const nameInput = this.el.querySelector("#career-player-name");
-    if (nameInput) nameInput.onchange = e => {
-      this.p.name = e.target.value.trim().slice(0, 24) || "PLAYER";
-      this.g.profile.save();
+    if (nameInput) nameInput.onchange = async e => {
+      const clean = e.target.value.trim().slice(0, 24) || "PLAYER";
+      const res = await this.g.profile.switchUser(clean);
+      this.g.applySettings();
       this.stats();
+      if (res.mode === "loaded_cloud") this.g.toast(`Progresso de ${this.p.name} carregado da nuvem!`);
+      else if (res.mode === "created_cloud") this.g.toast(`Usuário ${this.p.name} sincronizado na nuvem!`);
     };
     this.button("career-ranked-play", () => {
       this.options.mode = "competitive";
@@ -624,7 +737,7 @@ export class UI {
         `<div class="bind-grid">${Object.entries(this.p.keybinds)
           .map(
             ([a, k]) =>
-              `<label>${{ forward: "Frente", back: "Trás", left: "Esquerda", right: "Direita", jump: "Pular", sprint: "Sprint", glide: "Glide", grapple: "Grapple", dash: "Dash", reload: "Recarregar", quickSwap: "Troca rápida", inspect: "Inspecionar", scoreboard: "Placar", pause: "Pausar", fire: "Atirar", scope: "Mira" }[a]}<button data-bind="${a}" class="key">${key(k)}</button></label>`,
+              `<label>${{ forward: "Frente", back: "Trás", left: "Esquerda", right: "Direita", jump: "Pular", sprint: "Sprint", glide: "Glide / Agachar", grapple: "Grapple", dash: "Dash", reload: "Recarregar / Resetar Fase", quickSwap: "Troca rápida", inspect: "Inspecionar", photoMode: "Free Fly + Tela Limpa", scoreboard: "Placar", pause: "Pausar", fire: "Atirar", scope: "Mira" }[a] || a}<button data-bind="${a}" class="key">${key(k)}</button></label>`,
           )
           .join(
             "",
@@ -853,7 +966,7 @@ export class UI {
     this.el.hidden = false;
     this.h.hidden = true;
     document.querySelector("#shade").className = "pause-shade";
-    this.el.innerHTML = `<section class="pause"><div class="eyebrow">SIMULAÇÃO PAUSADA</div><h2>RESPIRE<span class="accent">.</span></h2><p>${esc(message) || "Seu próximo tiro está esperando."}</p><button class="primary" id="continue">CONTINUAR ↗</button><button class="secondary" id="pause-settings">CONFIGURAÇÕES</button><button class="secondary" id="restart">REINICIAR PARTIDA</button><button class="secondary" id="finish">ENCERRAR E VER RESULTADO</button><button class="text-button" id="return">VOLTAR AO MENU</button>${!this.p.tutorial ? '<button class="secondary" id="skip-intro">DISPENSAR TUTORIAL</button>' : ""}${
+    this.el.innerHTML = `<section class="pause"><div class="eyebrow">SIMULAÇÃO PAUSADA</div><h2>RESPIRE<span class="accent">.</span></h2><p>${esc(message) || "Seu próximo tiro está esperando."}</p><button class="primary" id="continue">CONTINUAR ↗</button><button class="secondary" id="toggle-photo">${this.g.photoMode ? "SAIR DO FREE FLY + MOSTRAR HUD [" + key(this.p.keybinds.photoMode || "KeyV") + "]" : "FREE FLY + TELA LIMPA [" + key(this.p.keybinds.photoMode || "KeyV") + "]"}</button><button class="secondary" id="pause-settings">CONFIGURAÇÕES</button><button class="secondary" id="restart">REINICIAR PARTIDA</button><button class="secondary" id="finish">ENCERRAR E VER RESULTADO</button><button class="text-button" id="return">VOLTAR AO MENU</button>${!this.p.tutorial ? '<button class="secondary" id="skip-intro">DISPENSAR TUTORIAL</button>' : ""}${
       this.g.match.mode === "sandbox"
         ? `<div class="sandbox"><h3>JOGO LIVRE</h3><div class="two"><button class="secondary" id="add-bot">+ BOT</button><button class="secondary" id="remove-bot">− BOT</button></div><label>DIFICULDADE<select id="live-difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.g.match.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label><label>SNIPER<select id="live-weapon">${Object.entries(
             WEAPONS,
@@ -873,6 +986,10 @@ export class UI {
       this.pause("Tutorial dispensado.");
     });
     this.button("continue", () => this.g.resume());
+    this.button("toggle-photo", async () => {
+      await this.g.resume();
+      if (!this.g.paused) this.g.togglePhotoMode();
+    });
     this.button("pause-settings", () => {
       this.settingOrigin = "pause";
       this.settings();

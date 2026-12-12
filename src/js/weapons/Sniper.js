@@ -136,6 +136,13 @@ export class Sniper {
       s = g.profile.data.settings,
       motion = !s.reduceMotion && s.cameraEffects;
 
+    if (g.photoMode) {
+      this.group.visible = false;
+      this.flash.visible = false;
+      this.knife.update(dt, false, 0, 1, false, false);
+      return;
+    }
+
     if (p.alive && g.input.tap('quickSwap')) {
       const nextMelee = !this.melee;
       this.melee = nextMelee;

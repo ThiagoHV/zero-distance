@@ -354,6 +354,36 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
     }
     stages.sort((a, b) => a.number - b.number);
+    // Maps without explicit STAGE zones (like bhop_badges_mini & bhop_fury) get progressive checkpoints from their forward TELEPORT / RESPAWN destinations
+    if (stages.length <= 1) {
+      const seenPts = [spawnVec.clone()];
+      const candidates = [];
+      for (const z of rawZones) {
+        if ((z.kind === "TELEPORT" || z.kind === "RESPAWN") && !z.finish && z.destination) {
+          const d = verifyDest(toVec(z.destination, 0.08));
+          if (seenPts.some((p) => p.distanceTo(d) < 3.5)) continue;
+          seenPts.push(d);
+          candidates.push({
+            kind: z.kind,
+            dest: d,
+            yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
+          });
+        }
+      }
+      // Prefer explicit TELEPORT gates first (bhop_badges_mini); fallback to RESPAWN checkpoints (bhop_fury)
+      const tpCands = candidates.filter((c) => c.kind === "TELEPORT");
+      const chosen = tpCands.length ? tpCands : candidates;
+      for (let ci = 0; ci < chosen.length; ci++) {
+        const num = stages.length + 1;
+        stages.push({
+          number: num,
+          name: `FASE ${num}`,
+          box: null,
+          dest: chosen[ci].dest,
+          yaw: chosen[ci].yaw,
+        });
+      }
+    }
     w.csStages = stages;
     w.stageZones = stages.map((st, idx) => ({
       index: idx,
@@ -429,6 +459,47 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ),
         once: !!p.once,
       }));
+
+    // Custom gameplay turbos on surf_kitsune Stage 9 final two colored ramps (Pink & Rainbow)
+    // so falling low still launches smoothly across the massive finale gaps into the END portal
+    if (id === "surf_kitsune") {
+      const stage9Turbos = [
+        {
+          minX: 98, maxX: 126, minY: -234, maxY: -215, minZ: -203, maxZ: -185,
+          push: new T.Vector3(0, 0, 0),
+          minVel: new T.Vector3(-37, 10.6, 0),
+          once: false,
+          ringPos: [102, -225.2, -193.85],
+          ringColor: 0x62f5ff,
+        },
+        {
+          minX: -196, maxX: -162, minY: -240, maxY: -217, minZ: -203, maxZ: -185,
+          push: new T.Vector3(0, 0, 0),
+          minVel: new T.Vector3(-53, 18.0, 0),
+          once: false,
+          ringPos: [-189, -228.8, -193.85],
+          ringColor: 0xdfff77,
+        },
+      ];
+      for (const tb of stage9Turbos) {
+        w.csPushes.push(tb);
+        const ring = new T.Mesh(
+          new T.TorusGeometry(3.2, 0.22, 10, 36),
+          new T.MeshBasicMaterial({ color: tb.ringColor, transparent: true, opacity: 0.78 }),
+        );
+        ring.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
+        ring.rotation.y = Math.PI / 2;
+        mapGroup.add(ring);
+        const inner = new T.Mesh(
+          new T.TorusGeometry(2.1, 0.14, 8, 32),
+          new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
+        );
+        inner.position.copy(ring.position);
+        inner.rotation.y = Math.PI / 2;
+        mapGroup.add(inner);
+        w.mapAnimated.push({ type: "surfTurbo", ring, inner, phase: tb.ringPos[0] });
+      }
+    }
 
     // Bounds & void floor below the entire CS map
     const bMinY = json.bounds?.min ? Math.min(json.bounds.min[1], json.bounds.max[1]) * CS_UNIT_SCALE : -250;

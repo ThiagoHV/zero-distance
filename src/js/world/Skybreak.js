@@ -71,7 +71,14 @@ export class Skybreak {
   update(time, settings) {
     if (OPENFIRE_MAP_IDS.includes(this.id)) animateOpenFireMap(this, time);
     else if (IONFALL_MAP_IDS.includes(this.id)) animateIonfallMap(this, time, 0);
-    else if (!REAL_CS_MAP_IDS.includes(this.id)) animateArena(this, time, settings);
+    else if (REAL_CS_MAP_IDS.includes(this.id)) {
+      for (const a of this.mapAnimated || []) {
+        if (a.type !== "surfTurbo") continue;
+        a.ring.rotation.z = time * 1.4;
+        a.inner.rotation.z = -time * 2.1;
+        a.inner.scale.setScalar(0.92 + Math.sin(time * 5 + a.phase) * 0.1);
+      }
+    } else animateArena(this, time, settings);
     animateMapScenery(this, time);
   }
   pad(x, y, z, vx = 0, vy = 24, vz = 0, label = "JUMP PAD", target = null) {

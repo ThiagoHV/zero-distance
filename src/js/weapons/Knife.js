@@ -104,7 +104,7 @@ export class Knife {
   update(dt, active, inspectPhase, drawPhase, drawActive = false, inspectActive = false) {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.attackAge += dt;
-    const visible = !!(active && this.g.player.alive);
+    const visible = !!(active && this.g.player.alive && !this.g.photoMode);
     this.group.visible = visible;
 
     if (!visible) {

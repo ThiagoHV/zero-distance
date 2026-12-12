@@ -110,6 +110,9 @@ export class MatchManager {
     if (isCourse(this) || g.world.isRealCsCourse || g.world.teleporters?.length) {
       if (g.world.isRealCsCourse) {
         const p = g.player;
+        if (p.freeFly) {
+          if (isCourse(this)) return;
+        } else {
         const r = p.radius || 0.3;
         const h = p.height || 1.36;
         const pMinX = p.pos.x - r, pMaxX = p.pos.x + r;
@@ -153,6 +156,14 @@ export class MatchManager {
             if (b && pMaxX >= b.minX && pMinX <= b.maxX && pMaxY >= b.minY && pMinY <= b.maxY && pMaxZ >= b.minZ && pMinZ <= b.maxZ) {
               if (this.currentStage !== si) {
                 this.currentStage = si;
+                if (si > 0 && st.dest) {
+                  g.profile.setCourseProgress(g.world.id, {
+                    stage: si,
+                    label: st.name,
+                    dest: st.dest.toArray(),
+                    yaw: st.yaw,
+                  });
+                }
               }
               break;
             }
@@ -193,17 +204,39 @@ export class MatchManager {
               if (tp.isFinish) {
                 this.loops++;
                 this.currentStage = 0;
+                g.profile.clearCourseProgress(g.world.id);
                 g.audio.play("head");
                 g.medal = `MAPA CONCLUÍDO! · VOLTA ${this.loops}`;
                 g.medalAt = g.time;
               } else if (tp.isStageGate) {
                 g.audio.play("head", 0.55);
+                if (this.currentStage > 0) {
+                  const st = g.world.csStages?.[this.currentStage];
+                  g.profile.setCourseProgress(g.world.id, {
+                    stage: this.currentStage,
+                    label: st?.name || `FASE ${this.currentStage + 1}`,
+                    dest: (st?.dest || tp.dest).toArray(),
+                    yaw: st?.yaw ?? tp.yaw,
+                  });
+                }
               } else {
                 g.audio.play("respawn", 0.35);
+                if (this.currentStage > 0) {
+                  const st = g.world.csStages?.[this.currentStage];
+                  if (st?.dest) {
+                    g.profile.setCourseProgress(g.world.id, {
+                      stage: this.currentStage,
+                      label: st.name,
+                      dest: st.dest.toArray(),
+                      yaw: st.yaw,
+                    });
+                  }
+                }
               }
               break;
             }
           }
+        }
         }
         if (isCourse(this)) return;
       }

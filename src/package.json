@@ -6,5 +6,8 @@
   "description": "FPS local de sniper sem dependências de rede em runtime",
   "scripts": {
     "test": "node --test tests/core.test.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
   }
 }

@@ -109,6 +109,8 @@ void main(){
     this.botGlow = new T.MeshBasicMaterial({ color: 0xa4f8ef });
     this.running = false;
     this.paused = false;
+    this.photoMode = false;
+    this._preFlyState = null;
     this.fx = [];
     this.feed = [];
     this.hitAt = -10;
@@ -351,11 +353,16 @@ void main(){
     this.menuPreviewLook.set(...preview.look);
   }
   async start(options) {
+    const rawResumeStage = options?.resumeStage || this._pendingResumeStage || null;
+    this._pendingResumeStage = null;
     this._startingMatch = true;
     this.running = false;
     this.paused = false;
+    this.photoMode = false;
+    this._preFlyState = null;
     this.ui?.stopHomeTimers?.();
     options = normalizeOptions({...options, weapon: options.weapon || this.profile.data.weapon});
+    if (rawResumeStage) options.resumeStage = rawResumeStage;
     this.profile.data.weapon = options.weapon;
     this.random = seededRandom(options.seed);
     this.replay.stop(false);
@@ -405,7 +412,20 @@ void main(){
       this.player.reset(this.world.trainingSpawn.clone());this.player.yaw=this.world.trainingYaw;
       this.bots.forEach((b,i)=>{b.basePos=this.world.trainingTargets[i%this.world.trainingTargets.length].clone();b.reset(b.basePos);});
     }
-    if(isCourse(m)){this.player.reset(this.world.courseSpawn.clone());this.player.yaw=this.world.courseYaw;}
+    if(isCourse(m)){
+      const res = m.options?.resumeStage;
+      if (res && this.world.isRealCsCourse && res.stage > 0) {
+        const stIdx = Math.min(res.stage | 0, Math.max(0, (this.world.csStages?.length || 1) - 1));
+        const st = this.world.csStages?.[stIdx];
+        const dest = st?.dest?.clone?.() || new T.Vector3(...res.dest);
+        m.currentStage = stIdx;
+        this.player.reset(dest);
+        this.player.yaw = st?.yaw ?? res.yaw ?? this.world.courseYaw;
+      } else {
+        this.player.reset(this.world.courseSpawn.clone());
+        this.player.yaw=this.world.courseYaw;
+      }
+    }
     this.world.rings.forEach(r=>r.visible=false);
   }
   spawnWave() {
@@ -586,11 +606,45 @@ void main(){
         "O navegador não liberou o mouse. Clique em continuar ou use Chrome/Edge/Firefox em uma janela normal.",
       );
   }
+  togglePhotoMode() {
+    if (!this.running || this.paused || this.match?.ended) return;
+    this.photoMode = !this.photoMode;
+    if (this.photoMode) {
+      this._preFlyState = {
+        pos: this.player.pos.clone(),
+        yaw: this.player.yaw,
+        pitch: this.player.pitch,
+      };
+      this.player.freeFly = true;
+      this.player.ads = false;
+      this.ui.h.hidden = true;
+      this.weapon.group.visible = false;
+      this.weapon.flash.visible = false;
+      this.weapon.knife.group.visible = false;
+      this.rope.visible = false;
+      this.hook.visible = false;
+    } else {
+      this.player.freeFly = false;
+      if (this._preFlyState) {
+        this.player.pos.copy(this._preFlyState.pos);
+        this.player.vel.set(0, 0, 0);
+        this.player.yaw = this._preFlyState.yaw;
+        this.player.pitch = this._preFlyState.pitch;
+        this._preFlyState = null;
+      }
+      this.ui.h.hidden = false;
+    }
+  }
   menu() {
     this._startingMatch = false;
+    this.photoMode = false;
+    this._preFlyState = null;
+    this.player.freeFly = false;
     this.replay.stop(false); this.flow.reset(); this.weapon.knife.group.visible=false;
     this.running = false;
     this.paused = false;
+    this.photoMode = false;
+    this._preFlyState = null;
     this.match = null;
     this.ui.h.hidden = true;
     this.audio.environment(false);
@@ -631,6 +685,9 @@ void main(){
         this.pause();
         this.input.end();
         return;
+      }
+      if (this.input.tap("photoMode")) {
+        this.togglePhotoMode();
       }
       this.time += dt;
       if (this.match.phase !== "countdown") {
@@ -683,7 +740,7 @@ void main(){
       this.effects.update(dt);
       this.world.update(this.time, this.profile.data.settings);
       this.rope.visible = this.hook.visible =
-        this.player.alive && this.player.grappleState !== "idle";
+        !this.photoMode && this.player.alive && this.player.grappleState !== "idle";
       if (this.rope.visible) {
         const p = this.player,
           arr = this.rope.geometry.attributes.position,
@@ -714,7 +771,8 @@ void main(){
           f.line.visible = f.life > 0;
           f.line.material.opacity = Math.max(0, f.life / 0.13);
         }
-      if (!this.match.ended && !this.paused) this.ui.hud();
+      if (!this.match.ended && !this.paused && !this.photoMode) this.ui.hud();
+      else if (this.photoMode) this.ui.h.hidden = true;
       this.input.end();
     } else if (!this.running) {
       if(this.menuPreview){

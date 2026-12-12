@@ -35,6 +35,7 @@ export class Player {
     this.onSurfSlope = false;
     this.surfNormal = null;
     this.crouching = false;
+    this.freeFly = false;
     this.crouchBlend = 0;
     this._wantJump = false;
     this._lastPushIdx = -1;
@@ -233,6 +234,38 @@ export class Player {
       return;
     }
     this.applyLook();
+    if (this.freeFly) {
+      this.ads = false;
+      this.gliding = false;
+      this.anchor = null;
+      this.grappleState = "idle";
+      this.vel.set(0, 0, 0);
+      const front = (i.held("forward") ? 1 : 0) - (i.held("back") ? 1 : 0);
+      const side = (i.held("right") ? 1 : 0) - (i.held("left") ? 1 : 0);
+      const vert = (i.held("jump") ? 1 : 0) - (i.held("glide") ? 1 : 0);
+      const flySpeed = (g.world?.isRealCsCourse ? 20 : 12) * (i.held("sprint") ? 2.4 : 1.0);
+      if (front || side || vert) {
+        g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+        g.camera.getWorldDirection(this.pull).normalize();
+        const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+        this.wish.set(
+          this.pull.x * front + rx * side,
+          this.pull.y * front + vert,
+          this.pull.z * front + rz * side,
+        );
+        if (this.wish.lengthSq() > 1e-6) {
+          this.wish.normalize();
+          this.pos.addScaledVector(this.wish, flySpeed * dt);
+        }
+      }
+      const eyeHeightFly = g.world?.isRealCsCourse ? 1.22 : 1.6;
+      g.camera.position.copy(this.pos);
+      g.camera.position.y += eyeHeightFly;
+      g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+      g.camera.fov += (s.fov - g.camera.fov) * Math.min(1, dt * 16);
+      g.camera.updateProjectionMatrix();
+      return;
+    }
     this.ads = i.held("scope") && !g.weapon.reloadLeft && !g.weapon.melee && !g.weapon.swapLeft;
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.wish.set(0, 0, 0);
@@ -419,7 +452,23 @@ export class Player {
           pMaxZ >= pv.minZ &&
           pMinZ <= pv.maxZ
         ) {
-          if (pv.once) {
+          if (pv.minVel) {
+            if (this._lastPushIdx !== pi) {
+              g.audio.play("dash", 0.5);
+              this._lastPushIdx = pi;
+            }
+            if (pv.minVel.x < 0) this.vel.x = Math.min(this.vel.x, pv.minVel.x);
+            else if (pv.minVel.x > 0) this.vel.x = Math.max(this.vel.x, pv.minVel.x);
+            if (pv.minVel.y > 0) {
+              this.vel.y = Math.max(this.vel.y, pv.minVel.y);
+              this.grounded = false;
+              this._wantJump = true;
+            } else if (pv.minVel.y < 0) {
+              this.vel.y = Math.min(this.vel.y, pv.minVel.y);
+            }
+            if (pv.minVel.z < 0) this.vel.z = Math.min(this.vel.z, pv.minVel.z);
+            else if (pv.minVel.z > 0) this.vel.z = Math.max(this.vel.z, pv.minVel.z);
+          } else if (pv.once) {
             if (this._lastPushIdx !== pi) {
               this.vel.add(pv.push);
               this._lastPushIdx = pi;
@@ -433,7 +482,7 @@ export class Player {
               }
             }
           }
-          if (pv.push.y > 1.5) this.grounded = false;
+          if (pv.push.y > 1.5 || (pv.minVel && pv.minVel.y > 1.5)) this.grounded = false;
         } else if (this._lastPushIdx === pi) {
           this._lastPushIdx = -1;
         }

@@ -1,7 +1,6 @@
 {
   "framework": null,
   "buildCommand": "",
-  "installCommand": "",
   "outputDirectory": ".",
   "headers": [
     {
@@ -14,6 +13,15 @@
         {
           "key": "Referrer-Policy",
           "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
         }
       ]
     },

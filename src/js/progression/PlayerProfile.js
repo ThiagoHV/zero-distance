@@ -4,9 +4,27 @@ import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES } from "../con
 import { rank } from "../ranking/RankSystem.js";
 import { MAP_IDS, resolveMapId } from "../world/MapCatalog.js";
 export const SAVE_KEY = "zero-distance.v1";
+const USERS_CACHE_KEY = "zero-distance.users.v1";
+
+export function normalizeUserKey(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim().slice(0, 24);
+  if (!trimmed) return "";
+  const slug = trimmed
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!slug || slug === "player") return "";
+  return slug;
+}
+
 export const freshProfile = () => ({
   saveVersion: CONFIG.SAVE_VERSION,
   name: "PLAYER",
+  updatedAt: 0,
   settings: { ...DEFAULT_SETTINGS },
   keybinds: { ...DEFAULT_BINDS },
   weapon: "ranger",
@@ -17,6 +35,7 @@ export const freshProfile = () => ({
   mastery: {},
   ghost: null,
   ghosts: {},
+  courseProgress: {},
   xp: 0,
   mmr: 600,
   highestMMR: 600,
@@ -41,6 +60,7 @@ export const freshProfile = () => ({
     playtime: 0,
   },
 });
+
 export function validateSave(x) {
   if (!x || typeof x !== "object" || Array.isArray(x) || x.saveVersion !== 1)
     throw Error("Versão de save inválida ou incompatível.");
@@ -48,6 +68,7 @@ export function validateSave(x) {
   if (typeof x.name !== "string" || !x.name.trim() || x.name.length > 24)
     throw Error("Nome inválido.");
   d.name = x.name.trim();
+  d.updatedAt = Number.isFinite(x.updatedAt) && x.updatedAt >= 0 ? x.updatedAt : 0;
   for (const k of ["xp", "mmr", "highestMMR"]) {
     if (!Number.isFinite(x[k]) || x[k] < 0 || x[k] > 1e9)
       throw Error("Progresso inválido: " + k);
@@ -86,18 +107,37 @@ export function validateSave(x) {
   }
   if (x.ghosts && typeof x.ghosts === "object" && !Array.isArray(x.ghosts)) {
     for (const id of MAP_IDS) {
-      const ghost=x.ghosts[id];
+      const ghost = x.ghosts[id];
       if (ghost == null) continue;
       if (!Number.isFinite(ghost.time) || ghost.time <= 0 || !Array.isArray(ghost.frames) || ghost.frames.length > 6000) throw Error("Fantasma inválido.");
-      let previous=-1;
-      const frames=ghost.frames.map(frame=>{
-        if (!Array.isArray(frame) || frame.length !== 5 || frame.some(v=>!Number.isFinite(v)||Math.abs(v)>100000) || frame[0] <= previous) throw Error("Trajeto inválido.");
-        previous=frame[0]; return [...frame];
+      let previous = -1;
+      const frames = ghost.frames.map(frame => {
+        if (!Array.isArray(frame) || frame.length !== 5 || frame.some(v => !Number.isFinite(v) || Math.abs(v) > 100000) || frame[0] <= previous) throw Error("Trajeto inválido.");
+        previous = frame[0]; return [...frame];
       });
-      d.ghosts[id]={map:id,time:ghost.time,frames};
+      d.ghosts[id] = { map: id, time: ghost.time, frames };
     }
   }
-  if (d.ghost && !d.ghosts[d.ghost.map]) d.ghosts[d.ghost.map]=d.ghost;
+  if (d.ghost && !d.ghosts[d.ghost.map]) d.ghosts[d.ghost.map] = d.ghost;
+
+  // Validate Surf/Bhop per-map level saver entries
+  if (x.courseProgress && typeof x.courseProgress === "object" && !Array.isArray(x.courseProgress)) {
+    for (const [rawMapId, cp] of Object.entries(x.courseProgress)) {
+      const mapId = resolveMapId(rawMapId);
+      if (!MAP_IDS.includes(mapId) || !cp || typeof cp !== "object") continue;
+      const stage = Number.isInteger(cp.stage) && cp.stage >= 0 && cp.stage < 200 ? cp.stage : 0;
+      if (stage <= 0) continue;
+      if (!Array.isArray(cp.dest) || cp.dest.length !== 3 || cp.dest.some(v => !Number.isFinite(v) || Math.abs(v) > 10000)) continue;
+      d.courseProgress[mapId] = {
+        stage,
+        label: typeof cp.label === "string" ? cp.label.slice(0, 40) : `FASE ${stage + 1}`,
+        dest: [cp.dest[0], cp.dest[1], cp.dest[2]],
+        yaw: Number.isFinite(cp.yaw) ? cp.yaw : 0,
+        updatedAt: Number.isFinite(cp.updatedAt) && cp.updatedAt >= 0 ? cp.updatedAt : 0,
+      };
+    }
+  }
+
   d.weapon = x.weapon;
   d.skin = resolveGunFinishId(x.weapon, d.gunSkins[x.weapon] ?? x.skin);
   if (
@@ -148,8 +188,10 @@ export function validateSave(x) {
   const used = new Set();
   for (const k of Object.keys(d.keybinds)) {
     let v = x.keybinds[k];
-    if (v == null && ["quickSwap", "inspect"].includes(k)) {
-      v = [DEFAULT_BINDS[k], "KeyV", "KeyB", "KeyN", "KeyJ", "KeyK", "KeyL"].find(code => !used.has(code) && !Object.values(x.keybinds).includes(code));
+    if (v == null && ["quickSwap", "inspect", "photoMode"].includes(k)) {
+      v = [DEFAULT_BINDS[k], "KeyV", "KeyP", "KeyB", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyG"].find(
+        code => !used.has(code) && !Object.values(x.keybinds).includes(code)
+      );
     }
     if (
       typeof v !== "string" ||
@@ -198,10 +240,10 @@ export function validateSave(x) {
     d.records[k] = v;
   }
   for (const id of MAP_IDS) {
-    const fallback=id==="skybreak"?d.records.movement:0;
-    const v=x.records?.movementByMap?.[id] ?? fallback;
+    const fallback = id === "skybreak" ? d.records.movement : 0;
+    const v = x.records?.movementByMap?.[id] ?? fallback;
     if (!Number.isFinite(v) || v < 0) throw Error("Recorde de mapa inválido.");
-    d.records.movementByMap[id]=v;
+    d.records.movementByMap[id] = v;
   }
   d.presets = Array.isArray(x.presets)
     ? x.presets.slice(0, 5).map((v) => {
@@ -223,11 +265,13 @@ export function validateSave(x) {
     : [];
   return d;
 }
+
 export class PlayerProfile {
   constructor() {
     this.warning = "";
+    this.cloudStatus = "local"; // 'local' | 'syncing' | 'synced' | 'offline'
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(SAVE_KEY) : null;
       this.data = raw ? validateSave(JSON.parse(raw)) : freshProfile();
     } catch {
       this.data = freshProfile();
@@ -235,29 +279,233 @@ export class PlayerProfile {
         "O save não pôde ser lido. Uma sessão nova foi iniciada; exporte seu progresso ao terminar.";
     }
     this.timer = 0;
+    this.cloudTimer = 0;
   }
-  save() {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), 250);
+
+  hasCustomUser(name = this.data.name) {
+    return !!normalizeUserKey(name);
   }
-  flush() {
-    clearTimeout(this.timer);
+
+  _writeLocalUsersCache() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      if (typeof localStorage === "undefined") return;
+      const slug = normalizeUserKey(this.data.name);
+      if (!slug) return;
+      const map = JSON.parse(localStorage.getItem(USERS_CACHE_KEY) || "{}");
+      map[slug] = this.data;
+      localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(map));
+    } catch {}
+  }
+
+  _readLocalUserCache(name) {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      const slug = normalizeUserKey(name);
+      if (!slug) return null;
+      const map = JSON.parse(localStorage.getItem(USERS_CACHE_KEY) || "{}");
+      return map[slug] ? validateSave(map[slug]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  save({ cloud = true } = {}) {
+    this.data.updatedAt = Date.now();
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush({ cloud }), 250);
+  }
+
+  flush({ cloud = true } = {}) {
+    clearTimeout(this.timer);
+    this.data.updatedAt ||= Date.now();
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+        this._writeLocalUsersCache();
+      }
     } catch {
       this.warning =
         "Armazenamento indisponível. Exporte o progresso antes de sair.";
     }
+    if (cloud && this.hasCustomUser()) {
+      clearTimeout(this.cloudTimer);
+      this.cloudTimer = setTimeout(() => {
+        this.pushToCloud().catch(() => {});
+      }, 450);
+    }
   }
+
+  async pushToCloud() {
+    const slug = normalizeUserKey(this.data.name);
+    if (!slug || typeof fetch !== "function") return false;
+    this.cloudStatus = "syncing";
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user: this.data.name, profile: this.data }),
+      });
+      if (!res.ok) {
+        this.cloudStatus = res.status === 404 || res.status === 503 ? "offline" : "local";
+        return false;
+      }
+      const json = await res.json();
+      if (Number.isFinite(json?.updatedAt)) {
+        this.data.updatedAt = Math.max(this.data.updatedAt || 0, json.updatedAt);
+      }
+      this.cloudStatus = "synced";
+      return true;
+    } catch {
+      this.cloudStatus = "offline";
+      return false;
+    }
+  }
+
+  async fetchCloudProfile(username, timeoutMs = 4500) {
+    const slug = normalizeUserKey(username);
+    if (!slug || typeof fetch !== "function") return { status: "default", profile: null };
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+    try {
+      const res = await fetch(`/api/profile?user=${encodeURIComponent(username.trim())}&_=${Date.now()}`, {
+        method: "GET",
+        cache: "no-store",
+        signal: ctrl?.signal,
+      });
+      clearTimeout(tid);
+      if (res.status === 404) return { status: "not_found", profile: null };
+      if (!res.ok) return { status: "offline", profile: null };
+      const json = await res.json();
+      if (!json?.exists || !json.profile) return { status: "not_found", profile: null };
+      return { status: "ok", profile: validateSave(json.profile) };
+    } catch {
+      clearTimeout(tid);
+      return { status: "offline", profile: null };
+    }
+  }
+
+  async syncFromCloud(username = this.data.name) {
+    const slug = normalizeUserKey(username);
+    if (!slug) {
+      this.cloudStatus = "local";
+      return { updated: false, status: "default" };
+    }
+    this.cloudStatus = "syncing";
+    const remote = await this.fetchCloudProfile(username, 3500);
+    if (remote.status === "offline") {
+      this.cloudStatus = "offline";
+      return { updated: false, status: "offline" };
+    }
+    if (remote.status === "not_found" || !remote.profile) {
+      // Upload local profile to initialize cloud slot for this user
+      await this.pushToCloud();
+      return { updated: false, status: "created" };
+    }
+    const localTime = this.data.updatedAt || 0;
+    const remoteTime = remote.profile.updatedAt || 0;
+    if (remoteTime > localTime || (!this.hasProgress(this.data) && this.hasProgress(remote.profile))) {
+      this.data = remote.profile;
+      this.flush({ cloud: false });
+      this.cloudStatus = "synced";
+      return { updated: true, status: "loaded", profile: remote.profile };
+    }
+    this.cloudStatus = "synced";
+    return { updated: false, status: "up_to_date" };
+  }
+
+  hasProgress(p = this.data) {
+    return (
+      (p.xp || 0) > 0 ||
+      (p.stats?.matches || 0) > 0 ||
+      Object.keys(p.courseProgress || {}).length > 0 ||
+      Object.keys(p.gunSkins || {}).length > 0 ||
+      Object.keys(p.knifeSkins || {}).length > 0
+    );
+  }
+
+  async switchUser(newName) {
+    const clean = String(newName || "").trim().slice(0, 24) || "PLAYER";
+    const slug = normalizeUserKey(clean);
+    if (!slug) {
+      this.data.name = "PLAYER";
+      this.cloudStatus = "local";
+      this.flush({ cloud: false });
+      return { mode: "local", profile: this.data };
+    }
+    const remote = await this.fetchCloudProfile(clean, 4500);
+    if (remote.status === "ok" && remote.profile) {
+      this.data = remote.profile;
+      this.data.name = clean;
+      this.cloudStatus = "synced";
+      this.flush({ cloud: false });
+      return { mode: "loaded_cloud", profile: this.data };
+    }
+    const localCached = this._readLocalUserCache(clean);
+    if (localCached) {
+      this.data = localCached;
+      this.data.name = clean;
+      this.flush({ cloud: true });
+      return { mode: remote.status === "offline" ? "loaded_local" : "synced_local", profile: this.data };
+    }
+    // New custom username: keep current progress if renaming from default "PLAYER", or start fresh?
+    // Keeping current unsynced "PLAYER" progress when first choosing a username is super helpful so players never lose progress!
+    const wasDefault = !this.hasCustomUser(this.data.name);
+    if (!wasDefault) {
+      const prevSettings = { ...this.data.settings };
+      const prevBinds = { ...this.data.keybinds };
+      this.data = freshProfile();
+      this.data.settings = prevSettings;
+      this.data.keybinds = prevBinds;
+    }
+    this.data.name = clean;
+    this.data.updatedAt = Date.now();
+    this.flush({ cloud: false });
+    const pushed = await this.pushToCloud();
+    return { mode: pushed ? "created_cloud" : "created_local", profile: this.data };
+  }
+
+  setCourseProgress(mapId, entry) {
+    if (!mapId || !entry || !(entry.stage > 0)) return;
+    this.data.courseProgress ||= {};
+    const prev = this.data.courseProgress[mapId];
+    const now = Date.now();
+    if (
+      prev &&
+      prev.stage === entry.stage &&
+      Array.isArray(prev.dest) &&
+      Math.abs(prev.dest[0] - entry.dest[0]) < 0.05 &&
+      Math.abs(prev.dest[1] - entry.dest[1]) < 0.05 &&
+      Math.abs(prev.dest[2] - entry.dest[2]) < 0.05
+    ) {
+      return;
+    }
+    this.data.courseProgress[mapId] = {
+      stage: entry.stage,
+      label: String(entry.label || `FASE ${entry.stage + 1}`).slice(0, 40),
+      dest: [entry.dest[0], entry.dest[1], entry.dest[2]],
+      yaw: Number.isFinite(entry.yaw) ? entry.yaw : 0,
+      updatedAt: now,
+    };
+    this.flush({ cloud: true });
+  }
+
+  clearCourseProgress(mapId) {
+    if (!this.data.courseProgress?.[mapId]) return;
+    delete this.data.courseProgress[mapId];
+    this.flush({ cloud: true });
+  }
+
   import(raw) {
     const data = validateSave(raw);
     this.data = data;
     this.flush();
   }
+
   export() {
-    this.flush();
+    this.flush({ cloud: false });
     return JSON.stringify(this.data, null, 2);
   }
+
   get level() {
     return 1 + Math.floor(Math.sqrt(this.data.xp / 180));
   }

@@ -506,7 +506,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       portal.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
       portal.lookAt(
         tb.ringPos[0] + tb.minVel.x,
-        tb.ringPos[1] + tb.minVel.y * 0.25,
+        tb.ringPos[1] + tb.minVel.y * (tb.tiltScale ?? 0.25),
         tb.ringPos[2] + tb.minVel.z,
       );
       const ring = new T.Mesh(
@@ -596,6 +596,17 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
+      // Stage 10 ramp 1 end (X=-70.66) -> launch through the open lane past the glass pillars onto ramp 2
+      addBoostPortal({
+        minX: -69.5, maxX: -59.0, minY: -204.0, maxY: -189.0, minZ: 95.0, maxZ: 114.5,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(36, 9.2, 0),
+        once: false,
+        ringPos: [-63.5, -198.2, 101.2],
+        ringRadius: 2.9,
+        ringColor: 0xdfff77,
+        accentColor: 0x46f5ff,
+      });
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
       addBoostPortal({
@@ -607,6 +618,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringRadius: 2.9,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
+      });
+      // Stage 4 drop wall (X=-35.4) -> downward-angled boost onto Stage 4 final curved ramp
+      addBoostPortal({
+        minX: -35.0, maxX: -27.5, minY: 97.5, maxY: 114.5, minZ: -119.5, maxZ: -104.5,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(24, -14, 0),
+        tiltScale: 0.72,
+        once: false,
+        ringPos: [-31.5, 103.5, -112.17],
+        ringRadius: 2.8,
+        ringColor: 0xdfff77,
+        accentColor: 0x46f5ff,
       });
     }
 

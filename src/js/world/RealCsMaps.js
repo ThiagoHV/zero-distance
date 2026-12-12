@@ -230,10 +230,9 @@ export function attachRealCsMap(w, id, preloaded = null) {
         matOpts.opacity = 0.48;
         matOpts.depthWrite = false;
       } else if (isGrateSurf && surf.role === "FLOOR") {
-        // CS surf stages place non-solid func_illusionary grate panes inside archway frames;
-        // render them faintly transparent so passages and exit portals stay clearly visible.
+        // Render glass/grate barrier panes translucent while keeping their full solid collision intact.
         matOpts.transparent = true;
-        matOpts.opacity = 0.16;
+        matOpts.opacity = 0.28;
         matOpts.depthWrite = false;
         matOpts.side = T.DoubleSide;
       }
@@ -247,8 +246,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       // Build clean position-only non-indexed collision geometry.
       // Exclude non-solid portals, water/lava/waterfall triggers, and decorative translucent decals/panels
       // (while preserving solid translucent glass like filter/glass50 in bhop_fury),
-      // strip internal vertical brush end-caps & upside-down undersides on surf RAMP surfaces,
-      // and skip vertical non-solid func_illusionary grate panes in CS surf archways.
+      // and strip internal vertical brush end-caps & upside-down undersides on surf RAMP surfaces.
       const isNonSolid =
         matName.includes("water") ||
         matName.includes("lava") ||
@@ -266,7 +264,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const ax = positions[idx0], ay = positions[idx0 + 1], az = positions[idx0 + 2];
           const bx = positions[idx1], by = positions[idx1 + 1], bz = positions[idx1 + 2];
           const cx = positions[idx2], cy = positions[idx2 + 1], cz = positions[idx2 + 2];
-          if (isRampSurf || isGrateSurf) {
+          if (isRampSurf) {
             const abx = bx - ax, aby = by - ay, abz = bz - az;
             const acx = cx - ax, acy = cy - ay, acz = cz - az;
             const nx = aby * acz - abz * acy;
@@ -275,9 +273,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
             const len = Math.hypot(nx, ny, nz);
             if (len < 1e-6) continue;
             const uNy = ny / len;
-            // Skip vertical internal ramp caps / upside-down undersides & vertical func_illusionary grate gates
-            if (isRampSurf && (Math.abs(uNy) < 0.14 || uNy < -0.20)) continue;
-            if (isGrateSurf && Math.abs(uNy) < 0.35) continue;
+            // Skip vertical internal segment caps (|ny| < 0.14) and upside-down undersides (ny < -0.20)
+            if (Math.abs(uNy) < 0.14 || uNy < -0.20) continue;
           }
           colCoords.push(ax, ay, az, bx, by, bz, cx, cy, cz);
         }
@@ -588,9 +585,9 @@ export function attachRealCsMap(w, id, preloaded = null) {
       ];
       stage9Turbos.forEach(addBoostPortal);
     } else if (id === "surf_rookie") {
-      // Stage 9 ramp end (X=77.3) -> clear the X=89.6 platform lip cleanly into Stage 10 exit portal (X=97.4, Y=-125.4, Z=67.67)
+      // Stage 9 ramp end (X=77.3) -> assist boost when curving around the solid X=86 glass arch onto the X=89.6 exit platform
       addBoostPortal({
-        minX: 76.5, maxX: 89.0, minY: -134.5, maxY: -127.0, minZ: 61.0, maxZ: 74.5,
+        minX: 76.5, maxX: 85.6, minY: -134.5, maxY: -124.0, minZ: 57.0, maxZ: 78.5,
         push: new T.Vector3(0, 0, 0),
         minVel: new T.Vector3(32, 9.2, 0),
         once: false,

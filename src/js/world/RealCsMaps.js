@@ -546,6 +546,20 @@ export function attachRealCsMap(w, id, preloaded = null) {
         portal.add(arrow);
         chevrons.push(arrow);
       }
+      if (tb.wallSize) {
+        const [ww, wh] = tb.wallSize;
+        const wall = new T.Mesh(
+          new T.PlaneGeometry(ww, wh),
+          new T.MeshBasicMaterial({
+            color: tb.ringColor,
+            transparent: true,
+            opacity: 0.16,
+            side: T.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        portal.add(wall);
+      }
       mapGroup.add(portal);
       w.mapAnimated.push({
         type: "surfTurbo",
@@ -641,6 +655,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringRadius: 2.8,
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
+      });
+      // Stage 5 wide boost wall across the funnel before the final twin ramps -> exit ledge
+      addBoostPortal({
+        minX: 72.0, maxX: 88.0, minY: -27.5, maxY: 4.0, minZ: -56.0, maxZ: -11.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(30, 8.5, 0),
+        once: false,
+        ringPos: [80.0, -18.0, -33.55],
+        ringRadius: 4.2,
+        wallSize: [44, 24],
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
       });
     }
 

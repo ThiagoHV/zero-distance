@@ -658,13 +658,13 @@ export function attachRealCsMap(w, id, preloaded = null) {
       });
       // Stage 5 wide boost wall at the start of the funnel before the final twin ramps -> exit ledge
       addBoostPortal({
-        minX: 48.0, maxX: 64.0, minY: -27.5, maxY: 4.0, minZ: -58.5, maxZ: -8.5,
+        minX: 48.0, maxX: 64.0, minY: -27.5, maxY: 10.0, minZ: -68.0, maxZ: 2.0,
         push: new T.Vector3(0, 0, 0),
         minVel: new T.Vector3(30, 8.5, 0),
         once: false,
-        ringPos: [56.0, -18.0, -33.55],
-        ringRadius: 4.2,
-        wallSize: [50, 26],
+        ringPos: [56.0, -15.0, -33.55],
+        ringRadius: 4.5,
+        wallSize: [72, 34],
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });

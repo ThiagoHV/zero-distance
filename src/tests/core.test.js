@@ -262,8 +262,8 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
       assert.ok(world.physics.raycast(new Vector3(84, -125, 67.6), new Vector3(1, 0, 0), 5), "surf_rookie Stage 9 arch wall X=86 must be solid");
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y < -10 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include downward drop boost portal");
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 28 && p.minZ <= -50 && p.maxZ >= -15), "surf_beginner2 Stage 5 must include wide boost wall");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 15 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include drop boost portal");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 10 && p.minZ <= -80 && p.maxZ >= 15), "surf_beginner2 Stage 5 must include wide boost wall");
     }
     assert.ok(world.csStages.length >= 4, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
   }

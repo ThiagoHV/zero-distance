@@ -644,12 +644,11 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      // Stage 4 drop wall (X=-35.4) -> downward-angled boost onto Stage 4 final curved ramp
+      // Stage 4 drop wall (X=-35.4) -> boost onto Stage 4 final curved ramp
       addBoostPortal({
         minX: -35.0, maxX: -27.5, minY: 97.5, maxY: 114.5, minZ: -119.5, maxZ: -104.5,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(24, -14, 0),
-        tiltScale: 0.72,
+        minVel: new T.Vector3(0, 0, 15),
         once: false,
         ringPos: [-31.5, 103.5, -112.17],
         ringRadius: 2.8,
@@ -658,13 +657,13 @@ export function attachRealCsMap(w, id, preloaded = null) {
       });
       // Stage 5 wide boost wall at the start of the funnel before the final twin ramps -> exit ledge
       addBoostPortal({
-        minX: 48.0, maxX: 64.0, minY: -27.5, maxY: 10.0, minZ: -68.0, maxZ: 2.0,
+        minX: 48.0, maxX: 64.0, minY: -30.0, maxY: 16.0, minZ: -88.0, maxZ: 22.0,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(30, 8.5, 0),
+        minVel: new T.Vector3(10, 10, 0),
         once: false,
         ringPos: [56.0, -15.0, -33.55],
         ringRadius: 4.5,
-        wallSize: [72, 34],
+        wallSize: [110, 42],
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });

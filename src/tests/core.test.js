@@ -188,7 +188,13 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(modern.gunSkins.ranger, "gungnir");
   assert.equal(modern.knifeSkins.bayonet, "ruby");
   assert.equal(modern.knifeSkins.karambit, "gamma_p4");
-  assert.equal(modern.keybinds.photoMode, "KeyV");
+  assert.equal(modern.keybinds.photoMode, "KeyM");
+  const legacyPhoto = validateSave({
+    ...freshProfile(),
+    saveVersion: 1,
+    keybinds: { ...freshProfile().keybinds, photoMode: "KeyV" },
+  });
+  assert.equal(legacyPhoto.keybinds.photoMode, "KeyM");
 
   const withCourse = validateSave({
     ...freshProfile(),
@@ -246,7 +252,12 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
       assert.equal(world.csStages.length, 10, "surf_kitsune should have Start + 9 stages");
       assert.ok(world.csStages[0].dest.distanceTo(world.courseSpawn) < 0.2, "surf_kitsune stage 0 must match spawn room");
       assert.ok(world.csStages[1].dest.y > 15.6, `surf_kitsune stage 1 dest must be on top of platform (>15.6m), got ${world.csStages[1].dest.y}`);
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -50), "surf_kitsune must include Stage 9 finale turbo boost");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.ringPos?.[0] > 78 && p.ringPos?.[0] < 96), "surf_kitsune Stage 9 gap 1 boost must float between Pink and Rainbow ramps");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -50 && p.ringPos?.[0] < -197), "surf_kitsune Stage 9 gap 2 boost must float between Rainbow ramp and END");
+    } else if (id === "surf_rookie") {
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 25 && p.ringPos?.[0] > 8), "surf_rookie Stage 1 must include ramp-end boost portal");
+    } else if (id === "surf_beginner2") {
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 8.5 && p.ringPos?.[0] > -240 && p.ringPos?.[0] < -226), "surf_beginner2 Stage 1 must include gap boost portal");
     }
     assert.ok(world.csStages.length >= 4, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
   }

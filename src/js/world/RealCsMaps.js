@@ -235,18 +235,47 @@ export function attachRealCsMap(w, id, preloaded = null) {
       mapGroup.add(mesh);
       w.surfaces.push(mesh);
 
-      // Build clean position-only non-indexed collision geometry
-      const colPos = new Float32Array(iCount * 3);
-      for (let i = 0; i < iCount; i++) {
-        const vi = indices[i] * 3;
-        const ci = i * 3;
-        colPos[ci] = positions[vi];
-        colPos[ci + 1] = positions[vi + 1];
-        colPos[ci + 2] = positions[vi + 2];
+      // Build clean position-only non-indexed collision geometry.
+      // Exclude non-solid portals, water/lava/waterfall triggers, and decorative translucent decals/panels
+      // (while preserving solid translucent glass like filter/glass50 in bhop_fury),
+      // and strip internal vertical brush end-caps & upside-down undersides on surf RAMP surfaces.
+      const isNonSolid =
+        matName.includes("water") ||
+        matName.includes("lava") ||
+        matName.includes("binocoverlay") ||
+        matName.includes("trigger") ||
+        matName.includes("clip") ||
+        (surf.translucent && !matName.includes("glass"));
+      if (!isNonSolid) {
+        const isRampSurf = surf.role === "RAMP";
+        const colCoords = [];
+        for (let i = 0; i + 2 < iCount; i += 3) {
+          const idx0 = indices[i] * 3;
+          const idx1 = indices[i + 1] * 3;
+          const idx2 = indices[i + 2] * 3;
+          const ax = positions[idx0], ay = positions[idx0 + 1], az = positions[idx0 + 2];
+          const bx = positions[idx1], by = positions[idx1 + 1], bz = positions[idx1 + 2];
+          const cx = positions[idx2], cy = positions[idx2 + 1], cz = positions[idx2 + 2];
+          if (isRampSurf) {
+            const abx = bx - ax, aby = by - ay, abz = bz - az;
+            const acx = cx - ax, acy = cy - ay, acz = cz - az;
+            const nx = aby * acz - abz * acy;
+            const ny = abz * acx - abx * acz;
+            const nz = abx * acy - aby * acx;
+            const len = Math.hypot(nx, ny, nz);
+            if (len < 1e-6) continue;
+            const uNy = ny / len;
+            // Skip vertical internal segment caps (|ny| < 0.14) and upside-down undersides (ny < -0.20)
+            if (Math.abs(uNy) < 0.14 || uNy < -0.20) continue;
+          }
+          colCoords.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+        }
+        if (colCoords.length >= 9) {
+          const cGeo = new T.BufferGeometry();
+          cGeo.setAttribute("position", new T.Float32BufferAttribute(colCoords, 3));
+          collisionGeos.push(cGeo);
+        }
       }
-      const cGeo = new T.BufferGeometry();
-      cGeo.setAttribute("position", new T.BufferAttribute(colPos, 3));
-      collisionGeos.push(cGeo);
     }
 
     w.root.add(mapGroup);
@@ -460,45 +489,117 @@ export function attachRealCsMap(w, id, preloaded = null) {
         once: !!p.once,
       }));
 
-    // Custom gameplay turbos on surf_kitsune Stage 9 final two colored ramps (Pink & Rainbow)
-    // so falling low still launches smoothly across the massive finale gaps into the END portal
+    // Helper: unmistakably readable futuristic 3D Boost Portal (outer ring + counter-rotating
+    // turbine ring + outer halo + glowing vortex disc + directional speed chevrons)
+    const addBoostPortal = (tb) => {
+      w.csPushes.push(tb);
+      const r = tb.ringRadius || 3.2;
+      const portal = new T.Group();
+      portal.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
+      portal.lookAt(
+        tb.ringPos[0] + tb.minVel.x,
+        tb.ringPos[1] + tb.minVel.y * 0.25,
+        tb.ringPos[2] + tb.minVel.z,
+      );
+      const ring = new T.Mesh(
+        new T.TorusGeometry(r, 0.22, 12, 44),
+        new T.MeshBasicMaterial({ color: tb.ringColor, transparent: true, opacity: 0.92 }),
+      );
+      portal.add(ring);
+      const inner = new T.Mesh(
+        new T.TorusGeometry(r * 0.72, 0.13, 10, 36),
+        new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 }),
+      );
+      portal.add(inner);
+      const halo = new T.Mesh(
+        new T.TorusGeometry(r * 1.18, 0.08, 8, 44),
+        new T.MeshBasicMaterial({ color: tb.accentColor || tb.ringColor, transparent: true, opacity: 0.42 }),
+      );
+      portal.add(halo);
+      const disc = new T.Mesh(
+        new T.CircleGeometry(r * 0.68, 32),
+        new T.MeshBasicMaterial({
+          color: tb.ringColor,
+          transparent: true,
+          opacity: 0.16,
+          side: T.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      portal.add(disc);
+      const chevrons = [];
+      for (let ci = 0; ci < 3; ci++) {
+        const arrow = new T.Mesh(
+          new T.ConeGeometry(r * 0.18, r * 0.42, 4),
+          new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
+        );
+        arrow.rotation.x = Math.PI / 2;
+        arrow.scale.set(1.35, 0.55, 1.0);
+        portal.add(arrow);
+        chevrons.push(arrow);
+      }
+      mapGroup.add(portal);
+      w.mapAnimated.push({
+        type: "surfTurbo",
+        ring,
+        inner,
+        halo,
+        chevrons,
+        phase: tb.ringPos[0] + tb.ringPos[2],
+      });
+    };
+
+    // Custom gameplay turbos positioned cleanly in mid-air gaps/exits along flight paths
     if (id === "surf_kitsune") {
+      // Stage 9 Finale: (1) open air gap between Pink ramp (end X=99.7) and Rainbow ramp (start X=51.4),
+      // (2) open air gap between Rainbow ramp (end X=-192.9) and END portal (X=-305.7)
       const stage9Turbos = [
         {
-          minX: 98, maxX: 126, minY: -234, maxY: -215, minZ: -203, maxZ: -185,
+          minX: 76, maxX: 96, minY: -234, maxY: -213, minZ: -204, maxZ: -183,
           push: new T.Vector3(0, 0, 0),
-          minVel: new T.Vector3(-37, 10.6, 0),
+          minVel: new T.Vector3(-40, 14.5, 0),
           once: false,
-          ringPos: [102, -225.2, -193.85],
-          ringColor: 0x62f5ff,
+          ringPos: [86.0, -223.8, -193.85],
+          ringRadius: 3.6,
+          ringColor: 0x46f5ff,
+          accentColor: 0xdfff77,
         },
         {
-          minX: -196, maxX: -162, minY: -240, maxY: -217, minZ: -203, maxZ: -185,
+          minX: -218, maxX: -197, minY: -238, maxY: -216, minZ: -204, maxZ: -183,
           push: new T.Vector3(0, 0, 0),
-          minVel: new T.Vector3(-53, 18.0, 0),
+          minVel: new T.Vector3(-52, 15.2, 0),
           once: false,
-          ringPos: [-189, -228.8, -193.85],
+          ringPos: [-206.5, -227.5, -193.85],
+          ringRadius: 3.6,
           ringColor: 0xdfff77,
+          accentColor: 0x46f5ff,
         },
       ];
-      for (const tb of stage9Turbos) {
-        w.csPushes.push(tb);
-        const ring = new T.Mesh(
-          new T.TorusGeometry(3.2, 0.22, 10, 36),
-          new T.MeshBasicMaterial({ color: tb.ringColor, transparent: true, opacity: 0.78 }),
-        );
-        ring.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
-        ring.rotation.y = Math.PI / 2;
-        mapGroup.add(ring);
-        const inner = new T.Mesh(
-          new T.TorusGeometry(2.1, 0.14, 8, 32),
-          new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
-        );
-        inner.position.copy(ring.position);
-        inner.rotation.y = Math.PI / 2;
-        mapGroup.add(inner);
-        w.mapAnimated.push({ type: "surfTurbo", ring, inner, phase: tb.ringPos[0] });
-      }
+      stage9Turbos.forEach(addBoostPortal);
+    } else if (id === "surf_rookie") {
+      // Stage 1 ramp end (X=7.56) -> launch cleanly into the Stage 2 exit portal (X=17.4, Y=252.5, Z=-212.4)
+      addBoostPortal({
+        minX: 6.0, maxX: 15.5, minY: 247.5, maxY: 259.0, minZ: -218.5, maxZ: -206.5,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(26, 4.8, 0),
+        once: false,
+        ringPos: [10.8, 252.4, -212.4],
+        ringRadius: 2.3,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
+    } else if (id === "surf_beginner2") {
+      // Stage 1 gap between ramp end (X=-242.8) and high exit ledge (X=-224.1, Y=268.2) + portal (X=-219, Y=270.5)
+      addBoostPortal({
+        minX: -241.0, maxX: -226.5, minY: 259.5, maxY: 270.2, minZ: -286.5, maxZ: -273.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(24, 8.8, 0),
+        once: false,
+        ringPos: [-233.5, 265.2, -279.8],
+        ringRadius: 2.8,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
     }
 
     // Bounds & void floor below the entire CS map

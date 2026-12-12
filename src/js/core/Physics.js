@@ -319,11 +319,13 @@ class TriangleSpatialCollider {
           }
 
           // Signed plane distance prevents pulling through thin floors/ramps from behind
+          // or snagging on invisible single-sided internal ramp/wall end-caps
           const planeDist =
             (this._center.x - tri.a.x) * fnx +
             (this._center.y - tri.a.y) * fny +
             (this._center.z - tri.a.z) * fnz;
-          if (planeDist < -r * 0.55) continue;
+          const minBackDist = isTriSurf || isTriWall ? -0.045 : -r * 0.55;
+          if (planeDist < minBackDist) continue;
 
           const d = Math.sqrt(d2);
           const depth = r - d + 1e-4;

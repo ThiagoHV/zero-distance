@@ -966,7 +966,7 @@ export class UI {
     this.el.hidden = false;
     this.h.hidden = true;
     document.querySelector("#shade").className = "pause-shade";
-    this.el.innerHTML = `<section class="pause"><div class="eyebrow">SIMULAÇÃO PAUSADA</div><h2>RESPIRE<span class="accent">.</span></h2><p>${esc(message) || "Seu próximo tiro está esperando."}</p><button class="primary" id="continue">CONTINUAR ↗</button><button class="secondary" id="toggle-photo">${this.g.photoMode ? "SAIR DO FREE FLY + MOSTRAR HUD [" + key(this.p.keybinds.photoMode || "KeyV") + "]" : "FREE FLY + TELA LIMPA [" + key(this.p.keybinds.photoMode || "KeyV") + "]"}</button><button class="secondary" id="pause-settings">CONFIGURAÇÕES</button><button class="secondary" id="restart">REINICIAR PARTIDA</button><button class="secondary" id="finish">ENCERRAR E VER RESULTADO</button><button class="text-button" id="return">VOLTAR AO MENU</button>${!this.p.tutorial ? '<button class="secondary" id="skip-intro">DISPENSAR TUTORIAL</button>' : ""}${
+    this.el.innerHTML = `<section class="pause"><div class="eyebrow">SIMULAÇÃO PAUSADA</div><h2>RESPIRE<span class="accent">.</span></h2><p>${esc(message) || "Seu próximo tiro está esperando."}</p><button class="primary" id="continue">CONTINUAR ↗</button><button class="secondary" id="pause-settings">CONFIGURAÇÕES</button><button class="secondary" id="restart">REINICIAR PARTIDA</button><button class="secondary" id="finish">ENCERRAR E VER RESULTADO</button><button class="text-button" id="return">VOLTAR AO MENU</button>${!this.p.tutorial ? '<button class="secondary" id="skip-intro">DISPENSAR TUTORIAL</button>' : ""}${
       this.g.match.mode === "sandbox"
         ? `<div class="sandbox"><h3>JOGO LIVRE</h3><div class="two"><button class="secondary" id="add-bot">+ BOT</button><button class="secondary" id="remove-bot">− BOT</button></div><label>DIFICULDADE<select id="live-difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.g.match.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label><label>SNIPER<select id="live-weapon">${Object.entries(
             WEAPONS,
@@ -986,10 +986,6 @@ export class UI {
       this.pause("Tutorial dispensado.");
     });
     this.button("continue", () => this.g.resume());
-    this.button("toggle-photo", async () => {
-      await this.g.resume();
-      if (!this.g.paused) this.g.togglePhotoMode();
-    });
     this.button("pause-settings", () => {
       this.settingOrigin = "pause";
       this.settings();

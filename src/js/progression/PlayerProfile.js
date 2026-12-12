@@ -62,7 +62,14 @@ export const freshProfile = () => ({
 });
 
 export function validateSave(x) {
-  if (!x || typeof x !== "object" || Array.isArray(x) || x.saveVersion !== 1)
+  if (
+    !x ||
+    typeof x !== "object" ||
+    Array.isArray(x) ||
+    !Number.isInteger(x.saveVersion) ||
+    x.saveVersion < 1 ||
+    x.saveVersion > CONFIG.SAVE_VERSION
+  )
     throw Error("Versão de save inválida ou incompatível.");
   const d = freshProfile();
   if (typeof x.name !== "string" || !x.name.trim() || x.name.length > 24)
@@ -185,11 +192,15 @@ export function validateSave(x) {
       throw Error("Cor inválida.");
     d.settings[k] = a;
   }
+  const legacySave = !Number.isFinite(x.saveVersion) || x.saveVersion < CONFIG.SAVE_VERSION;
   const used = new Set();
   for (const k of Object.keys(d.keybinds)) {
     let v = x.keybinds[k];
+    if (k === "photoMode" && v === "KeyV" && legacySave && !used.has("KeyM") && !Object.values(x.keybinds).includes("KeyM")) {
+      v = "KeyM";
+    }
     if (v == null && ["quickSwap", "inspect", "photoMode"].includes(k)) {
-      v = [DEFAULT_BINDS[k], "KeyV", "KeyP", "KeyB", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyG"].find(
+      v = [DEFAULT_BINDS[k], "KeyM", "KeyP", "KeyB", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyG"].find(
         code => !used.has(code) && !Object.values(x.keybinds).includes(code)
       );
     }

@@ -75,8 +75,16 @@ export class Skybreak {
       for (const a of this.mapAnimated || []) {
         if (a.type !== "surfTurbo") continue;
         a.ring.rotation.z = time * 1.4;
-        a.inner.rotation.z = -time * 2.1;
-        a.inner.scale.setScalar(0.92 + Math.sin(time * 5 + a.phase) * 0.1);
+        a.inner.rotation.z = -time * 2.4;
+        a.halo.scale.setScalar(0.96 + Math.sin(time * 4.5 + a.phase) * 0.08);
+        if (a.chevrons) {
+          for (let ci = 0; ci < a.chevrons.length; ci++) {
+            const c = a.chevrons[ci];
+            const cycle = ((time * 1.8 + ci / a.chevrons.length) % 1 + 1) % 1;
+            c.position.z = (cycle - 0.5) * 2.2;
+            c.material.opacity = Math.sin(cycle * Math.PI) * 0.92;
+          }
+        }
       }
     } else animateArena(this, time, settings);
     animateMapScenery(this, time);

@@ -325,6 +325,21 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(s15WallHit && Math.abs(s15WallHit.point.x - 102.41) < 0.15 && Math.abs(s15WallHit.normal.y) < 0.05, `Stage 15 exit front must be a vertical wall at X=102.41, got x=${s15WallHit?.point.x.toFixed(2)} ny=${s15WallHit?.normal.y.toFixed(2)}`);
       const s15FloorUnder = world.physics.raycast(new Vector3(106, 230, -154.3), new Vector3(0, -1, 0), 20);
       assert.ok(s15FloorUnder && Math.abs(s15FloorUnder.point.y - 216.41) < 0.2, `Stage 15 floor at X=106 must be open pit floor (216.41), got ${s15FloorUnder?.point.y.toFixed(2)}`);
+      // Stage 16 final ramp tip must include horizontal upward-only boost ring facing straight up (+Y)
+      assert.ok(
+        world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y >= 19 && p.minVel.z === 0 && p.ringPos?.[0] > 224 && p.ringPos?.[0] < 232 && p.ringPos?.[2] > 6 && p.ringPos?.[2] < 13),
+        "surf_rookie Stage 16 must include upward-only boost ring at final ramp tip",
+      );
+      let foundS16UpRing = false;
+      world.root.traverse((obj) => {
+        if (obj.userData?.boostPortal && obj.userData.minVel?.[1] >= 19 && obj.position.x > 224) {
+          obj.updateMatrixWorld(true);
+          const dirVec = new Vector3(0, 0, 1).applyQuaternion(obj.quaternion);
+          assert.ok(dirVec.y > 0.99, `Stage 16 upward boost ring must face straight up (+Y), got (${dirVec.x.toFixed(2)}, ${dirVec.y.toFixed(2)}, ${dirVec.z.toFixed(2)})`);
+          foundS16UpRing = true;
+        }
+      });
+      assert.ok(foundS16UpRing, "surf_rookie Stage 16 upward boost ring 3D mesh must exist");
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

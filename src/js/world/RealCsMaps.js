@@ -719,18 +719,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
       });
-    } else if (id === "bhop_fury_2") {
-      // Stage 36 +1.22m step-up ([53.2, 75.2, 10.3] -> [58.7, 76.4, 4.5]) exceeds max single bhop height (1.126m)
-      addBoostPortal({
-        minX: 51.0, maxX: 58.0, minY: 74.8, maxY: 78.5, minZ: 5.5, maxZ: 12.0,
-        push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(0, 8.8, 0),
-        once: false,
-        ringPos: [55.2, 76.2, 8.2],
-        ringRadius: 2.2,
-        ringColor: 0xff5ea8,
-        accentColor: 0xdfff77,
-      });
     }
 
     // Bounds & void floor below the entire CS map

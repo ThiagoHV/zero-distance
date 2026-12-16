@@ -270,8 +270,6 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must include exit tower boost portal");
     } else if (id === "bhop_badges") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 15 && p.ringPos?.[2] < -150), "bhop_badges Stage 13 must include final END ramp boost portal");
-    } else if (id === "bhop_fury_2") {
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 8 && p.ringPos?.[0] > 50 && p.ringPos?.[1] > 74), "bhop_fury_2 Stage 36 must include step-up boost portal");
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
   }

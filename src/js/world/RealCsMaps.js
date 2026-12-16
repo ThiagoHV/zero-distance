@@ -9,6 +9,10 @@ export const REAL_CS_SURF_IDS = Object.freeze([
   "surf_rookie",
   "surf_beginner2",
   "surf_life_of_duck",
+  "surf_beginner",
+  "surf_vegetables",
+  "surf_year3000",
+  "surf_intro",
 ]);
 
 export const REAL_CS_BHOP_IDS = Object.freeze([
@@ -16,6 +20,10 @@ export const REAL_CS_BHOP_IDS = Object.freeze([
   "bhop_badges",
   "bhop_badges_mini",
   "bhop_fury",
+  "bhop_eazy_v2",
+  "bhop_crash_egypt",
+  "bhop_fury_2",
+  "bhop_grove",
 ]);
 
 export const REAL_CS_MAP_IDS = Object.freeze([
@@ -710,6 +718,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringRadius: 2.5,
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
+      });
+    } else if (id === "bhop_fury_2") {
+      // Stage 36 +1.22m step-up ([53.2, 75.2, 10.3] -> [58.7, 76.4, 4.5]) exceeds max single bhop height (1.126m)
+      addBoostPortal({
+        minX: 51.0, maxX: 58.0, minY: 74.8, maxY: 78.5, minZ: 5.5, maxZ: 12.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(0, 8.8, 0),
+        once: false,
+        ringPos: [55.2, 76.2, 8.2],
+        ringRadius: 2.2,
+        ringColor: 0xff5ea8,
+        accentColor: 0xdfff77,
       });
     }
 

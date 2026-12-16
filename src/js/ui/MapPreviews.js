@@ -214,6 +214,52 @@ const PREVIEWS = {
     <rect x="184" y="90" width="60" height="14" fill="#3b1822" stroke="#ff4fd8" stroke-width="2.5"/>
     <rect x="248" y="68" width="50" height="14" fill="#4a2819" stroke="#ffd166" stroke-width="2.5"/>
   `),
+  surf_beginner: () => wrapSvg("#143459", "#8ec4e8", "#64d8ff", `
+    <polygon points="18,156 106,52 142,156" fill="#23496e" stroke="#64d8ff" stroke-width="2.5"/>
+    <polygon points="178,156 214,52 302,156" fill="#1e3f5e" stroke="#dfff77" stroke-width="2.5"/>
+    <circle cx="160" cy="68" r="18" fill="#64d8ff" fill-opacity="0.22" stroke="#ffffff" stroke-width="2.5"/>
+  `),
+  surf_vegetables: () => wrapSvg("#133622", "#6cc47a", "#7dff8e", `
+    <polygon points="16,158 104,58 138,158" fill="#245735" stroke="#7dff8e" stroke-width="2.5"/>
+    <polygon points="182,158 216,58 304,158" fill="#5e3a1f" stroke="#ffa63d" stroke-width="2.5"/>
+    <circle cx="160" cy="70" r="20" fill="#ff5e7e" fill-opacity="0.25" stroke="#ffd166" stroke-width="3"/>
+  `),
+  surf_year3000: () => wrapSvg("#040814", "#153063", "#5ef2df", `
+    <line x1="0" y1="146" x2="320" y2="146" stroke="#5ef2df" stroke-width="2" opacity="0.45"/>
+    <polygon points="22,156 112,50 144,156" fill="#0d1e3d" stroke="#00e5ff" stroke-width="3"/>
+    <polygon points="176,156 208,50 298,156" fill="#0d1e3d" stroke="#5ef2df" stroke-width="3"/>
+    <circle cx="160" cy="62" r="22" fill="none" stroke="#dfff77" stroke-width="2.5"/>
+  `),
+  surf_intro: () => wrapSvg("#1d3e5e", "#a2cde6", "#a6e3ff", `
+    <polygon points="24,156 118,58 148,156" fill="#2b5275" stroke="#a6e3ff" stroke-width="2.5"/>
+    <polygon points="172,156 202,58 296,156" fill="#2b5275" stroke="#ffffff" stroke-width="2.5"/>
+    <path d="M124,150 Q160,72 196,150" fill="none" stroke="#dfff77" stroke-width="2.5"/>
+  `),
+  bhop_eazy_v2: () => wrapSvg("#0d1d33", "#3a6ea5", "#66b3ff", `
+    <rect x="24" y="130" width="56" height="15" fill="#1b4d8a" stroke="#66b3ff" stroke-width="2.5"/>
+    <rect x="98" y="108" width="56" height="15" fill="#186655" stroke="#5ef2df" stroke-width="2.5"/>
+    <rect x="172" y="86" width="56" height="15" fill="#7a421f" stroke="#ffd166" stroke-width="2.5"/>
+    <rect x="240" y="64" width="56" height="15" fill="#4f276e" stroke="#ff78d4" stroke-width="2.5"/>
+  `),
+  bhop_crash_egypt: () => wrapSvg("#2b4b78", "#e3c38d", "#ffd166", `
+    <polygon points="40,148 120,44 200,148" fill="#b88c4a" stroke="#ffd166" stroke-width="2"/>
+    <polygon points="150,148 228,60 306,148" fill="#9c7238" stroke="#ffe49e" stroke-width="2"/>
+    <rect x="44" y="124" width="50" height="14" fill="#6b4a22" stroke="#ffd166" stroke-width="2.5"/>
+    <rect x="135" y="104" width="50" height="14" fill="#6b4a22" stroke="#ffd166" stroke-width="2.5"/>
+    <rect x="224" y="84" width="50" height="14" fill="#6b4a22" stroke="#ffd166" stroke-width="2.5"/>
+  `),
+  bhop_fury_2: () => wrapSvg("#1a0817", "#6b2349", "#ff5ea8", `
+    <rect x="24" y="134" width="58" height="14" fill="#451530" stroke="#ff5ea8" stroke-width="2.5"/>
+    <rect x="102" y="112" width="58" height="14" fill="#521933" stroke="#ff8a5e" stroke-width="2.5"/>
+    <rect x="180" y="90" width="58" height="14" fill="#3b1647" stroke="#b88cff" stroke-width="2.5"/>
+    <rect x="246" y="68" width="52" height="14" fill="#4a1d35" stroke="#dfff77" stroke-width="2.5"/>
+  `),
+  bhop_grove: () => wrapSvg("#0e261c", "#4b9c74", "#63f5a4", `
+    <rect x="26" y="132" width="54" height="14" fill="#1c4d38" stroke="#63f5a4" stroke-width="2.5"/>
+    <rect x="98" y="112" width="54" height="14" fill="#215c42" stroke="#9cffc4" stroke-width="2.5"/>
+    <rect x="170" y="92" width="54" height="14" fill="#1c4d38" stroke="#dfff77" stroke-width="2.5"/>
+    <rect x="242" y="72" width="52" height="14" fill="#215c42" stroke="#64d8ff" stroke-width="2.5"/>
+  `),
 };
 
 export const MAP_PREVIEW_IDS = Object.freeze(Object.keys(PREVIEWS));

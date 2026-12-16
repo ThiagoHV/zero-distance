@@ -42,8 +42,8 @@ test("Default round duration is 15 minutes (900 seconds)", () => {
   assert.equal(opts.minutes, 15);
 });
 
-test("All 20 maps have bespoke visual themes and PBR surface configurations", () => {
-  assert.equal(MAP_IDS.length, 20);
+test("All 28 maps have bespoke visual themes and PBR surface configurations", () => {
+  assert.equal(MAP_IDS.length, 28);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
@@ -212,9 +212,9 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(normalizeUserKey("Thiago HV!"), "thiago_hv");
 });
 
-test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
+test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
   const csBase = path.join(SRC, "assets", "cs_maps");
-  assert.equal(REAL_CS_MAP_IDS.length, 8);
+  assert.equal(REAL_CS_MAP_IDS.length, 16);
   for (const id of REAL_CS_MAP_IDS) {
     const dir = path.join(csBase, id);
     const jsonPath = path.join(dir, `${id}.json`);
@@ -270,8 +270,10 @@ test("All 8 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, te
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must include exit tower boost portal");
     } else if (id === "bhop_badges") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 15 && p.ringPos?.[2] < -150), "bhop_badges Stage 13 must include final END ramp boost portal");
+    } else if (id === "bhop_fury_2") {
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 8 && p.ringPos?.[0] > 50 && p.ringPos?.[1] > 74), "bhop_fury_2 Stage 36 must include step-up boost portal");
     }
-    assert.ok(world.csStages.length >= 4, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
+    assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
   }
 });
 

@@ -152,6 +152,54 @@ export const MAP_THEMES = Object.freeze({
     gradient: 'linear-gradient(135deg, #1c0f18 0%, #522436 55%, #94444a 100%)',
     hull: { style: 'armorPlate', base: '#3b222c', alt: '#2b1820', line: '#ff7854', rough: 0.45, metal: 0.5 },
   },
+  surf_beginner: {
+    badge: 'CS SURF · 7 FASES',
+    accent: '#64d8ff',
+    gradient: 'linear-gradient(135deg, #132c47 0%, #245785 55%, #55a4d9 100%)',
+    hull: { style: 'techTiles', base: '#213954', alt: '#182a40', line: '#64d8ff', rough: 0.4, metal: 0.5 },
+  },
+  surf_vegetables: {
+    badge: 'CS SURF · 10 FASES',
+    accent: '#7dff8e',
+    gradient: 'linear-gradient(135deg, #123322 0%, #2b6e44 55%, #67b85e 100%)',
+    hull: { style: 'stoneBlocks', base: '#2b4f38', alt: '#1f3b29', line: '#7dff8e', rough: 0.55, metal: 0.25 },
+  },
+  surf_year3000: {
+    badge: 'CS SURF · SCI-FI',
+    accent: '#5ef2df',
+    gradient: 'linear-gradient(135deg, #060d1f 0%, #142c5c 55%, #1d5e8a 100%)',
+    hull: { style: 'techTiles', base: '#152542', alt: '#0e192e', line: '#5ef2df', rough: 0.35, metal: 0.65 },
+  },
+  surf_intro: {
+    badge: 'CS SURF · TIER 1',
+    accent: '#a6e3ff',
+    gradient: 'linear-gradient(135deg, #183047 0%, #34658c 55%, #6aa6cc 100%)',
+    hull: { style: 'techTiles', base: '#283e54', alt: '#1d2f40', line: '#a6e3ff', rough: 0.42, metal: 0.45 },
+  },
+  bhop_eazy_v2: {
+    badge: 'CS BHOP · 5 FASES',
+    accent: '#66b3ff',
+    gradient: 'linear-gradient(135deg, #0e1e33 0%, #224d80 55%, #488bd6 100%)',
+    hull: { style: 'armorPlate', base: '#213854', alt: '#18293d', line: '#66b3ff', rough: 0.45, metal: 0.5 },
+  },
+  bhop_crash_egypt: {
+    badge: 'CS BHOP · EGITO',
+    accent: '#ffd166',
+    gradient: 'linear-gradient(135deg, #3b2814 0%, #8a5e2c 55%, #d6a456 100%)',
+    hull: { style: 'templeMasonry', base: '#8c6940', alt: '#705230', line: '#ffd166', rough: 0.8, metal: 0.08 },
+  },
+  bhop_fury_2: {
+    badge: 'CS BHOP · FURY 2',
+    accent: '#ff5ea8',
+    gradient: 'linear-gradient(135deg, #1f0a1b 0%, #5c1e42 55%, #a8396b 100%)',
+    hull: { style: 'armorPlate', base: '#3d1c30', alt: '#2c1322', line: '#ff5ea8', rough: 0.42, metal: 0.55 },
+  },
+  bhop_grove: {
+    badge: 'CS BHOP · 15 FASES',
+    accent: '#63f5a4',
+    gradient: 'linear-gradient(135deg, #0f291e 0%, #245e45 55%, #4ba87c 100%)',
+    hull: { style: 'armorPlate', base: '#1e3d2f', alt: '#152e23', line: '#63f5a4', rough: 0.48, metal: 0.4 },
+  },
 });
 
 const pbrSetCache = new Map();

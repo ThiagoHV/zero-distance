@@ -52,6 +52,7 @@ export class MatchManager {
     this.chain = 0;
     this.checkpoint = 0;
     this.currentStage = 0;
+    this.miniCheckpoint = null;
     this.loops = 0;
     this.lastTeleportAt = -10;
     this.lastRestartAt = -10;
@@ -136,11 +137,15 @@ export class MatchManager {
           p.voidTime = 0;
         };
 
-        // [R] restarts current stage cleanly on top of its start platform (just like !r on CS servers), or void recovery
+        // [R] restarts current stage (or active mini-checkpoint) cleanly on top of its platform, or void recovery
         if ((g.input.tap("reload") && this.time - this.lastRestartAt > 0.15) || p.pos.y < g.world.voidStartY) {
           this.lastRestartAt = this.time;
           this.lastTeleportAt = this.time;
-          const st = g.world.csStages?.[this.currentStage] || g.world.csStages?.[0];
+          const activeMini =
+            this.miniCheckpoint && this.miniCheckpoint.stageIndex === this.currentStage
+              ? this.miniCheckpoint
+              : null;
+          const st = activeMini || g.world.csStages?.[this.currentStage] || g.world.csStages?.[0];
           const dest = st?.dest || g.world.courseSpawn || g.world.spawns[0];
           resetPlayerTo(dest, st?.yaw ?? g.world.courseYaw ?? 0);
           p.pitch = 0;
@@ -156,6 +161,7 @@ export class MatchManager {
             if (b && pMaxX >= b.minX && pMinX <= b.maxX && pMaxY >= b.minY && pMinY <= b.maxY && pMaxZ >= b.minZ && pMinZ <= b.maxZ) {
               if (this.currentStage !== si) {
                 this.currentStage = si;
+                this.miniCheckpoint = null;
                 if (si > 0 && st.dest) {
                   g.profile.setCourseProgress(g.world.id, {
                     stage: si,
@@ -165,6 +171,25 @@ export class MatchManager {
                     yaw: st.yaw,
                   });
                 }
+              }
+              break;
+            }
+          }
+        }
+
+        // Track entering an in-stage mini-checkpoint (e.g. stacked floors of bhop_badges Stage 1)
+        if (g.world.csMiniCheckpoints?.length) {
+          for (let ci = 0; ci < g.world.csMiniCheckpoints.length; ci++) {
+            const cp = g.world.csMiniCheckpoints[ci];
+            if (
+              cp.stageIndex === this.currentStage &&
+              pMaxX >= cp.minX && pMinX <= cp.maxX &&
+              pMaxY >= cp.minY && pMinY <= cp.maxY &&
+              pMaxZ >= cp.minZ && pMinZ <= cp.maxZ
+            ) {
+              if (this.miniCheckpoint?.id !== cp.id) {
+                this.miniCheckpoint = cp;
+                g.audio.play("head", 0.35);
               }
               break;
             }
@@ -204,10 +229,14 @@ export class MatchManager {
             if (inside) {
               this.lastTeleportAt = this.time;
               resetPlayerTo(tp.dest, tp.yaw);
-              if (tp.stageIndex >= 0) this.currentStage = tp.stageIndex;
+              if (tp.stageIndex >= 0) {
+                if (this.currentStage !== tp.stageIndex) this.miniCheckpoint = null;
+                this.currentStage = tp.stageIndex;
+              }
               if (tp.isFinish) {
                 this.loops++;
                 this.currentStage = 0;
+                this.miniCheckpoint = null;
                 // Keep all unlocked stages permanently in the Level Selector after finishing a loop!
                 g.profile.markCourseCompleted(g.world.id, g.world.csStages?.length || 0);
                 g.audio.play("head");

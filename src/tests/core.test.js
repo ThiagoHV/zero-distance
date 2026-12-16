@@ -325,6 +325,15 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must include exit tower boost portal");
     } else if (id === "bhop_badges") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 15 && p.ringPos?.[2] < -150), "bhop_badges Stage 13 must include final END ramp boost portal");
+      assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
+      // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
+      const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);
+      assert.ok(midTp, "bhop_badges Stage 1 middle corridor respawn must exist");
+      assert.ok(midTp.dest.y > 7.9 && midTp.dest.y < 9.5 && midTp.dest.z > -81 && midTp.dest.z < -76, `Middle floor respawn must land on middle white platform, got ${midTp.dest.toArray()}`);
+      for (const cp of world.csMiniCheckpoints) {
+        const below = world.physics.raycast(cp.dest.clone().add(new Vector3(0, 0.4, 0)), new Vector3(0, -1, 0), 5);
+        assert.ok(below && below.normal.y > 0.8 && cp.dest.y > below.point.y + 0.05, `${cp.id} dest must stand cleanly on top of solid white platform`);
+      }
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
     assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);

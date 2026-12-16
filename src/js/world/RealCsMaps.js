@@ -156,6 +156,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
   w.isBhopMap = REAL_CS_BHOP_IDS.includes(id);
   w.mapAnimated = [];
   w.csTeleports = [];
+  w.csMiniCheckpoints = [];
   w.csStages = [];
   w.csPushes = [];
   w.teleporters = [];
@@ -554,6 +555,73 @@ export function attachRealCsMap(w, id, preloaded = null) {
           }
         }
       }
+    }
+
+    // bhop_badges Stage 1 consists of 3 stacked bhop corridors (Top -> Middle -> Bottom) with a raised
+    // white platform at the start of each floor. Retarget the Middle corridor fall trigger to the
+    // Middle white platform (instead of kicking all the way back to Top) and register mini-checkpoints
+    // on both Middle and Bottom white platforms so falling or pressing [R] keeps you on that floor.
+    if (id === "bhop_badges") {
+      const midSpawn = verifyDest(new T.Vector3(-128.02, 8.48, -78.6));
+      const botSpawn = verifyDest(new T.Vector3(-128.02, 2.37, -132.28));
+      for (const tp of w.csTeleports) {
+        if (
+          tp.isRespawnZone &&
+          tp.minX <= -134.0 && tp.maxX >= -122.0 &&
+          tp.minY >= 3.5 && tp.maxY <= 8.2 &&
+          tp.minZ <= -132.0 && tp.maxZ >= -76.5
+        ) {
+          tp.dest = midSpawn.clone();
+          tp.yaw = 0; // face -Z down the middle corridor
+          tp.stageIndex = -1;
+        }
+      }
+      const addMiniCheckpoint = (cp) => {
+        w.csMiniCheckpoints.push(cp);
+        const [wX, wZ] = cp.padSize;
+        const frame = new T.Group();
+        frame.position.set(cp.padPos[0], cp.padPos[1], cp.padPos[2]);
+        const mat = new T.MeshBasicMaterial({
+          color: 0x46f5ff,
+          transparent: true,
+          opacity: 0.72,
+          side: T.DoubleSide,
+          depthWrite: false,
+        });
+        const thick = 0.16;
+        for (const [bx, bz, sw, sd] of [
+          [0, -wZ / 2, wX, thick],
+          [0, wZ / 2, wX, thick],
+          [-wX / 2, 0, thick, wZ],
+          [wX / 2, 0, thick, wZ],
+        ]) {
+          const strip = new T.Mesh(new T.PlaneGeometry(sw, sd), mat);
+          strip.rotation.x = -Math.PI / 2;
+          strip.position.set(bx, 0, bz);
+          frame.add(strip);
+        }
+        mapGroup.add(frame);
+      };
+      addMiniCheckpoint({
+        id: "bhop_badges_s1_mid",
+        stageIndex: 0,
+        minX: -134.5, maxX: -121.5, minY: 7.4, maxY: 11.0, minZ: -81.5, maxZ: -75.8,
+        dest: midSpawn,
+        yaw: 0,
+        padPos: [-128.02, 7.96, -78.5],
+        padSize: [8.4, 3.8],
+        label: "CHECKPOINT · ANDAR 2",
+      });
+      addMiniCheckpoint({
+        id: "bhop_badges_s1_bot",
+        stageIndex: 0,
+        minX: -134.5, maxX: -121.5, minY: 1.3, maxY: 4.8, minZ: -134.8, maxZ: -129.6,
+        dest: botSpawn,
+        yaw: Math.PI,
+        padPos: [-128.02, 1.87, -132.28],
+        padSize: [8.4, 3.8],
+        label: "CHECKPOINT · ANDAR 3",
+      });
     }
 
     // Parse ALL real CS trigger_push boosters

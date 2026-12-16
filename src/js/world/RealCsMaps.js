@@ -573,9 +573,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     // Custom gameplay turbos positioned cleanly in mid-air gaps/exits along flight paths
     if (id === "surf_kitsune") {
-      // Stage 9 Finale: (1) open air gap between Pink ramp (end X=99.7) and Rainbow ramp (start X=51.4),
-      // (2) open air gap between Rainbow ramp (end X=-192.9) and END portal (X=-305.7)
-      const stage9Turbos = [
+      // Stage 7 end gap (Z=267 -> exit ledge Z=296.6, Y=-268.2) & Stage 9 Finale gaps
+      const kitsuneTurbos = [
+        {
+          minX: 88.0, maxX: 104.5, minY: -286.0, maxY: -269.0, minZ: 268.0, maxZ: 294.0,
+          push: new T.Vector3(0, 0, 0),
+          minVel: new T.Vector3(0, 14.5, 28),
+          once: false,
+          ringPos: [96.2, -275.5, 281.5],
+          ringRadius: 3.3,
+          ringColor: 0x46f5ff,
+          accentColor: 0xdfff77,
+        },
         {
           minX: 76, maxX: 96, minY: -234, maxY: -213, minZ: -204, maxZ: -183,
           push: new T.Vector3(0, 0, 0),
@@ -597,7 +606,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
           accentColor: 0x46f5ff,
         },
       ];
-      stage9Turbos.forEach(addBoostPortal);
+      kitsuneTurbos.forEach(addBoostPortal);
     } else if (id === "surf_rookie") {
       // Stage 9 ramp end (X=77.3) -> assist boost when curving around the solid X=86 glass arch onto the X=89.6 exit platform
       addBoostPortal({
@@ -620,6 +629,17 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringRadius: 2.9,
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
+      });
+      // Stage 10 ramp 2 end (X=28.0) -> clear the +5.2m climb across 19.5m gap onto exit ledge (X=47.5, Y=-187.1)
+      addBoostPortal({
+        minX: 28.5, maxX: 46.0, minY: -197.0, maxY: -185.0, minZ: 96.0, maxZ: 112.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(28, 10.5, 0),
+        once: false,
+        ringPos: [36.5, -190.2, 104.0],
+        ringRadius: 2.9,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
       });
       // Stage 11 ramp end (X=-216.3) -> centered gentle boost through the twin glass pillars
       addBoostPortal({
@@ -666,6 +686,30 @@ export function attachRealCsMap(w, id, preloaded = null) {
         wallSize: [110, 42],
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
+      });
+    } else if (id === "surf_life_of_duck") {
+      // Stage 5 final ramp (X=-7.9) -> cross the 25.6m gap cleanly onto the top of the exit tower (X=-33.5, Y=-204.8)
+      addBoostPortal({
+        minX: -29.0, maxX: -11.0, minY: -216.0, maxY: -198.0, minZ: -114.0, maxZ: -100.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(-30, 12.5, 0),
+        once: false,
+        ringPos: [-20.5, -206.5, -107.3],
+        ringRadius: 3.1,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
+    } else if (id === "bhop_badges") {
+      // Stage 13 final ramp (Z=-156.7, Y=-8.1) -> clear the +6.3m high lip at Z=-150.57 into the END portal
+      addBoostPortal({
+        minX: -27.5, maxX: -19.0, minY: -10.5, maxY: -1.5, minZ: -157.0, maxZ: -150.8,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(0, 16.5, 11.5),
+        once: false,
+        ringPos: [-23.2, -5.5, -153.8],
+        ringRadius: 2.5,
+        ringColor: 0xdfff77,
+        accentColor: 0x46f5ff,
       });
     }
 

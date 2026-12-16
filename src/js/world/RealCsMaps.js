@@ -922,7 +922,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       addBoostPortal({
         minX: 193.2, maxX: 196.8, minY: 57.5, maxY: 71.5, minZ: 42.0, maxZ: 61.0,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(26, 7.5, 0),
+        minVel: new T.Vector3(24, 5, 0),
         once: false,
         ringPos: [195.0, 64.5, 51.5],
         ringRadius: 2.9,

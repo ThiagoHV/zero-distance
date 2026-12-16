@@ -287,9 +287,39 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 20 && p.ringPos?.[0] < -200 && p.ringPos?.[1] > 250), "surf_rookie Stage 11 must include ramp-end boost portal");
       assert.ok(world.physics.raycast(new Vector3(26, -125, 67.6), new Vector3(1, 0, 0), 5), "surf_rookie Stage 9 arch wall X=28 must be solid");
       assert.ok(world.physics.raycast(new Vector3(84, -125, 67.6), new Vector3(1, 0, 0), 5), "surf_rookie Stage 9 arch wall X=86 must be solid");
+      // Stage 11 vertical drop shaft: all 5 triangular fail platforms must clip out the open air half!
+      const clippedShaft = world.csTeleports.filter((tp) => tp.clipPlane);
+      assert.equal(clippedShaft.length, 5, "surf_rookie Stage 11 must clip all 5 triangular drop-shaft respawn zones");
+      const tpHitsPoint = (x, y, z) => world.csTeleports.some((tp) => {
+        if (x < tp.minX || x > tp.maxX || y < tp.minY || y > tp.maxY || z < tp.minZ || z > tp.maxZ) return false;
+        if (tp.clipPlane) return tp.clipPlane.nx * x + tp.clipPlane.nz * z <= tp.clipPlane.maxD;
+        return true;
+      });
+      // Open air halves must NEVER trigger respawn
+      assert.equal(tpHitsPoint(-148, 255.0, -15), false, "Stage 11 Lvl1 open half must be clear");
+      assert.equal(tpHitsPoint(-160, 236.8, -15), false, "Stage 11 Lvl2 open half must be clear");
+      assert.equal(tpHitsPoint(-160, 214.2, -4), false, "Stage 11 Lvl3 open half must be clear");
+      assert.equal(tpHitsPoint(-148, 191.6, -4), false, "Stage 11 Lvl4 open half must be clear");
+      assert.equal(tpHitsPoint(-148, 169.1, -15), false, "Stage 11 Lvl5 open half must be clear");
+      // Solid triangular platform tops MUST still trigger respawn cleanly
+      assert.equal(tpHitsPoint(-160, 255.32, -4), true, "Stage 11 Lvl1 solid platform top must respawn");
+      assert.equal(tpHitsPoint(-148, 237.03, -4), true, "Stage 11 Lvl2 solid platform top must respawn");
+      assert.equal(tpHitsPoint(-148, 214.48, -15), true, "Stage 11 Lvl3 solid platform top must respawn");
+      assert.equal(tpHitsPoint(-160, 191.92, -15), true, "Stage 11 Lvl4 solid platform top must respawn");
+      assert.equal(tpHitsPoint(-160, 169.37, -4), true, "Stage 11 Lvl5 solid platform top must respawn");
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 15 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include drop boost portal");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");
+      let foundDownPortal = false;
+      world.root.traverse((obj) => {
+        if (obj.userData?.boostPortal && obj.userData.minVel?.[1] <= -15) {
+          obj.updateMatrixWorld(true);
+          const dirVec = new Vector3(0, 0, 1).applyQuaternion(obj.quaternion);
+          assert.ok(dirVec.y < -0.99, `surf_beginner2 Stage 4 portal must face straight down (-Y), got (${dirVec.x.toFixed(2)}, ${dirVec.y.toFixed(2)}, ${dirVec.z.toFixed(2)})`);
+          foundDownPortal = true;
+        }
+      });
+      assert.ok(foundDownPortal, "surf_beginner2 Stage 4 downward boost portal 3D mesh must exist");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 10 && p.minZ <= -80 && p.maxZ >= 15), "surf_beginner2 Stage 5 must include wide boost wall");
     } else if (id === "surf_life_of_duck") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must include exit tower boost portal");

@@ -520,6 +520,42 @@ export function attachRealCsMap(w, id, preloaded = null) {
     }
     w.csTeleports = teleports;
 
+    // surf_rookie Stage 11 vertical drop shaft (X:-165.81..-142.04, Z:-21.79..1.98) has 5 alternating
+    // triangular fail platforms whose Source brush triggers were exported as full-shaft square AABBs.
+    // Clip each trigger back to its exact solid triangle half + slab thickness so players can drop
+    // cleanly through the open half and strafe underneath without midair false teleports.
+    if (id === "surf_rookie") {
+      const cX = -153.925;
+      const cZ = -9.905;
+      const S = Math.SQRT1_2;
+      const shaftPlatforms = [
+        { yTop: 255.27, nx: +S, nz: -S }, // Level 1: solid bot-left, open top-right
+        { yTop: 236.98, nx: -S, nz: -S }, // Level 2: solid bot-right, open top-left
+        { yTop: 214.43, nx: -S, nz: +S }, // Level 3: solid top-right, open bot-left
+        { yTop: 191.87, nx: +S, nz: +S }, // Level 4: solid top-left, open bot-right
+        { yTop: 169.32, nx: +S, nz: -S }, // Level 5: solid bot-left, open top-right
+      ];
+      for (const tp of w.csTeleports) {
+        if (
+          tp.isRespawnZone &&
+          tp.minX <= -165.0 && tp.maxX >= -143.0 &&
+          tp.minZ <= -21.0 && tp.maxZ >= 1.0 &&
+          tp.maxY >= 168.0 && tp.maxY <= 257.0
+        ) {
+          const match = shaftPlatforms.find((p) => Math.abs(tp.maxY - p.yTop) < 1.5);
+          if (match) {
+            tp.minY = match.yTop - 0.85;
+            tp.maxY = match.yTop + 0.25;
+            tp.clipPlane = {
+              nx: match.nx,
+              nz: match.nz,
+              maxD: match.nx * cX + match.nz * cZ - 0.45,
+            };
+          }
+        }
+      }
+    }
+
     // Parse ALL real CS trigger_push boosters
     const rawPushes = json.push_volumes || json.mechanics?.push || [];
     w.csPushes = rawPushes
@@ -541,11 +577,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const r = tb.ringRadius || 3.2;
       const portal = new T.Group();
       portal.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
+      const horizSpeed = Math.hypot(tb.minVel.x, tb.minVel.z);
+      if (horizSpeed < 0.01 && Math.abs(tb.minVel.y) > 0.01) {
+        portal.up.set(1, 0, 0);
+      }
+      const tilt = tb.tiltScale ?? (horizSpeed < 0.01 ? 1 : 0.25);
       portal.lookAt(
         tb.ringPos[0] + tb.minVel.x,
-        tb.ringPos[1] + tb.minVel.y * (tb.tiltScale ?? 0.25),
+        tb.ringPos[1] + tb.minVel.y * tilt,
         tb.ringPos[2] + tb.minVel.z,
       );
+      portal.userData.boostPortal = true;
+      portal.userData.minVel = tb.minVel.toArray();
       const ring = new T.Mesh(
         new T.TorusGeometry(r, 0.22, 12, 44),
         new T.MeshBasicMaterial({ color: tb.ringColor, transparent: true, opacity: 0.92 }),
@@ -701,11 +744,12 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      // Stage 4 drop wall (X=-35.4) -> boost onto Stage 4 final curved ramp
+      // Stage 4 drop wall (X=-35.4) -> downward boost straight onto Stage 4 curved ramp below
       addBoostPortal({
         minX: -35.0, maxX: -27.5, minY: 97.5, maxY: 114.5, minZ: -119.5, maxZ: -104.5,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(0, 0, 15),
+        minVel: new T.Vector3(0, -15, 0),
+        tiltScale: 1,
         once: false,
         ringPos: [-31.5, 103.5, -112.17],
         ringRadius: 2.8,

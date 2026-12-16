@@ -198,6 +198,9 @@ export class MatchManager {
                 pMaxZ >= tp.minZ &&
                 pMinZ <= tp.maxZ;
             }
+            if (inside && tp.clipPlane) {
+              inside = tp.clipPlane.nx * px + tp.clipPlane.nz * pz <= tp.clipPlane.maxD;
+            }
             if (inside) {
               this.lastTeleportAt = this.time;
               resetPlayerTo(tp.dest, tp.yaw);

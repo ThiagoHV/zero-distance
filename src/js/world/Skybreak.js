@@ -81,7 +81,8 @@ export class Skybreak {
           for (let ci = 0; ci < a.chevrons.length; ci++) {
             const c = a.chevrons[ci];
             const cycle = ((time * 1.8 + ci / a.chevrons.length) % 1 + 1) % 1;
-            c.position.z = (cycle - 0.5) * 2.2;
+            if (a.upArrows) c.position.y = (cycle - 0.5) * 2.6;
+            else c.position.z = (cycle - 0.5) * 2.2;
             c.material.opacity = Math.sin(cycle * Math.PI) * 0.92;
           }
         }

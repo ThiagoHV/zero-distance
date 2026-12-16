@@ -682,15 +682,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const r = tb.ringRadius || 3.2;
       const portal = new T.Group();
       portal.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
-      const horizSpeed = Math.hypot(tb.minVel.x, tb.minVel.z);
-      if (horizSpeed < 0.01 && Math.abs(tb.minVel.y) > 0.01) {
+      const ldx = tb.lookDir ? tb.lookDir[0] : tb.minVel.x;
+      const ldy = tb.lookDir ? tb.lookDir[1] : tb.minVel.y;
+      const ldz = tb.lookDir ? tb.lookDir[2] : tb.minVel.z;
+      const horizSpeed = Math.hypot(ldx, ldz);
+      if (horizSpeed < 0.01 && Math.abs(ldy) > 0.01) {
         portal.up.set(1, 0, 0);
       }
-      const tilt = tb.tiltScale ?? (horizSpeed < 0.01 ? 1 : 0.25);
+      const tilt = tb.lookDir ? 1 : (tb.tiltScale ?? (horizSpeed < 0.01 ? 1 : 0.25));
       portal.lookAt(
-        tb.ringPos[0] + tb.minVel.x,
-        tb.ringPos[1] + tb.minVel.y * tilt,
-        tb.ringPos[2] + tb.minVel.z,
+        tb.ringPos[0] + ldx,
+        tb.ringPos[1] + ldy * tilt,
+        tb.ringPos[2] + ldz,
       );
       portal.userData.boostPortal = true;
       portal.userData.minVel = tb.minVel.toArray();
@@ -726,8 +729,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
           new T.ConeGeometry(r * 0.18, r * 0.42, 4),
           new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
         );
-        arrow.rotation.x = Math.PI / 2;
-        arrow.scale.set(1.35, 0.55, 1.0);
+        arrow.rotation.x = tb.upArrows ? 0 : Math.PI / 2;
+        arrow.scale.set(1.35, tb.upArrows ? 1.0 : 0.55, tb.upArrows ? 0.55 : 1.0);
         portal.add(arrow);
         chevrons.push(arrow);
       }
@@ -752,6 +755,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         inner,
         halo,
         chevrons,
+        upArrows: !!tb.upArrows,
         phase: tb.ringPos[0] + tb.ringPos[2],
       });
     };
@@ -834,6 +838,20 @@ export function attachRealCsMap(w, id, preloaded = null) {
         once: false,
         ringPos: [-207.5, 255.5, -9.9],
         ringRadius: 2.9,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
+      // Stage 14 final gap (ramp X=-93.3 -> high exit ledge X=-75.6, Y=-19.5) -> wall-to-wall upward-only boost wall
+      addBoostPortal({
+        minX: -85.8, maxX: -83.0, minY: -34.8, maxY: -10.5, minZ: 151.8, maxZ: 213.4,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(0, 12.5, 0),
+        lookDir: [1, 0, 0],
+        upArrows: true,
+        once: false,
+        ringPos: [-84.4, -22.5, 182.58],
+        ringRadius: 3.6,
+        wallSize: [61.6, 24.0],
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });

@@ -10,13 +10,13 @@ import { ScCsgoRig, ScCsgoSkinRunner, PLACEMENT_VIEWMODEL } from "../js/weapons/
 import { ScCsgoAnimationController } from "../js/weapons/knives/scscgoknives/ScCsgoAnimationController.js";
 import { parseCs2Parts } from "../js/weapons/guns/ScCsgoPartParser.js";
 import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
-import { freshProfile, validateSave, normalizeUserKey } from "../js/progression/PlayerProfile.js";
+import { freshProfile, validateSave, normalizeUserKey, PlayerProfile } from "../js/progression/PlayerProfile.js";
 import { normalizeOptions } from "../js/systems/Rules.js";
 import { MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
 import { getMapPreviewUrl } from "../js/ui/MapPreviews.js";
 import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
-import { attachRealCsMap, REAL_CS_MAP_IDS } from "../js/world/RealCsMaps.js";
+import { attachRealCsMap, REAL_CS_MAP_IDS, REAL_CS_STAGE_COUNTS, getRealCsStageLabel } from "../js/world/RealCsMaps.js";
 import { Physics } from "../js/core/Physics.js";
 import { BufferAttribute, BufferGeometry, Group, Vector3 } from "../vendor/three.module.js";
 import { getModeRules } from "../js/systems/Rules.js";
@@ -202,10 +202,35 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
     courseProgress: {
       surf_kitsune: { stage: 5, label: "FASE 5", dest: [-97.5, -103.5, 289.8], yaw: 0, updatedAt: 12345 },
       bhop_badges: { stage: 0, label: "INÍCIO", dest: [0, 0, 0], yaw: 0, updatedAt: 10 },
+      surf_rookie: { stage: 0, maxStage: 17, completed: true, totalStages: 18, label: "MAPA CONCLUÍDO", dest: [0, 0, 0], yaw: 0, updatedAt: 555 },
     },
   });
   assert.equal(withCourse.courseProgress.surf_kitsune.stage, 5);
+  assert.equal(withCourse.courseProgress.surf_kitsune.maxStage, 5, "Legacy stage save must migrate maxStage");
+  assert.equal(withCourse.courseProgress.surf_kitsune.completed, false);
   assert.equal(withCourse.courseProgress.bhop_badges, undefined, "Stage 0 should not create a resume prompt");
+  assert.equal(withCourse.courseProgress.surf_rookie.completed, true, "Completed map must stay saved even at stage 0");
+  assert.equal(withCourse.courseProgress.surf_rookie.maxStage, 17);
+
+  // Verify PlayerProfile monotonic unlock & permanent completion across full loops
+  const prof = new PlayerProfile();
+  prof.flush = () => {};
+  prof.data = freshProfile();
+  prof.setCourseProgress("surf_kitsune", { stage: 4, totalStages: 10, label: "FASE 4", dest: [1, 2, 3], yaw: 0 });
+  assert.equal(prof.data.courseProgress.surf_kitsune.maxStage, 4);
+  // Replaying an earlier stage must NOT reduce maxStage
+  prof.setCourseProgress("surf_kitsune", { stage: 2, totalStages: 10, label: "FASE 2", dest: [1, 2, 3], yaw: 0 });
+  assert.equal(prof.data.courseProgress.surf_kitsune.stage, 2);
+  assert.equal(prof.data.courseProgress.surf_kitsune.maxStage, 4, "Replaying earlier stage must keep maxStage");
+  // Finishing a loop must permanently unlock all stages and NEVER reset the level selector
+  prof.markCourseCompleted("surf_kitsune", 10);
+  assert.equal(prof.data.courseProgress.surf_kitsune.completed, true);
+  assert.equal(prof.data.courseProgress.surf_kitsune.maxStage, 9);
+  assert.equal(prof.data.courseProgress.surf_kitsune.stage, 0);
+  // Playing again after completing must keep completed=true and maxStage=9
+  prof.setCourseProgress("surf_kitsune", { stage: 1, totalStages: 10, label: "FASE 1", dest: [1, 2, 3], yaw: 0 });
+  assert.equal(prof.data.courseProgress.surf_kitsune.completed, true, "Completed flag must stay true permanently");
+  assert.equal(prof.data.courseProgress.surf_kitsune.maxStage, 9, "All stages must stay unlocked after completion");
 
   assert.equal(normalizeUserKey("PLAYER"), "");
   assert.equal(normalizeUserKey(" player "), "");
@@ -272,6 +297,8 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 15 && p.ringPos?.[2] < -150), "bhop_badges Stage 13 must include final END ramp boost portal");
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
+    assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);
+    assert.equal(getRealCsStageLabel(id, world.csStages.length - 1), world.csStages.at(-1).name, `${id} last stage label must match selector`);
   }
 });
 

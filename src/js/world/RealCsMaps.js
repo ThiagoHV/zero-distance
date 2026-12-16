@@ -31,6 +31,35 @@ export const REAL_CS_MAP_IDS = Object.freeze([
   ...REAL_CS_BHOP_IDS,
 ]);
 
+export const REAL_CS_STAGE_COUNTS = Object.freeze({
+  surf_kitsune: 10,
+  surf_rookie: 18,
+  surf_beginner2: 7,
+  surf_life_of_duck: 5,
+  surf_beginner: 8,
+  surf_vegetables: 10,
+  surf_year3000: 3,
+  surf_intro: 8,
+  bhop_eazy: 4,
+  bhop_badges: 13,
+  bhop_badges_mini: 25,
+  bhop_fury: 12,
+  bhop_eazy_v2: 5,
+  bhop_crash_egypt: 32,
+  bhop_fury_2: 37,
+  bhop_grove: 15,
+});
+
+const REAL_CS_SEPARATE_SPAWN_MAPS = new Set(["surf_kitsune", "surf_beginner", "surf_intro"]);
+
+export function getRealCsStageLabel(mapId, index) {
+  const i = Math.max(0, index | 0);
+  if (REAL_CS_SEPARATE_SPAWN_MAPS.has(mapId)) {
+    return i === 0 ? "INÍCIO" : `FASE ${i}`;
+  }
+  return `FASE ${i + 1}`;
+}
+
 const ASSET_BASE = new URL("../../assets/cs_maps/", import.meta.url).href;
 const texLoader = new T.TextureLoader();
 const dataCache = new Map();

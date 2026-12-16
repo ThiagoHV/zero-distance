@@ -2,7 +2,7 @@ import { Garage } from "./Garage.js";
 import { getGunConfig, getGunFinish, getActiveGunSkin } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { getKnifeFinishes, getKnifeFinish, getActiveKnifeSkin } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { MAP_THEMES } from "../world/MapThemes.js";
-import { REAL_CS_MAP_IDS, REAL_CS_SURF_IDS, REAL_CS_BHOP_IDS } from "../world/RealCsMaps.js";
+import { REAL_CS_MAP_IDS, REAL_CS_SURF_IDS, REAL_CS_BHOP_IDS, REAL_CS_STAGE_COUNTS, getRealCsStageLabel } from "../world/RealCsMaps.js";
 import { getMapPreviewUrl } from "./MapPreviews.js";
 import { CHALLENGES, getModeRules, isCourse, seededRandom } from "../systems/Rules.js";
 import { MAPS, BOT_VOTER_NAMES, usesMapVote, resolveMapId } from "../world/MapCatalog.js";
@@ -408,37 +408,96 @@ export class UI {
       ]);
     }
     const saved = this.p.courseProgress?.[options.map];
-    if (!saved || !(saved.stage > 0)) {
+    const totalStages = Math.max(
+      REAL_CS_STAGE_COUNTS[options.map] || 0,
+      saved?.totalStages || 0,
+    );
+    if (totalStages <= 1) {
       this.g.start(options);
       return;
     }
+    const maxUnlocked = saved
+      ? saved.completed
+        ? totalStages - 1
+        : Math.min(totalStages - 1, Math.max(saved.maxStage || 0, saved.stage || 0))
+      : 0;
+    const currentStage = saved
+      ? Math.min(maxUnlocked, Math.max(0, saved.stage || 0))
+      : 0;
+    const unlockedCount = maxUnlocked + 1;
+    const completed = !!saved?.completed;
+    const mapName = MAPS[options.map]?.name || options.map;
+    const stageButtons = Array.from({ length: totalStages }, (_, idx) => {
+      const label = getRealCsStageLabel(options.map, idx);
+      const unlocked = idx <= maxUnlocked;
+      const isCurrent = !!saved && idx === currentStage && (currentStage > 0 || completed);
+      const isPassed = unlocked && (completed || idx < maxUnlocked);
+      if (!unlocked) {
+        return `<button type="button" class="zd-level-btn locked" disabled aria-disabled="true" title="Passe as fases anteriores para desbloquear">
+          <span class="zd-lvl-num">${esc(label)}</span>
+          <span class="zd-lvl-state">🔒 BLOQ.</span>
+        </button>`;
+      }
+      const stateText = isCurrent ? "ATUAL" : isPassed ? "✓ LIBERADA" : "JOGAR";
+      return `<button type="button" class="zd-level-btn unlocked${isCurrent ? " current" : ""}${isPassed ? " passed" : ""}" data-level-idx="${idx}">
+        <span class="zd-lvl-num">${esc(label)}</span>
+        <span class="zd-lvl-state">${stateText}</span>
+      </button>`;
+    }).join("");
+
+    const quickStage = currentStage > 0 ? currentStage : 0;
+    const quickLabel = quickStage > 0
+      ? `CONTINUAR · ${getRealCsStageLabel(options.map, quickStage)} ↗`
+      : `JOGAR · ${getRealCsStageLabel(options.map, 0)} ↗`;
+
     this.el.querySelector(".zd-modal-backdrop")?.remove();
     const modal = document.createElement("div");
     modal.className = "zd-modal-backdrop";
-    const mapName = MAPS[options.map]?.name || options.map;
     modal.innerHTML = `
-      <div class="zd-modal-card panel" role="dialog" aria-modal="true">
-        <div class="eyebrow">LEVEL SAVER · ${esc(this.p.name)}</div>
+      <div class="zd-modal-card zd-level-modal panel" role="dialog" aria-modal="true">
+        <div class="eyebrow">SELETOR DE FASES · ${esc(this.p.name)}</div>
         <h3>${esc(mapName)}<span class="accent">.</span></h3>
-        <p>Você tem progresso salvo na <b>Fase ${saved.stage + 1}</b> (${esc(saved.label || `FASE ${saved.stage + 1}`)}). Deseja continuar de onde parou ou começar uma nova run?</p>
-        <div class="zd-modal-actions stack">
-          <button type="button" class="primary full" id="ls-continue">CONTINUAR DE ONDE PAREI (FASE ${saved.stage + 1}) ↗</button>
-          <button type="button" class="secondary full" id="ls-new-run">COMEÇAR NOVA RUN (FASE 1)</button>
-          <button type="button" class="text-button" id="ls-cancel">CANCELAR</button>
+        <div class="zd-level-summary">
+          <span class="zd-level-pill${completed ? " done" : ""}">${completed ? "✓ MAPA CONCLUÍDO" : `${unlockedCount} / ${totalStages} FASES LIBERADAS`}</span>
+          <span class="zd-level-hint">${completed ? "Todas as fases desbloqueadas permanentemente." : maxUnlocked === 0 ? "Passe cada fase para liberar a próxima." : "Escolha qualquer fase já desbloqueada."}</span>
+        </div>
+        <div class="zd-level-grid" role="list">${stageButtons}</div>
+        <div class="zd-modal-actions">
+          <button type="button" class="primary" style="flex:1" id="ls-quick">${esc(quickLabel)}</button>
+          <button type="button" class="secondary" id="ls-cancel">VOLTAR</button>
         </div>
       </div>`;
     this.el.appendChild(modal);
-    modal.querySelector("#ls-continue")?.addEventListener("click", () => {
+
+    const closeModal = () => {
+      window.removeEventListener("keydown", onKey);
       modal.remove();
-      this.g.start({ ...options, resumeStage: saved });
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") closeModal();
+    };
+    window.addEventListener("keydown", onKey);
+
+    const launchStage = (idx) => {
+      const safeIdx = Math.max(0, Math.min(maxUnlocked, idx | 0));
+      closeModal();
+      if (safeIdx > 0) {
+        this.g.start({ ...options, resumeStage: { stage: safeIdx } });
+      } else {
+        this.g.start(options);
+      }
+    };
+
+    modal.querySelectorAll("[data-level-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.levelIdx);
+        if (!Number.isInteger(idx) || idx < 0 || idx > maxUnlocked) return;
+        launchStage(idx);
+      });
     });
-    modal.querySelector("#ls-new-run")?.addEventListener("click", () => {
-      this.g.profile.clearCourseProgress(options.map);
-      modal.remove();
-      this.g.start(options);
-    });
-    modal.querySelector("#ls-cancel")?.addEventListener("click", () => modal.remove());
-    modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
+    modal.querySelector("#ls-quick")?.addEventListener("click", () => launchStage(quickStage));
+    modal.querySelector("#ls-cancel")?.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
   }
   mapVote(options) {
     options={...options,map:resolveMapId(options.map)};

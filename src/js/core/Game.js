@@ -417,7 +417,7 @@ void main(){
       if (res && this.world.isRealCsCourse && res.stage > 0) {
         const stIdx = Math.min(res.stage | 0, Math.max(0, (this.world.csStages?.length || 1) - 1));
         const st = this.world.csStages?.[stIdx];
-        const dest = st?.dest?.clone?.() || new T.Vector3(...res.dest);
+        const dest = st?.dest?.clone?.() || (Array.isArray(res.dest) ? new T.Vector3(...res.dest) : this.world.courseSpawn.clone());
         m.currentStage = stIdx;
         this.player.reset(dest);
         this.player.yaw = st?.yaw ?? res.yaw ?? this.world.courseYaw;

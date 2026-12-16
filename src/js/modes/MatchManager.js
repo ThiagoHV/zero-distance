@@ -159,6 +159,7 @@ export class MatchManager {
                 if (si > 0 && st.dest) {
                   g.profile.setCourseProgress(g.world.id, {
                     stage: si,
+                    totalStages: g.world.csStages.length,
                     label: st.name,
                     dest: st.dest.toArray(),
                     yaw: st.yaw,
@@ -204,7 +205,8 @@ export class MatchManager {
               if (tp.isFinish) {
                 this.loops++;
                 this.currentStage = 0;
-                g.profile.clearCourseProgress(g.world.id);
+                // Keep all unlocked stages permanently in the Level Selector after finishing a loop!
+                g.profile.markCourseCompleted(g.world.id, g.world.csStages?.length || 0);
                 g.audio.play("head");
                 g.medal = `MAPA CONCLUÍDO! · VOLTA ${this.loops}`;
                 g.medalAt = g.time;
@@ -214,6 +216,7 @@ export class MatchManager {
                   const st = g.world.csStages?.[this.currentStage];
                   g.profile.setCourseProgress(g.world.id, {
                     stage: this.currentStage,
+                    totalStages: g.world.csStages?.length || 0,
                     label: st?.name || `FASE ${this.currentStage + 1}`,
                     dest: (st?.dest || tp.dest).toArray(),
                     yaw: st?.yaw ?? tp.yaw,
@@ -226,6 +229,7 @@ export class MatchManager {
                   if (st?.dest) {
                     g.profile.setCourseProgress(g.world.id, {
                       stage: this.currentStage,
+                      totalStages: g.world.csStages?.length || 0,
                       label: st.name,
                       dest: st.dest.toArray(),
                       yaw: st.yaw,

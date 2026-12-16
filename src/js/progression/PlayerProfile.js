@@ -127,18 +127,31 @@ export function validateSave(x) {
   }
   if (d.ghost && !d.ghosts[d.ghost.map]) d.ghosts[d.ghost.map] = d.ghost;
 
-  // Validate Surf/Bhop per-map level saver entries
+  // Validate Surf/Bhop per-map level saver & persistent stage-unlock entries
   if (x.courseProgress && typeof x.courseProgress === "object" && !Array.isArray(x.courseProgress)) {
     for (const [rawMapId, cp] of Object.entries(x.courseProgress)) {
       const mapId = resolveMapId(rawMapId);
       if (!MAP_IDS.includes(mapId) || !cp || typeof cp !== "object") continue;
       const stage = Number.isInteger(cp.stage) && cp.stage >= 0 && cp.stage < 200 ? cp.stage : 0;
-      if (stage <= 0) continue;
-      if (!Array.isArray(cp.dest) || cp.dest.length !== 3 || cp.dest.some(v => !Number.isFinite(v) || Math.abs(v) > 10000)) continue;
+      const completed = !!cp.completed;
+      const rawMax = Number.isInteger(cp.maxStage) && cp.maxStage >= 0 && cp.maxStage < 200 ? cp.maxStage : 0;
+      const maxStage = Math.max(stage, rawMax);
+      if (maxStage <= 0 && !completed) continue;
+      const validDest =
+        Array.isArray(cp.dest) &&
+        cp.dest.length === 3 &&
+        cp.dest.every((v) => Number.isFinite(v) && Math.abs(v) <= 10000);
+      const totalStages =
+        Number.isInteger(cp.totalStages) && cp.totalStages > 0 && cp.totalStages <= 200
+          ? cp.totalStages
+          : 0;
       d.courseProgress[mapId] = {
         stage,
+        maxStage,
+        completed,
+        totalStages,
         label: typeof cp.label === "string" ? cp.label.slice(0, 40) : `FASE ${stage + 1}`,
-        dest: [cp.dest[0], cp.dest[1], cp.dest[2]],
+        dest: validDest ? [cp.dest[0], cp.dest[1], cp.dest[2]] : [0, 0, 0],
         yaw: Number.isFinite(cp.yaw) ? cp.yaw : 0,
         updatedAt: Number.isFinite(cp.updatedAt) && cp.updatedAt >= 0 ? cp.updatedAt : 0,
       };
@@ -476,27 +489,63 @@ export class PlayerProfile {
   }
 
   setCourseProgress(mapId, entry) {
-    if (!mapId || !entry || !(entry.stage > 0)) return;
+    if (!mapId || !entry) return;
+    const stage = Math.max(0, entry.stage | 0);
     this.data.courseProgress ||= {};
     const prev = this.data.courseProgress[mapId];
+    const prevMax = prev ? Math.max(prev.maxStage || 0, prev.stage || 0) : 0;
+    const nextMax = Math.max(prevMax, entry.maxStage || 0, stage);
+    const completed = !!(prev?.completed || entry.completed);
+    if (nextMax <= 0 && !completed) return;
+    const totalStages = Math.max(prev?.totalStages || 0, entry.totalStages || 0);
+    const dest = Array.isArray(entry.dest) && entry.dest.length === 3
+      ? [entry.dest[0], entry.dest[1], entry.dest[2]]
+      : prev?.dest || [0, 0, 0];
     const now = Date.now();
     if (
       prev &&
-      prev.stage === entry.stage &&
-      Array.isArray(prev.dest) &&
-      Math.abs(prev.dest[0] - entry.dest[0]) < 0.05 &&
-      Math.abs(prev.dest[1] - entry.dest[1]) < 0.05 &&
-      Math.abs(prev.dest[2] - entry.dest[2]) < 0.05
+      prev.stage === stage &&
+      prevMax === nextMax &&
+      !!prev.completed === completed &&
+      (prev.totalStages || 0) === totalStages
     ) {
       return;
     }
     this.data.courseProgress[mapId] = {
-      stage: entry.stage,
-      label: String(entry.label || `FASE ${entry.stage + 1}`).slice(0, 40),
-      dest: [entry.dest[0], entry.dest[1], entry.dest[2]],
-      yaw: Number.isFinite(entry.yaw) ? entry.yaw : 0,
+      stage,
+      maxStage: nextMax,
+      completed,
+      totalStages,
+      label: String(entry.label || `FASE ${stage + 1}`).slice(0, 40),
+      dest,
+      yaw: Number.isFinite(entry.yaw) ? entry.yaw : (prev?.yaw ?? 0),
       updatedAt: now,
     };
+    this.data.updatedAt = now;
+    this.flush({ cloud: true });
+  }
+
+  markCourseCompleted(mapId, totalStages = 0) {
+    if (!mapId) return;
+    this.data.courseProgress ||= {};
+    const prev = this.data.courseProgress[mapId];
+    const maxIdx = Math.max(
+      prev?.maxStage || 0,
+      prev?.stage || 0,
+      totalStages > 0 ? totalStages - 1 : 0,
+    );
+    const now = Date.now();
+    this.data.courseProgress[mapId] = {
+      stage: 0,
+      maxStage: maxIdx,
+      completed: true,
+      totalStages: Math.max(prev?.totalStages || 0, totalStages || 0),
+      label: "MAPA CONCLUÍDO",
+      dest: prev?.dest || [0, 0, 0],
+      yaw: prev?.yaw ?? 0,
+      updatedAt: now,
+    };
+    this.data.updatedAt = now;
     this.flush({ cloud: true });
   }
 

@@ -342,14 +342,23 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const ax = positions[idx0], ay = positions[idx0 + 1], az = positions[idx0 + 2];
           const bx = positions[idx1], by = positions[idx1 + 1], bz = positions[idx1 + 2];
           const cx = positions[idx2], cy = positions[idx2 + 1], cz = positions[idx2 + 2];
+          const abx = bx - ax, aby = by - ay, abz = bz - az;
+          const acx = cx - ax, acy = cy - ay, acz = cz - az;
+          const nx = aby * acz - abz * acy;
+          const ny = abz * acx - abx * acz;
+          const nz = abx * acy - aby * acx;
+          const len = Math.hypot(nx, ny, nz);
+          if (len < 1e-6) continue;
+          // Strip degenerate BSP T-junction sliver triangles (altitude < 1.5 cm):
+          // Source vbsp emits 1-6 mm wide seam slivers along curved surf ramps with garbage
+          // perpendicular normals that act as invisible stop-walls during surf slides.
+          const maxEdge = Math.max(
+            Math.hypot(abx, aby, abz),
+            Math.hypot(acx, acy, acz),
+            Math.hypot(cx - bx, cy - by, cz - bz),
+          );
+          if (maxEdge > 0 && len / maxEdge < 0.015) continue;
           if (isRampSurf) {
-            const abx = bx - ax, aby = by - ay, abz = bz - az;
-            const acx = cx - ax, acy = cy - ay, acz = cz - az;
-            const nx = aby * acz - abz * acy;
-            const ny = abz * acx - abx * acz;
-            const nz = abx * acy - aby * acx;
-            const len = Math.hypot(nx, ny, nz);
-            if (len < 1e-6) continue;
             const uNy = ny / len;
             // Skip vertical internal segment caps (|ny| < 0.14) and upside-down undersides (ny < -0.20),
             // except our straightened Stage 15 vertical exit wall in surf_rookie.

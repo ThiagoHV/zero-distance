@@ -340,6 +340,16 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         }
       });
       assert.ok(foundS16UpRing, "surf_rookie Stage 16 upward boost ring 3D mesh must exist");
+      // Stage 16 Ramp 1 must slide cleanly across the X=131..137 curved seam without invisible sliver bonks!
+      const s16h = world.physics.raycast(new Vector3(124, 180, -89.6), new Vector3(0, -1, 0), 35);
+      assert.ok(s16h, "Stage 16 Ramp 1 right face must exist");
+      const s16Surf = { pos: new Vector3(124, s16h.point.y + 0.05, -89.6), vel: new Vector3(20, -5, 0), radius: 0.3, height: 1.36, grounded: false, surfSlide: true };
+      for (let i = 0; i < 300 && s16Surf.pos.x < 156; i++) {
+        s16Surf.vel.y -= 15.24 / 120;
+        s16Surf.vel.z -= 15 / 120;
+        world.physics.move(s16Surf, 1 / 120);
+      }
+      assert.ok(s16Surf.pos.x >= 155 && s16Surf.vel.x >= 20, `Stage 16 Ramp 1 must not hit invisible seam sliver, ended x=${s16Surf.pos.x.toFixed(1)} vx=${s16Surf.vel.x.toFixed(1)}`);
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

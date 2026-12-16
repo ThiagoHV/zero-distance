@@ -873,6 +873,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
+      // Stage 7 start drop chute (X=-294..-278) -> forward+downward boost cleanly past Ramp 1 nose onto curved surf face
+      addBoostPortal({
+        minX: -291.5, maxX: -274.0, minY: -134.0, maxY: -116.0, minZ: 25.5, maxZ: 51.5,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(18, -6, 0),
+        tiltScale: 0.45,
+        once: false,
+        ringPos: [-281.5, -124.0, 38.4],
+        ringRadius: 3.6,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
     } else if (id === "surf_life_of_duck") {
       // Stage 5 final ramp (X=-7.9) -> cross the 25.6m gap cleanly onto the top of the exit tower (X=-33.5, Y=-204.8)
       addBoostPortal({

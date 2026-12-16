@@ -326,6 +326,7 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       });
       assert.ok(foundDownPortal, "surf_beginner2 Stage 4 downward boost portal 3D mesh must exist");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 10 && p.minZ <= -80 && p.maxZ >= 15), "surf_beginner2 Stage 5 must include wide boost wall");
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 16 && p.ringPos?.[0] < -275 && p.ringPos?.[1] < -115), "surf_beginner2 Stage 7 must include start drop boost portal");
     } else if (id === "surf_life_of_duck") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must include exit tower boost portal");
     } else if (id === "bhop_badges") {

@@ -307,6 +307,11 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.equal(tpHitsPoint(-148, 214.48, -15), true, "Stage 11 Lvl3 solid platform top must respawn");
       assert.equal(tpHitsPoint(-160, 191.92, -15), true, "Stage 11 Lvl4 solid platform top must respawn");
       assert.equal(tpHitsPoint(-160, 169.37, -4), true, "Stage 11 Lvl5 solid platform top must respawn");
+      // Stage 14 slit tunnel must be widened to >= 9.0m clearance (both floor lowered and ceiling raised)
+      const s14Floor = world.physics.raycast(new Vector3(-170, -10, 182.5), new Vector3(0, -1, 0), 15);
+      const s14Ceil = world.physics.raycast(new Vector3(-170, -10, 182.5), new Vector3(0, 1, 0), 15);
+      assert.ok(s14Floor && s14Ceil && s14Ceil.point.y - s14Floor.point.y >= 9.0, `surf_rookie Stage 14 slit must have >=9.0m height, got ${(s14Ceil?.point.y - s14Floor?.point.y)?.toFixed(2)}m`);
+      assert.equal(tpHitsPoint(-170, -13.0, 182.5), false, "surf_rookie Stage 14 widened air space must not trigger old floor respawn");
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

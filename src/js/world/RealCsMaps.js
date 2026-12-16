@@ -206,6 +206,33 @@ export function attachRealCsMap(w, id, preloaded = null) {
         uv1s[p2 + 1] = dv.getFloat32(off + 36, true);
       }
 
+      // surf_rookie Stage 14 horizontal slit tunnel (X:-176.17..-155.45, Z:170.69..194.46):
+      // widen the vertical opening cleanly (+1.8m ceiling, -1.5m floor -> ~9.4m tall instead of 6.1m)
+      // on both visual and collision geometry so surfing through the slit is smooth and forgiving.
+      if (id === "surf_rookie" && !String(surf.material || "").toLowerCase().includes("colorpanel")) {
+        const CEIL_LIFT = 1.8;
+        const FLOOR_DROP = 1.5;
+        for (let v = 0; v < vCount; v++) {
+          const p3 = v * 3;
+          const x = positions[p3];
+          const y = positions[p3 + 1];
+          const z = positions[p3 + 2];
+          if (x >= -176.25 && x <= -155.35 && z >= 170.6 && z <= 194.6) {
+            const yCeil = -3.658 - 0.46875 * (x + 175.56);
+            const yFloor = -9.754 - 0.46875 * Math.max(0, x + 175.56);
+            if (Math.abs(y - yCeil) < 0.45 && !(x > -155.8 && Math.abs(y - (-9.75)) < 0.3)) {
+              positions[p3 + 1] = y + CEIL_LIFT;
+            } else if (x < -176.0 && y > -3.5 && y < -1.57) {
+              positions[p3 + 1] = -1.57;
+            } else if (Math.abs(y - yFloor) < 0.45) {
+              positions[p3 + 1] = y - FLOOR_DROP;
+            } else if (x < -176.0 && y < -9.7 && y > -11.25) {
+              positions[p3 + 1] = -11.25;
+            }
+          }
+        }
+      }
+
       // Swap i1 <-> i2 to convert Godot CW triangles into Three.js CCW outward winding
       const indices = new Uint32Array(iCount);
       let iOff = surf.index_offset;
@@ -553,6 +580,16 @@ export function attachRealCsMap(w, id, preloaded = null) {
               maxD: match.nx * cX + match.nz * cZ - 0.45,
             };
           }
+        }
+        // Lower Stage 14 slit tunnel floor respawn triggers by 1.5m to match the widened floor
+        if (
+          tp.isRespawnZone &&
+          tp.minX >= -176.8 && tp.maxX <= -154.9 &&
+          tp.minZ >= 170.4 && tp.maxZ <= 194.7 &&
+          tp.maxY >= -19.5 && tp.maxY <= -9.2
+        ) {
+          tp.minY -= 1.5;
+          tp.maxY -= 1.5;
         }
       }
     }

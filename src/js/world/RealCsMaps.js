@@ -855,6 +855,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
+      // Stage 15 sideways launch ramp (X=224.9) -> boost cleanly through both glass barrier gaps (X=210.7, X=180.7) onto ramp (X=165..137)
+      addBoostPortal({
+        minX: 216.2, maxX: 219.4, minY: 235.5, maxY: 247.5, minZ: -164.8, maxZ: -142.4,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(-34, 3.5, 0),
+        once: false,
+        ringPos: [217.8, 240.5, -153.6],
+        ringRadius: 3.1,
+        wallSize: [22.0, 11.5],
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
       addBoostPortal({

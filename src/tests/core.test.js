@@ -316,6 +316,10 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y >= 11 && p.minVel.z === 0 && p.minZ <= 152 && p.maxZ >= 213 && p.ringPos?.[0] > -90 && p.ringPos?.[0] < -80),
         "surf_rookie Stage 14 must include wall-to-wall upward-only boost wall before exit ledge",
       );
+      assert.ok(
+        world.csPushes.some((p) => p.minVel && p.minVel.x <= -28 && p.ringPos?.[0] > 214 && p.ringPos?.[0] < 222 && p.ringPos?.[1] > 238),
+        "surf_rookie Stage 15 must include glass-gap boost portal",
+      );
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

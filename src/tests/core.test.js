@@ -320,6 +320,11 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         world.csPushes.some((p) => p.minVel && p.minVel.x <= -28 && p.ringPos?.[0] > 214 && p.ringPos?.[0] < 222 && p.ringPos?.[1] > 238),
         "surf_rookie Stage 15 must include glass-gap boost portal",
       );
+      // Stage 15 exit platform front face must be a straight vertical wall at X=102.41 (no protruding ramp at X=106..111)
+      const s15WallHit = world.physics.raycast(new Vector3(114, 228, -154.3), new Vector3(-1, 0, 0), 15);
+      assert.ok(s15WallHit && Math.abs(s15WallHit.point.x - 102.41) < 0.15 && Math.abs(s15WallHit.normal.y) < 0.05, `Stage 15 exit front must be a vertical wall at X=102.41, got x=${s15WallHit?.point.x.toFixed(2)} ny=${s15WallHit?.normal.y.toFixed(2)}`);
+      const s15FloorUnder = world.physics.raycast(new Vector3(106, 230, -154.3), new Vector3(0, -1, 0), 20);
+      assert.ok(s15FloorUnder && Math.abs(s15FloorUnder.point.y - 216.41) < 0.2, `Stage 15 floor at X=106 must be open pit floor (216.41), got ${s15FloorUnder?.point.y.toFixed(2)}`);
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

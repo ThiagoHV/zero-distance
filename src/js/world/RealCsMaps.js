@@ -230,6 +230,19 @@ export function attachRealCsMap(w, id, preloaded = null) {
               positions[p3 + 1] = -11.25;
             }
           }
+          // Stage 15 exit platform front slope (X=102.41..112.17, Y=216.41..238.96, Z=-165.8..-141.4):
+          // straighten the sloped front face into a crisp vertical wall flush at X=102.41.
+          if (x >= 102.3 && x <= 112.3 && y >= 216.0 && y <= 239.2 && z >= -166.5 && z <= -140.8) {
+            const xSlope = 102.41 + (238.96 - y) * 0.432816;
+            if (Math.abs(x - xSlope) < 0.25) {
+              positions[p3] = 102.41;
+              if (surf.role === "RAMP") {
+                normals[p3] = 1;
+                normals[p3 + 1] = 0;
+                normals[p3 + 2] = 0;
+              }
+            }
+          }
         }
       }
 
@@ -338,8 +351,16 @@ export function attachRealCsMap(w, id, preloaded = null) {
             const len = Math.hypot(nx, ny, nz);
             if (len < 1e-6) continue;
             const uNy = ny / len;
-            // Skip vertical internal segment caps (|ny| < 0.14) and upside-down undersides (ny < -0.20)
-            if (Math.abs(uNy) < 0.14 || uNy < -0.20) continue;
+            // Skip vertical internal segment caps (|ny| < 0.14) and upside-down undersides (ny < -0.20),
+            // except our straightened Stage 15 vertical exit wall in surf_rookie.
+            const keepStage15Wall =
+              id === "surf_rookie" &&
+              Math.abs(ax - 102.41) < 0.25 &&
+              Math.abs(bx - 102.41) < 0.25 &&
+              Math.abs(cx - 102.41) < 0.25 &&
+              ay >= 216.0 && ay <= 239.5 &&
+              az >= -166.5 && az <= -140.8;
+            if (!keepStage15Wall && (Math.abs(uNy) < 0.14 || uNy < -0.20)) continue;
           }
           colCoords.push(ax, ay, az, bx, by, bz, cx, cy, cz);
         }
@@ -590,6 +611,15 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ) {
           tp.minY -= 1.5;
           tp.maxY -= 1.5;
+        }
+        // Extend Stage 15 water floor respawn back to X=102.41 where the front slope was straightened into a vertical wall
+        if (
+          tp.isRespawnZone &&
+          tp.minX >= 110.5 && tp.minX <= 111.6 &&
+          tp.minY >= 215.5 && tp.maxY <= 220.0 &&
+          tp.minZ >= -166.2 && tp.maxZ <= -141.0
+        ) {
+          tp.minX = 102.41;
         }
       }
     }

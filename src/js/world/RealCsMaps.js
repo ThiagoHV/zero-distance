@@ -181,6 +181,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     for (let si = 0; si < json.surfaces.length; si++) {
       const surf = json.surfaces[si];
+      if (String(surf.material || "").toLowerCase().includes("creepyface")) continue;
       const vCount = surf.vertex_count | 0;
       const iCount = surf.index_count | 0;
       if (vCount <= 0 || iCount < 3) continue;

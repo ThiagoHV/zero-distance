@@ -159,6 +159,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
   w.csMiniCheckpoints = [];
   w.csStages = [];
   w.csPushes = [];
+  w.csRandomGroups = [];
   w.teleporters = [];
   w.stageZones = [];
   w.checkpoints = [];
@@ -798,6 +799,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         upArrows: !!tb.upArrows,
         phase: tb.ringPos[0] + tb.ringPos[2],
       });
+      return { push: tb, portal };
     };
 
     // Custom gameplay turbos positioned cleanly in mid-air gaps/exits along flight paths
@@ -930,6 +932,29 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
       });
+      // Stage 18 final ramp (X=-106..-92.7, crest Z=-251.1) -> two-sided boost portals where ONLY ONE
+      // randomly selected side (left OR right) spawns per stage attempt/reset, curving around the glass arch to the finish!
+      const s18Left = addBoostPortal({
+        minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -258.5, maxZ: -251.3,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(40, 17, -9),
+        once: false,
+        ringPos: [-98.0, 46.2, -254.0],
+        ringRadius: 2.5,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
+      const s18Right = addBoostPortal({
+        minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -250.9, maxZ: -243.7,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(40, 17, 9),
+        once: false,
+        ringPos: [-98.0, 46.2, -248.2],
+        ringRadius: 2.5,
+        ringColor: 0x46f5ff,
+        accentColor: 0xdfff77,
+      });
+      w.csRandomGroups.push([s18Left, s18Right]);
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
       addBoostPortal({
@@ -1003,6 +1028,19 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0x46f5ff,
       });
     }
+
+    w.rerollCourseRandoms = (forceIdx = -1) => {
+      for (const grp of w.csRandomGroups) {
+        if (!grp.length) continue;
+        const pick = forceIdx >= 0 ? forceIdx % grp.length : Math.floor(Math.random() * grp.length);
+        for (let i = 0; i < grp.length; i++) {
+          const active = i === pick;
+          grp[i].push.enabled = active;
+          grp[i].portal.visible = active;
+        }
+      }
+    };
+    w.rerollCourseRandoms();
 
     // Bounds & void floor below the entire CS map
     const bMinY = json.bounds?.min ? Math.min(json.bounds.min[1], json.bounds.max[1]) * CS_UNIT_SCALE : -250;

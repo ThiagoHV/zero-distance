@@ -135,6 +135,7 @@ export class MatchManager {
           p.anchor = null;
           p.grappleState = "idle";
           p.voidTime = 0;
+          g.world.rerollCourseRandoms?.();
         };
 
         // [R] restarts current stage (or active mini-checkpoint) cleanly on top of its platform, or void recovery

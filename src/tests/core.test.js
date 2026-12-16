@@ -359,6 +359,19 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         json.surfaces.filter((s) => (s.vertex_count | 0) > 0 && (s.index_count | 0) >= 3 && !String(s.material || "").toLowerCase().includes("creepyface")).length,
         "surf_rookie must strip kiiru/creepyface easter egg from Stage 18",
       );
+      // Stage 18 final ramp randomized two-side boost portals: strictly one active at a time,
+      // active side reaches finish, inactive side cannot cross the gap!
+      assert.equal(world.csRandomGroups.length, 1, "surf_rookie Stage 18 must register 1 randomized boost group");
+      const [s18L, s18R] = world.csRandomGroups[0];
+      assert.notEqual(s18L.push.enabled, s18R.push.enabled, "Only one Stage 18 boost side may be enabled at once");
+      assert.notEqual(s18L.portal.visible, s18R.portal.visible, "Only one Stage 18 boost ring may be visible at once");
+      for (const idx of [0, 1]) {
+        world.rerollCourseRandoms(idx);
+        assert.equal(world.csRandomGroups[0][idx].push.enabled, true);
+        assert.equal(world.csRandomGroups[0][1 - idx].push.enabled, false);
+        assert.equal(world.csRandomGroups[0][idx].portal.visible, true);
+        assert.equal(world.csRandomGroups[0][1 - idx].portal.visible, false);
+      }
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

@@ -444,6 +444,7 @@ export class Player {
         pMaxZ = this.pos.z + this.radius;
       for (let pi = 0; pi < g.world.csPushes.length; pi++) {
         const pv = g.world.csPushes[pi];
+        if (pv.enabled === false) continue;
         if (
           pMaxX >= pv.minX &&
           pMinX <= pv.maxX &&

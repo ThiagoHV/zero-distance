@@ -350,6 +350,10 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         world.physics.move(s16Surf, 1 / 120);
       }
       assert.ok(s16Surf.pos.x >= 155 && s16Surf.vel.x >= 20, `Stage 16 Ramp 1 must not hit invisible seam sliver, ended x=${s16Surf.pos.x.toFixed(1)} vx=${s16Surf.vel.x.toFixed(1)}`);
+      assert.ok(
+        world.csPushes.some((p) => p.minVel && p.minVel.x >= 24 && p.ringPos?.[0] > 190 && p.ringPos?.[0] < 200 && p.ringPos?.[1] > 60),
+        "surf_rookie Stage 17 must include mini boost portal after Ramp 1",
+      );
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

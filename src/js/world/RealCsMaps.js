@@ -918,6 +918,17 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
+      // Stage 17 Ramp 1 end (X=186.9, Y=60.7) -> gentle mini boost over the khaki ridge (X=219.5, Y=58.5) onto Ramp 2 (X=227..252)
+      addBoostPortal({
+        minX: 193.2, maxX: 196.8, minY: 57.5, maxY: 71.5, minZ: 42.0, maxZ: 61.0,
+        push: new T.Vector3(0, 0, 0),
+        minVel: new T.Vector3(26, 7.5, 0),
+        once: false,
+        ringPos: [195.0, 64.5, 51.5],
+        ringRadius: 2.9,
+        ringColor: 0xdfff77,
+        accentColor: 0x46f5ff,
+      });
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
       addBoostPortal({

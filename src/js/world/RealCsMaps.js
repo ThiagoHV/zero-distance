@@ -467,10 +467,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     if (id === "surf_rookie") {
       // Stage 18 final ramp center divider wall:
-      // Segment 1 (X=-124..-106.7) extends well ahead of the ramp tip so players cannot cross back
-      // after picking a side, while fitting neatly under the angled ceiling (Y=34.75..57.5).
+      // Segment 1 (X=-117.652..-106.7) aligns flush with the front edge of the ramp while fitting neatly
+      // under the angled ceiling (Y=34.75..57.5).
       // Segment 2 (X=-106.7..-79.55) rises flush to the side-wall top (Y=34.75..67.06) with matching pink trim (67.06..68.28).
-      const divSeg1 = makeWorldBoxGeo(-124.0, -106.7, 34.75, 57.5, -251.38, -250.88);
+      const divSeg1 = makeWorldBoxGeo(-117.652, -106.7, 34.75, 57.5, -251.38, -250.88);
       const divSeg2 = makeWorldBoxGeo(-106.7, -79.55, 34.75, 67.06, -251.38, -250.88);
       const divBodyGeo = mergeGeometries([divSeg1, divSeg2], false);
       divSeg1.dispose();

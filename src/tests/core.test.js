@@ -427,17 +427,23 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 16 && p.ringPos?.[0] < -275 && p.ringPos?.[1] < -115), "surf_beginner2 Stage 7 must include start drop boost portal");
     } else if (id === "surf_life_of_duck") {
       assert.ok(
-        world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y >= 24 && p.minVel.z === 0 && p.ringPos?.[1] <= -218),
-        "surf_life_of_duck Stage 5 must include upward-only floor jumpad at removed ramp base",
+        world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y >= 16 && p.minVel.z === 0 && Math.abs(p.ringPos?.[1] - 197.51) < 0.2),
+        "surf_life_of_duck Stage 4 must include upward-only floor jumpad at removed ramp base",
       );
-      const removedRampHit = world.physics.raycast(new Vector3(10.0, -205.0, -107.29), new Vector3(0, -1, 0), 12);
-      assert.ok(!removedRampHit, "surf_life_of_duck Stage 5 removed final ramp must have no remaining collision");
-      const cubeHit = world.physics.raycast(new Vector3(-25.0, -200.0, -107.29), new Vector3(0, -1, 0), 10);
-      assert.ok(cubeHit && Math.abs(cubeHit.point.y - -207.26) < 0.25, `surf_life_of_duck Stage 5 exit cube must be centered along Z=-107.29, got y=${cubeHit?.point.y}`);
+      const removedRampHit = world.physics.raycast(new Vector3(167.0, 209.0, -234.08), new Vector3(0, -1, 0), 12);
+      assert.ok(!removedRampHit, "surf_life_of_duck Stage 4 removed final ramp must have no remaining collision");
+      const cubeHit = world.physics.raycast(new Vector3(182.88, 206.0, -234.08), new Vector3(0, -1, 0), 6);
+      assert.ok(cubeHit && Math.abs(cubeHit.point.y - 202.39) < 0.25, `surf_life_of_duck Stage 4 exit cube must be centered along Z=-234.08, got y=${cubeHit?.point.y}`);
+      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must preserve exit tower boost portal");
     } else if (id === "bhop_badges") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 15 && p.ringPos?.[2] < -150), "bhop_badges Stage 13 must include final END ramp boost portal");
       const s5CeilHit = world.physics.raycast(new Vector3(-195.0, 29.0, -285.5), new Vector3(0, 1, 0), 10);
       assert.ok(s5CeilHit && s5CeilHit.point.y >= 35.5, `bhop_badges Stage 5 ceiling must be raised above hanging block height, got y=${s5CeilHit?.point.y}`);
+      const s5FloorBlockHit = world.physics.raycast(new Vector3(-205.4, 28.0, -285.6), new Vector3(0, -1, 0), 4);
+      assert.ok(
+        s5FloorBlockHit && Math.abs(s5FloorBlockHit.point.y - 26.21) < 0.08 && s5FloorBlockHit.normal.y > 0.9,
+        `bhop_badges Stage 5 moved green-neon block must be solid upward on floor (Y=26.21), got y=${s5FloorBlockHit?.point.y}`,
+      );
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

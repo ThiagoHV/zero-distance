@@ -184,7 +184,11 @@ export function attachRealCsMap(w, id, preloaded = null) {
         : null;
     const egyptLotusTex =
       id === "bhop_crash_egypt" && hasDoc
-        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_bhop3.png")}`, { repeat: false, srgb: true })
+        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_bhop3.png")}`, { repeat: true, srgb: true })
+        : null;
+    const egyptLotusSideTex =
+      id === "bhop_crash_egypt" && hasDoc
+        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_border10.png")}`, { repeat: true, srgb: true })
         : null;
     const egyptWallTex =
       id === "bhop_crash_egypt" && hasDoc
@@ -508,10 +512,17 @@ export function attachRealCsMap(w, id, preloaded = null) {
           matOpts.emissive = new T.Color(0x000000);
           matOpts.emissiveMap = null;
         } else if (matName.includes("wateranalog/watertexture")) {
-          matOpts.map = null;
-          matOpts.color = new T.Color(0x050508);
-          matOpts.emissive = new T.Color(0x000000);
-          matOpts.emissiveMap = null;
+          if (egyptSandTex) {
+            matOpts.map = egyptSandTex;
+            matOpts.color = new T.Color(0xd8c39e);
+            matOpts.emissive = new T.Color(0x221c14);
+            matOpts.emissiveMap = egyptSandTex;
+          } else {
+            matOpts.map = null;
+            matOpts.color = new T.Color(0xb8a37e);
+            matOpts.emissive = new T.Color(0x000000);
+            matOpts.emissiveMap = null;
+          }
         } else if (matName.includes("cs_havana/white") && egyptSandTex) {
           matOpts.map = egyptSandTex;
           matOpts.color = new T.Color(0xffffff);
@@ -841,8 +852,13 @@ export function attachRealCsMap(w, id, preloaded = null) {
     }
 
     if (id === "bhop_crash_egypt") {
-      // 1) Replace the 5 standalone iron cubes (Fotos 6, 9, 10, 14) with octagonal lotus bhop pads matching egypt_bhop3
-      const lotusSideMat = new T.MeshLambertMaterial({ color: 0x2a6646, emissive: 0x0a1c12 });
+      // 1) Replace the 5 standalone iron cubes (Fotos 6, 9, 10, 14) with octagonal lotus bhop pads matching egypt_bhop3 + border10
+      const lotusSideMat = new T.MeshLambertMaterial({
+        color: egyptLotusSideTex ? new T.Color(0xffffff) : new T.Color(0x2a6646),
+        map: egyptLotusSideTex || null,
+        emissive: egyptLotusSideTex ? new T.Color(0x222222) : new T.Color(0x0a1c12),
+        emissiveMap: egyptLotusSideTex || null,
+      });
       const lotusTopMat = new T.MeshLambertMaterial({
         color: 0xffffff,
         map: egyptLotusTex || null,
@@ -873,30 +889,53 @@ export function attachRealCsMap(w, id, preloaded = null) {
         collisionGeos.push(posOnly);
       }
 
-      // 2) Extend the sarcophagus / red altar pillars (Fotos 3, 5, 8, 12, 13) cleanly up to the ceiling as full barriers
+      // 2) Extend the red altar pillars (Fotos 5, 8, 12, 13) cleanly up to the ceiling with uniform
+      //    brown/green trim bands at the base on all 4 sides and exact 45-deg orientation where rotated.
       const pillarMat = new T.MeshLambertMaterial({
         color: egyptWallTex ? new T.Color(0xffffff) : new T.Color(0xd2be9a),
         map: egyptWallTex || null,
         emissive: egyptWallTex ? new T.Color(0x241f18) : new T.Color(0x1f1912),
         emissiveMap: egyptWallTex || null,
       });
+      const pillarBaseMat = new T.MeshLambertMaterial({
+        color: egyptLotusSideTex ? new T.Color(0xffffff) : new T.Color(0x6b492c),
+        map: egyptLotusSideTex || null,
+        emissive: egyptLotusSideTex ? new T.Color(0x201812) : new T.Color(0x140d07),
+        emissiveMap: egyptLotusSideTex || null,
+      });
       const ceilingPillars = [
-        [-29.6, -23.8, -8.55, -1.22, -226.4, -220.2],
-        [-76.81, -74.37, -7.32, 0.0, -201.17, -196.29],
-        [-120.70, -118.26, 1.80, 9.14, -46.33, -42.67],
-        [-39.01, -36.58, 1.80, 9.14, -128.02, -123.14],
-        [92.4, 96.4, 0.0, 7.32, -80.5, -76.5],
-        [94.6, 98.6, 0.0, 7.32, -72.5, -68.5],
-        [132.89, 135.33, 1.80, 9.14, -69.49, -64.62],
-        [276.76, 281.94, 3.60, 10.97, -106.38, -100.89],
+        // [cx, cz, sx, sz, y0, y1, yaw]
+        [-119.48, -44.50, 2.50, 3.72, 1.83, 9.14, 0],
+        [-37.80, -125.58, 2.50, 4.94, 1.83, 9.14, 0],
+        [94.18, -78.94, 2.65, 5.20, 0.0, 7.32, Math.PI / 4],
+        [96.62, -70.41, 2.65, 5.20, 0.0, 7.32, Math.PI / 4],
+        [134.11, -67.06, 2.50, 4.94, 1.83, 9.14, 0],
+        [279.20, -103.63, 2.65, 5.20, 3.66, 10.97, Math.PI / 4],
       ];
-      for (const [x0, x1, y0, y1, z0, z1] of ceilingPillars) {
-        const bx = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1);
-        const bm = new T.Mesh(bx, pillarMat);
-        mapGroup.add(bm);
-        w.surfaces.push(bm);
+      const trimH = 0.72;
+      for (const [cx, cz, sx, sz, y0, y1, yaw] of ceilingPillars) {
+        const totalH = y1 - y0;
+        const upperH = Math.max(0.5, totalH - trimH);
+        const trimGeo = new T.BoxGeometry(sx, trimH, sz).toNonIndexed();
+        const bodyGeo = new T.BoxGeometry(sx, upperH, sz).toNonIndexed();
+        if (yaw) {
+          trimGeo.rotateY(yaw);
+          bodyGeo.rotateY(yaw);
+        }
+        trimGeo.translate(cx, y0 + trimH * 0.5, cz);
+        bodyGeo.translate(cx, y0 + trimH + upperH * 0.5, cz);
+
+        const trimMesh = new T.Mesh(trimGeo, pillarBaseMat);
+        const bodyMesh = new T.Mesh(bodyGeo, pillarMat);
+        mapGroup.add(trimMesh, bodyMesh);
+        w.surfaces.push(trimMesh, bodyMesh);
+
+        const colGeo = new T.BoxGeometry(sx, totalH, sz).toNonIndexed();
+        if (yaw) colGeo.rotateY(yaw);
+        colGeo.translate(cx, y0 + totalH * 0.5, cz);
         const bc = new T.BufferGeometry();
-        bc.setAttribute("position", bx.getAttribute("position").clone());
+        bc.setAttribute("position", colGeo.getAttribute("position").clone());
+        colGeo.dispose();
         collisionGeos.push(bc);
       }
     }

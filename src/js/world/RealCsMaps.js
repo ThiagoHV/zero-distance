@@ -1241,8 +1241,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
       s18Left.blockers = [
-        // Wrong-side dead-end wall (uniform framed glass window sealing the right lane)
-        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96, 68.28, { skipMinZPost: true }),
+        // Wrong-side dead-end wall (no vertical posts against divider or outer wall; clean sill, header & glass)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96, 68.28, { skipMinZPost: true, skipMaxZPost: true }),
         // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -259.15, -251.13, 68.28, { skipMaxZPost: true }),
         // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR RIGHT (-245.0..-238.96)
@@ -1259,8 +1259,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
       s18Right.blockers = [
-        // Wrong-side dead-end wall (uniform framed glass window sealing the left lane)
-        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13, 68.28, { skipMaxZPost: true }),
+        // Wrong-side dead-end wall (no vertical posts against outer wall or divider; clean sill, header & glass)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13, 68.28, { skipMinZPost: true, skipMaxZPost: true }),
         // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -243.16, 68.28, { skipMinZPost: true }),
         // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR LEFT (-263.35..-257.25)

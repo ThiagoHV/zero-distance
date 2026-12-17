@@ -356,8 +356,16 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       );
       assert.equal(
         world.surfaces.length,
-        json.surfaces.filter((s) => (s.vertex_count | 0) > 0 && (s.index_count | 0) >= 3 && !String(s.material || "").toLowerCase().includes("creepyface")).length + 1,
-        "surf_rookie must strip kiiru/creepyface easter egg from Stage 18 (+1 center divider mesh)",
+        json.surfaces.filter((s) => (s.vertex_count | 0) > 0 && (s.index_count | 0) >= 3 && !String(s.material || "").toLowerCase().includes("creepyface")).length + 2,
+        "surf_rookie must strip kiiru/creepyface easter egg from Stage 18 (+1 center divider +1 surfable ramp)",
+      );
+      const s18RampHit = world.physics.raycast(new Vector3(-73, 60, -251.13), new Vector3(0, -1, 0), 25);
+      assert.ok(s18RampHit && s18RampHit.normal.y < 0.72, `Stage 18 launch ramp must be surfable (normal.y < 0.72), got ${s18RampHit?.normal.y}`);
+      const s18FinishHit = world.physics.raycast(new Vector3(-40, 75, -251.13), new Vector3(0, -1, 0), 25);
+      assert.ok(s18FinishHit && s18FinishHit.point.y >= 61.0, `Stage 18 finish platform must be elevated (>=61.0m), got ${s18FinishHit?.point.y}`);
+      assert.ok(
+        world.csTeleports.some((tp) => tp.isFinish && tp.minY >= 61.0),
+        "Stage 18 END portal trigger must be elevated with the finish room (>=61.0m)",
       );
       // Stage 18 final ramp randomized two-side boost portals: strictly one active at a time,
       // active side reaches finish, inactive side cannot cross the gap!

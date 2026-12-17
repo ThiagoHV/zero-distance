@@ -467,14 +467,17 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     if (id === "surf_rookie") {
       // Stage 18 final ramp center divider wall:
-      // Segment 1 (X=-117.63..-106.7) sits slightly inside the -117.652 ramp cap (no Z-fighting)
-      // and rises into the angled ceiling slab (Y=34.75..59.5) with zero gap.
-      // Segment 2 (X=-106.7..-79.55) rises flush to the side-wall top (Y=34.75..67.06) with matching pink trim (67.06..68.28).
-      const divSeg1 = makeWorldBoxGeo(-117.63, -106.7, 34.75, 59.5, -251.38, -250.88);
-      const divSeg2 = makeWorldBoxGeo(-106.7, -79.55, 34.75, 67.06, -251.38, -250.88);
-      const divBodyGeo = mergeGeometries([divSeg1, divSeg2], false);
+      // Segment 1 (X=-117.63..-106.7, Y=42.70..59.5) sits inside the ramp base (no wall sticking out below)
+      // and rises into the angled ceiling slab.
+      // Segment 2a (X=-106.7..-92.68, Y=42.70..67.06) also stops cleanly at the ramp base.
+      // Segment 2b (X=-92.68..-79.55, Y=34.75..67.06) drops to the floor after the ramp ends, with matching pink trim.
+      const divSeg1 = makeWorldBoxGeo(-117.63, -106.7, 42.70, 59.5, -251.38, -250.88);
+      const divSeg2a = makeWorldBoxGeo(-106.7, -92.68, 42.70, 67.06, -251.38, -250.88);
+      const divSeg2b = makeWorldBoxGeo(-92.68, -79.55, 34.75, 67.06, -251.38, -250.88);
+      const divBodyGeo = mergeGeometries([divSeg1, divSeg2a, divSeg2b], false);
       divSeg1.dispose();
-      divSeg2.dispose();
+      divSeg2a.dispose();
+      divSeg2b.dispose();
       const divMesh = new T.Mesh(divBodyGeo, rookieWallMat);
       const divTrim = new T.Mesh(makeWorldBoxGeo(-106.7, -79.55, 67.06, 68.28, -251.38, -250.88, 1 / 0.61), rookieTrimMat);
       divMesh.add(divTrim);

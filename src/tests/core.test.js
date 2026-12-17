@@ -9,17 +9,16 @@ import { SC_KNIFE_LIST, SC_KNIVES, SC_KNIFE_IDS, SC_KNIFE_FINISHES, resolveKnife
 import { ScCsgoRig, ScCsgoSkinRunner, PLACEMENT_VIEWMODEL } from "../js/weapons/knives/scscgoknives/ScCsgoRig.js";
 import { ScCsgoAnimationController } from "../js/weapons/knives/scscgoknives/ScCsgoAnimationController.js";
 import { parseCs2Parts } from "../js/weapons/guns/ScCsgoPartParser.js";
-import { SC_GUN_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
+import { SC_GUN_CATALOG, SC_UTILITY_CATALOG } from "../js/weapons/guns/ScCsgoGunCatalog.js";
 import { freshProfile, validateSave, normalizeUserKey, PlayerProfile } from "../js/progression/PlayerProfile.js";
-import { normalizeOptions } from "../js/systems/Rules.js";
-import { MAP_IDS } from "../js/world/MapCatalog.js";
+import { normalizeOptions, getModeRules } from "../js/systems/Rules.js";
+import { MAP_IDS, DEFUSAL_MAP_IDS, SURF_MAP_IDS, BHOP_MAP_IDS } from "../js/world/MapCatalog.js";
 import { MAP_THEMES } from "../js/world/MapThemes.js";
 import { getMapPreviewUrl } from "../js/ui/MapPreviews.js";
-import { attachMapScenery, animateMapScenery } from "../js/world/MapScenery.js";
 import { attachRealCsMap, REAL_CS_MAP_IDS, REAL_CS_STAGE_COUNTS, getRealCsStageLabel } from "../js/world/RealCsMaps.js";
 import { Physics } from "../js/core/Physics.js";
 import { BufferAttribute, BufferGeometry, Group, Vector3 } from "../vendor/three.module.js";
-import { getModeRules } from "../js/systems/Rules.js";
+import { canTeamBuy, getItemPrice, getLossBonusAmount, addGrenade, consumeGrenade } from "../js/modes/Economy.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -37,13 +36,18 @@ test("All weapon, knife, world theme, and rules modules import cleanly", async (
   await import("../js/modes/MatchManager.js");
 });
 
-test("Default round duration is 15 minutes (900 seconds)", () => {
+test("Default mode is 5v5 Bomb Defusal MR12 on de_dust2", () => {
   const opts = normalizeOptions({});
-  assert.equal(opts.minutes, 15);
+  assert.equal(opts.mode, "competitive");
+  assert.equal(opts.map, "de_dust2");
+  assert.equal(opts.bots, 9);
+  assert.equal(opts.score, 13);
 });
 
-test("All 28 maps have bespoke visual themes and PBR surface configurations", () => {
-  assert.equal(MAP_IDS.length, 28);
+test("All 22 maps (6 CS2 Bomb Defusal + 16 Surf/Bhop) have themes and SVG previews", () => {
+  assert.equal(DEFUSAL_MAP_IDS.length, 6);
+  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 16);
+  assert.equal(MAP_IDS.length, 22);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
@@ -52,20 +56,28 @@ test("All 28 maps have bespoke visual themes and PBR surface configurations", ()
   }
 });
 
-test("All 6 primary rifles ship valid CS2 .cs2.parts, animations, finishes, and .ogg audio", () => {
-  assert.equal(Object.keys(SC_GUN_CATALOG).length, 6);
+test("All 24 CS2 guns + C4 + 5 grenades ship valid models, animations, finishes, and audio", () => {
+  assert.equal(Object.keys(SC_GUN_CATALOG).length, 24);
   for (const [id, cfg] of Object.entries(SC_GUN_CATALOG)) {
-    const pFile = path.join(GUN_ROOT, "AnimationData", `${cfg.cs2Asset}.cs2.parts`);
     const aFile = path.join(GUN_ROOT, "AnimationData", `${cfg.cs2Asset}.cs2.animation.json`);
-    assert.ok(fs.existsSync(pFile), `Missing ${pFile}`);
     assert.ok(fs.existsSync(aFile), `Missing ${aFile}`);
-
-    const parts = parseCs2Parts(fs.readFileSync(pFile));
-    assert.ok(parts.vertexCount > 5000, `${id} unexpected vertex count`);
-    assert.ok(parts.parts.length >= 4, `${id} missing moving parts`);
-
-    const anim = parseCs2Animation(JSON.parse(fs.readFileSync(aFile, "utf8")));
+    const rawAnim = JSON.parse(fs.readFileSync(aFile, "utf8"));
+    const anim = parseCs2Animation(rawAnim);
     assert.ok(anim.clips.size >= 5, `${id} missing animation clips`);
+
+    if (cfg.useNativeObj) {
+      assert.ok(rawAnim.Bindings?.length >= 4, `${id} missing native OBJ Bindings`);
+      for (const b of rawAnim.Bindings) {
+        const objPath = path.join(GUN_ROOT, "Models", `${cfg.cs2Asset}_cs2_${b.Name}.obj`);
+        assert.ok(fs.existsSync(objPath), `Missing native OBJ ${objPath}`);
+      }
+    } else {
+      const pFile = path.join(GUN_ROOT, "AnimationData", `${cfg.cs2Asset}.cs2.parts`);
+      assert.ok(fs.existsSync(pFile), `Missing ${pFile}`);
+      const parts = parseCs2Parts(fs.readFileSync(pFile));
+      assert.ok(parts.vertexCount > 2000, `${id} unexpected vertex count`);
+      assert.ok(parts.parts.length >= 2, `${id} missing moving parts`);
+    }
 
     const usedPrefixes = new Set();
     for (const f of Object.values(cfg.finishes)) {
@@ -82,6 +94,10 @@ test("All 6 primary rifles ship valid CS2 .cs2.parts, animations, finishes, and 
     for (const url of [...cfg.sounds.fire, cfg.sounds.boltBack, cfg.sounds.clipOut, cfg.sounds.clipIn, cfg.sounds.draw]) {
       assert.ok(fs.existsSync(path.join(SRC, url)), `Missing gun sound ${url}`);
     }
+  }
+  for (const [id, u] of Object.entries(SC_UTILITY_CATALOG)) {
+    const skin = parseCs2Skin(fs.readFileSync(path.join(GUN_ROOT, "AnimationData", u.skinFile)));
+    assert.ok(skin.vertexCount > 1000, `${id} utility skin vertexCount invalid`);
   }
 });
 
@@ -173,19 +189,20 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
 
   const legacy = { ...freshProfile(), weapon: "ranger", skin: "ember", knife: "tanto" };
   const migrated = validateSave(legacy);
+  assert.equal(migrated.weapon, "awp");
   assert.equal(migrated.skin, "dragon_lore");
-  assert.equal(migrated.gunSkins.ranger, "dragon_lore");
+  assert.equal(migrated.gunSkins.awp, "dragon_lore");
   assert.equal(migrated.knife, "tactical");
 
   const modern = validateSave({
     ...freshProfile(),
-    weapon: "scout",
-    gunSkins: { scout: "dragonfire", ranger: "gungnir" },
+    weapon: "ssg08",
+    gunSkins: { ssg08: "dragonfire", awp: "gungnir" },
     knife: "bayonet",
     knifeSkins: { bayonet: "ruby", karambit: "gamma_p4" },
   });
-  assert.equal(modern.gunSkins.scout, "dragonfire");
-  assert.equal(modern.gunSkins.ranger, "gungnir");
+  assert.equal(modern.gunSkins.ssg08, "dragonfire");
+  assert.equal(modern.gunSkins.awp, "gungnir");
   assert.equal(modern.knifeSkins.bayonet, "ruby");
   assert.equal(modern.knifeSkins.karambit, "gamma_p4");
   assert.equal(modern.keybinds.photoMode, "KeyM");
@@ -383,8 +400,11 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         assert.ok(world.csRandomGroups[0][idx].blockers.every((b) => b.box.enabled && b.mesh.visible));
         assert.ok(world.csRandomGroups[0][1 - idx].blockers.every((b) => !b.box.enabled && !b.mesh.visible));
       }
-      // Original center glass arch at X=-79.55 must be removed (test away from center divider Z=-251.13)
+      // Original center glass arch at X=-79.55 must be removed (test static world vs dynamic blockers)
       assert.equal(world.physics.raycast(new Vector3(-83, 52, -253.5), new Vector3(1, 0, 0), 6), null, "Stage 18 old center glass arch must be removed");
+      world.rerollCourseRandoms(0);
+      assert.equal(world.physics.raycastBullet(new Vector3(-83, 52, -261.0), new Vector3(1, 0, 0), 6), null, "Stage 18 left opening (-261) must be open on side 0");
+      assert.ok(world.physics.raycastBullet(new Vector3(-83, 52, -253.5), new Vector3(1, 0, 0), 6), "Stage 18 side 0 blocker must seal center-left");
       // Center divider wall must join flush from ramp crest to ceiling (Y=54+)
       const divHit = world.physics.raycast(new Vector3(-98, 54, -255), new Vector3(0, 0, 1), 6);
       assert.ok(divHit && Math.abs(divHit.point.z - -251.38) < 0.1, `Stage 18 center divider must block crossing above ramp, got z=${divHit?.point.z}`);
@@ -508,40 +528,24 @@ test("Surf and Bhop disable Dash, Grapple, and Glide", () => {
   }
 });
 
-test("All 12 combat map scenery builders & animations execute cleanly without errors", () => {
-  const prevDoc = globalThis.document;
-  const noop = () => {};
-  const grad = () => ({ addColorStop: noop });
-  globalThis.document = {
-    createElement: () => ({
-      width: 64,
-      height: 64,
-      getContext: () => ({
-        fillStyle: "",
-        strokeStyle: "",
-        lineWidth: 1,
-        font: "",
-        fillRect: noop,
-        strokeRect: noop,
-        fillText: noop,
-        beginPath: noop,
-        moveTo: noop,
-        lineTo: noop,
-        closePath: noop,
-        fill: noop,
-        stroke: noop,
-        createRadialGradient: grad,
-      }),
-    }),
-  };
-  try {
-    for (const id of Object.keys(MAP_THEMES)) {
-      const world = { root: new Group(), aiBounds: { x: 48, z: 48 }, detailTextures: [] };
-      attachMapScenery(world, id, null);
-      assert.ok(world.sceneryGroup, `${id} should attach sceneryGroup`);
-      animateMapScenery(world, 1.5);
-    }
-  } finally {
-    globalThis.document = prevDoc;
-  }
+test("CS2 Economy, team restrictions, grenades, and loss bonus rules", () => {
+  assert.equal(canTeamBuy("ak47", "t"), true);
+  assert.equal(canTeamBuy("ak47", "ct"), false);
+  assert.equal(canTeamBuy("m4a1s", "ct"), true);
+  assert.equal(canTeamBuy("m4a1s", "t"), false);
+  assert.equal(canTeamBuy("defuseKit", "ct"), true);
+  assert.equal(canTeamBuy("defuseKit", "t"), false);
+  assert.equal(getItemPrice("kevlarHelmet", { armor: 100, helmet: false }), 350);
+  assert.equal(getLossBonusAmount(0), 1400);
+  assert.equal(getLossBonusAmount(4), 3400);
+
+  const gr = [];
+  assert.equal(addGrenade(gr, "flashbang"), true);
+  assert.equal(addGrenade(gr, "flashbang"), true);
+  assert.equal(addGrenade(gr, "flashbang"), false);
+  assert.equal(addGrenade(gr, "smokegrenade"), true);
+  assert.equal(addGrenade(gr, "hegrenade"), true);
+  assert.equal(addGrenade(gr, "molotov"), false); // max 4 total
+  assert.equal(consumeGrenade(gr, "flashbang"), true);
+  assert.equal(addGrenade(gr, "molotov"), true);
 });

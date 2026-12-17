@@ -1,74 +1,9 @@
 import * as T from "../../vendor/three.module.js";
-import { CONFIG as C, WEAPONS, DIFFICULTIES } from "../config.js";
-import { getModeRules } from "../systems/Rules.js";
-import { Player } from "../player/Player.js";
 import { Flow } from "../systems/Flow.js";
-import { Sniper } from "../weapons/Sniper.js";
-import { Bot } from "../ai/Bot.js";
 import { Effects } from "../effects/Effects.js";
 import { AudioEngine } from "../core/Audio.js";
 import { Game } from "../core/Game.js";
 import { Replay } from "../systems/Replay.js";
-
-const playerReset=Player.prototype.reset;
-Player.prototype.reset=function(pos){playerReset.call(this,pos);this.grappleReleaseUntil=-10;};
-Player.prototype.retractGrapple=function(){
-  if(this.grappleState==="idle"||this.grappleState==="retracting")return;
-  if(this.anchor){
-    const speed=Math.hypot(this.vel.x,this.vel.z);
-    this.momentumUntil=this.game.time+0.9;
-    this.grappleReleaseUntil=this.game.time+0.45;
-    if(speed>9){this.vel.x*=1.06;this.vel.z*=1.06;}
-    this.vel.y=Math.max(this.vel.y,1.5);
-  }
-  this.anchor=null;this.grappleState="retracting";this.grappleCD=getModeRules(this.game?.match?.mode).grappleCD;
-};
-Player.prototype.updateGrapple=function(dt){
-  const g=this.game,held=g.input.held("grapple"),pressed=held&&!this.grappleHeld;
-  const rules=getModeRules(g.match?.mode);
-  if(rules.noGrapple||!rules.grappleRange){
-    g.grappleReady=false;this.anchor=null;this.grappleState="idle";this.grappleHeld=false;return;
-  }
-  const maxRange=rules.grappleRange,launchSpeed=C.GRAPPLE_LAUNCH_SPEED*(maxRange>22?1.45:1);
-  this.grappleHeld=held;
-  g.grappleReady=this.grappleState==="idle"&&this.grappleCD<=0&&!!g.world.cast(this.eye,this.pull,maxRange);
-  if(!held)this.retractGrapple();
-  if(pressed&&this.grappleState==="idle"&&this.grappleCD<=0){
-    this.grappleState="flying";this.hookPosition.copy(this.eye);this.hookDirection.copy(this.pull).normalize();
-    this.hookTravel=0;this.grappleStarted=g.time;g.audio.play("grapple");
-  }
-  if(this.grappleState==="flying"){
-    const travel=Math.min(launchSpeed*dt,maxRange-this.hookTravel);
-    const hit=g.world.cast(this.hookPosition,this.hookDirection,travel);
-    if(hit){
-      this.hookPosition.copy(hit.point);this.anchor=hit.point.clone();this.grappleState="attached";
-      this.ropeLength=Math.max(1.8,this.eye.distanceTo(this.anchor)*0.82);
-      g.effects.burst(hit.point,0x9af9ea,8,2,0.3,3);g.action("grapple");
-    }else{
-      this.hookPosition.addScaledVector(this.hookDirection,travel);this.hookTravel+=travel;
-      if(this.hookTravel>=maxRange)this.retractGrapple();
-    }
-  }
-  if(this.grappleState==="attached"){
-    this.pull.subVectors(this.anchor,this.eye);
-    const dist=this.pull.length(),reel=C.GRAPPLE_REEL_SPEED*(g.input.held("sprint")?1.2:0.72);
-    this.ropeLength=Math.max(1.8,this.ropeLength-dt*reel);this.pull.normalize();
-    const stretch=Math.max(0,dist-this.ropeLength),radial=this.vel.dot(this.pull);
-    const tension=stretch>0?Math.max(0,Math.min(C.GRAPPLE_FORCE*1.5,stretch*C.GRAPPLE_STIFFNESS-radial*C.GRAPPLE_DAMPING)):0;
-    this.vel.addScaledVector(this.pull,tension*dt);
-    if(this.wish.lengthSq()>0.001){
-      this.hookDirection.copy(this.wish).addScaledVector(this.pull,-this.wish.dot(this.pull));
-      if(this.hookDirection.lengthSq()>0.001)this.vel.addScaledVector(this.hookDirection.normalize(),8.5*dt);
-    }
-    this.vel.y+=Math.max(0,this.pull.y)*2.6*dt;this.lastGrapple=g.time;
-  }
-  if(this.grappleState==="retracting"){
-    this.pull.subVectors(this.eye,this.hookPosition);
-    const dist=this.pull.length(),travel=C.GRAPPLE_RETRACT_SPEED*dt;
-    if(dist<=travel){this.hookPosition.copy(this.eye);this.grappleState="idle";}
-    else this.hookPosition.addScaledVector(this.pull,travel/dist);
-  }
-};
 
 Flow.prototype.reset=function(){this.moves=[];this.lastAction="";this.lastActionAt=-10;this.until=-10;this.combo=0;this.trailClock=0;this.ghostIndex=0;this.ghost.visible=false;};
 Flow.prototype.action=function(name){
@@ -87,16 +22,7 @@ Flow.prototype.update=function(dt){
 
 // Authentic CS2 3D weapon viewmodels handle their own per-weapon meshes and inspect clips in Sniper.js.
 
-const botWeapons=["scout","ranger","titan","viper","spectre","rail"],addBot=Game.prototype.addBot;
-Game.prototype.addBot=function(training=false){const b=addBot.call(this,training);if(b&&!training){b.weapon=botWeapons[b.index%botWeapons.length];b.ammo=WEAPONS[b.weapon].mag;}return b;};
-Bot.prototype.prepareShot=function(){
-  if(this.reloadLeft>0)return;if(!this.ammo){this.reloadLeft=WEAPONS[this.weapon].reload;this.routeTime=0;return;}
-  const a=this.target;if(!a?.alive)return;const d=DIFFICULTIES[this.difficulty];
-  this.windup=.12+d.reaction*.22;this.windupMax=this.windup;this.shotPoint.copy(a.pos).addScaledVector(a.vel,this.windup*d.prediction);
-  const hc=(this.personality==="SHARPSHOOTER"?.24:this.personality==="CAMPER"?.18:.1)+d.accuracy*.16;
-  this.shotPoint.y+=this.g.random()<hc?1.54:1.05;const dist=this.pos.distanceTo(a.pos);let spread=(1-d.accuracy)*(.6+dist*.012);
-  if(this.g.random()<d.mistake*.22)spread*=2.4;this.shotPoint.x+=(this.g.random()-.5)*spread*2;this.shotPoint.y+=(this.g.random()-.5)*spread;this.laser.visible=true;
-};
+// Weapon, Bot & Player logic are natively implemented in Sniper.js, Bot.js, and Player.js.
 
 const eliminate=Effects.prototype.eliminate;
 Effects.prototype.eliminate=function(pos,headshot=false){
@@ -110,17 +36,13 @@ const audioStart=AudioEngine.prototype.start;
 AudioEngine.prototype.start=function(){audioStart.call(this);if(this.ctx&&this.bus&&!this.capture){try{this.capture=this.ctx.createMediaStreamDestination();this.bus.connect(this.capture);}catch{}}};
 AudioEngine.prototype.getCaptureTrack=function(){return this.capture?.stream?.getAudioTracks?.()[0]||null;};
 const audioPlay=AudioEngine.prototype.play;
-AudioEngine.prototype.play=function(kind,volume=1,pan=0,weapon="ranger"){if(this.ctx?.state==="running"&&this.voices<=80)this.game?.replay?.captureAudio(kind,volume,pan,weapon);return audioPlay.call(this,kind,volume,pan,weapon);};
+AudioEngine.prototype.play=function(kind,volume=1,pan=0,weapon="ak47"){if(this.ctx?.state==="running"&&this.voices<=80)this.game?.replay?.captureAudio(kind,volume,pan,weapon);return audioPlay.call(this,kind,volume,pan,weapon);};
 
 const gameStart=Game.prototype.start;
 Game.prototype.start=async function(options){this.audio.game=this;return gameStart.call(this,options);};
-Game.prototype.spawnWave=function(){
-  this.clearBots();this.actors=[this.player];this.match.difficulty=Math.min(5,this.match.options.difficulty+Math.floor((this.match.wave-1)/4));
-  const count=Math.min(10,2+Math.ceil(this.match.wave*.75));for(let i=0;i<count;i++)this.addBot();this.toast(`ONDA ${this.match.wave} · ${this.bots.length} INIMIGOS`);
-};
 
 Replay.prototype.reset=function(){this.stop(false);this.frames=[];this.audioEvents=[];this.best=null;this.pending=null;this.clock=0;};
-Replay.prototype.captureAudio=function(kind,volume=1,pan=0,weapon="ranger"){if(this.playing||!this.g.match||this.g.match.phase!=="playing")return;const time=this.g.time;this.audioEvents.push({time,kind,volume,pan,weapon});const cutoff=time-9;while(this.audioEvents.length&&this.audioEvents[0].time<cutoff)this.audioEvents.shift();};
+Replay.prototype.captureAudio=function(kind,volume=1,pan=0,weapon="ak47"){if(this.playing||!this.g.match||this.g.match.phase!=="playing")return;const time=this.g.time;this.audioEvents.push({time,kind,volume,pan,weapon});const cutoff=time-9;while(this.audioEvents.length&&this.audioEvents[0].time<cutoff)this.audioEvents.shift();};
 Replay.prototype.update=function(dt){if(this.g.match.phase!=="playing"||this.playing)return;this.clock+=dt;if(this.clock<.066)return;this.clock=0;this.frames.push(this.snapshot());if(this.frames.length>90)this.frames.shift();if(this.pending&&this.g.time>=this.pending.until)this.commit();};
 Replay.prototype.markKill=function(score,label){if(!this.best||score>this.best.score){if(!this.pending||score>=this.pending.score){const frames=this.frames.slice(-60),g=this.g;this.pending={score,label,performer:(g.profile.data.name||"PLAYER").trim()||"PLAYER",weapon:g.weapon.melee?g.weapon.knife.spec.name:g.weapon.spec.name,until:g.time+.9,frames,from:frames[0]?.time??g.time-4};}}};
 Replay.prototype.commit=function(){if(!this.pending)return;const p=this.pending,last=p.frames.at(-1)?.time??-1,frames=[...p.frames,...this.frames.filter(f=>f.time>last)].slice(-78),start=frames[0]?.time??p.from,end=frames.at(-1)?.time??this.g.time;this.best={score:p.score,label:p.label,performer:p.performer||"PLAYER",weapon:p.weapon||"SNIPER",frames,audio:this.audioEvents.filter(e=>e.time>=start-.05&&e.time<=end+.08)};this.pending=null;};

@@ -9,6 +9,7 @@ class TriangleSpatialCollider {
     const size = this.bounds.getSize(new T.Vector3());
     this.cell = Math.max(2, Math.min(12, Math.max(size.x, size.z) / 48));
     this.grid = new Map();
+    this.oversizedTris = [];
     this._ids = new Set();
     this._tri = new T.Triangle();
     this._a = new T.Vector3();
@@ -36,7 +37,7 @@ class TriangleSpatialCollider {
     this.build();
   }
   key(x, z) {
-    return x + "," + z;
+    return (x + 524288) * 1048576 + (z + 524288);
   }
   cellX(x) {
     return Math.floor(x / this.cell);
@@ -81,8 +82,14 @@ class TriangleSpatialCollider {
         maxX = Math.max(a.x, b.x, c.x),
         minZ = Math.min(a.z, b.z, c.z),
         maxZ = Math.max(a.z, b.z, c.z);
-      for (let x = this.cellX(minX); x <= this.cellX(maxX); x++) {
-        for (let z = this.cellZ(minZ); z <= this.cellZ(maxZ); z++) {
+      const cx0 = this.cellX(minX), cx1 = this.cellX(maxX);
+      const cz0 = this.cellZ(minZ), cz1 = this.cellZ(maxZ);
+      if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > 2500) {
+        this.oversizedTris.push(i);
+        continue;
+      }
+      for (let x = cx0; x <= cx1; x++) {
+        for (let z = cz0; z <= cz1; z++) {
           const k = this.key(x, z);
           let list = this.grid.get(k);
           if (!list) {
@@ -102,6 +109,7 @@ class TriangleSpatialCollider {
         if (list) for (let k = 0; k < list.length; k++) this._ids.add(list[k]);
       }
     }
+    for (let k = 0; k < this.oversizedTris.length; k++) this._ids.add(this.oversizedTris[k]);
     return this._ids;
   }
   raycast(origin, dir, max = 200) {
@@ -117,6 +125,7 @@ class TriangleSpatialCollider {
         list = this.grid.get(this.key(this.cellX(x), this.cellZ(z)));
       if (list) for (let k = 0; k < list.length; k++) this._ids.add(list[k]);
     }
+    for (let k = 0; k < this.oversizedTris.length; k++) this._ids.add(this.oversizedTris[k]);
     let best = max + 1,
       found = false;
     for (const i of this._ids) {
@@ -469,6 +478,7 @@ export class Physics {
     this.cell = 8;
     this.candidates = new Set();
     this.triangleCollider = null;
+    this.bulletCollider = null;
     this.detailCollider = null;
     this.slopes = [];
     this.liftSlopes = [];
@@ -483,10 +493,73 @@ export class Physics {
     this.triangleCollider = geometry ? new TriangleSpatialCollider(geometry) : null;
     return this.triangleCollider;
   }
+  setBulletCollider(geometry) {
+    this.bulletCollider?.dispose?.();
+    this.bulletCollider = geometry ? new TriangleSpatialCollider(geometry) : null;
+    return this.bulletCollider;
+  }
   setDetailCollider(geometry) {
     this.detailCollider?.dispose?.();
     this.detailCollider = geometry ? new TriangleSpatialCollider(geometry) : null;
     return this.detailCollider;
+  }
+  _rayDynamicBoxes(origin, dir, maxDist) {
+    let best = null;
+    for (const b of this.dynamicBoxes) {
+      if (!b.enabled) continue;
+      let tmin = 0;
+      let tmax = maxDist;
+      let hitAxis = -1;
+      let hitSign = 0;
+      const ox = [origin.x, origin.y, origin.z];
+      const dx = [dir.x, dir.y, dir.z];
+      const bmin = [b.minX, b.minY, b.minZ];
+      const bmax = [b.maxX, b.maxY, b.maxZ];
+      let miss = false;
+      for (let ax = 0; ax < 3; ax++) {
+        if (Math.abs(dx[ax]) < 1e-8) {
+          if (ox[ax] < bmin[ax] || ox[ax] > bmax[ax]) {
+            miss = true;
+            break;
+          }
+        } else {
+          const inv = 1 / dx[ax];
+          let t1 = (bmin[ax] - ox[ax]) * inv;
+          let t2 = (bmax[ax] - ox[ax]) * inv;
+          let s = -1;
+          if (t1 > t2) {
+            const tmp = t1;
+            t1 = t2;
+            t2 = tmp;
+            s = 1;
+          }
+          if (t1 > tmin) {
+            tmin = t1;
+            hitAxis = ax;
+            hitSign = s;
+          }
+          if (t2 < tmax) tmax = t2;
+          if (tmin > tmax) {
+            miss = true;
+            break;
+          }
+        }
+      }
+      if (miss || tmin <= 0 || tmin >= maxDist || hitAxis < 0) continue;
+      maxDist = tmin;
+      const norm = new T.Vector3(
+        hitAxis === 0 ? hitSign : 0,
+        hitAxis === 1 ? hitSign : 0,
+        hitAxis === 2 ? hitSign : 0,
+      );
+      best = {
+        distance: tmin,
+        point: origin.clone().addScaledVector(dir, tmin),
+        normal: norm,
+        object: null,
+      };
+    }
+    return best;
   }
   raycast(origin, dir, max = 200) {
     return (
@@ -494,6 +567,14 @@ export class Physics {
       this.detailCollider?.raycast(origin, dir, max) ||
       null
     );
+  }
+  raycastBullet(origin, dir, max = 400) {
+    const col = this.bulletCollider || this.triangleCollider;
+    const colHit = col?.raycast(origin, dir, max) || this.detailCollider?.raycast(origin, dir, max) || null;
+    const boxHit = this.dynamicBoxes.length
+      ? this._rayDynamicBoxes(origin, dir, colHit ? colHit.distance : max)
+      : null;
+    return boxHit && (!colHit || boxHit.distance < colHit.distance) ? boxHit : colHit;
   }
   addSlope(bottom, top, width) {
     const a = bottom.clone(),
@@ -582,7 +663,7 @@ export class Physics {
     a.onSurfSlope = false;
     a.surfNormal = null;
     const walkMinY = a.surfSlide ? 0.72 : 0.56;
-    const stepHeight = a.surfSlide ? 0.34 : 0.42;
+    const stepHeight = a.stepHeight ?? (a.surfSlide ? 0.34 : 0.46);
 
     for (let i = 0; i < steps; i++) {
       const vy = a.vel.y,

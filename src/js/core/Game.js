@@ -1,4 +1,4 @@
-import { normalizeOptions, seededRandom, isCourse, isTargets, getModeRules } from "../systems/Rules.js";
+import { normalizeOptions, seededRandom, isCourse, isTargets, isDefusal, getModeRules } from "../systems/Rules.js";
 import { Flow } from "../systems/Flow.js";
 import { Replay } from "../systems/Replay.js";
 import * as T from "../../vendor/three.module.js";
@@ -8,9 +8,11 @@ import { AudioEngine } from "./Audio.js";
 import { Skybreak } from "../world/Skybreak.js";
 import { Player } from "../player/Player.js";
 import { Sniper } from "../weapons/Sniper.js";
+import { UtilityManager } from "../weapons/UtilityManager.js";
 import { Bot } from "../ai/Bot.js";
 import { Effects } from "../effects/Effects.js";
 import { MatchManager } from "../modes/MatchManager.js";
+import { buyForBot, defaultPistolForTeam } from "../modes/Economy.js";
 export class Game {
   constructor(profile) {
     this.profile = profile;
@@ -47,8 +49,10 @@ export class Game {
     this.scene.add(this.sun);
     this.input = new Input(this.canvas, profile);
     this.audio = new AudioEngine(profile);
-    this.world = new Skybreak(this.scene);
+    this.world = new Skybreak(this.scene, "de_dust2", { renderer: this.renderer });
     this.effects = new Effects(this);
+    this.utility = new UtilityManager(this);
+    this.flashBlind = 0;
     const sky = new T.Mesh(
       new T.SphereGeometry(450, 16, 8),
       new T.ShaderMaterial({
@@ -336,7 +340,7 @@ void main(){
   loadMap(mapId) {
     if (this.world?.id === mapId) return this.world.ready || Promise.resolve(this.world);
     this.world?.dispose?.();
-    const world=this.world = new Skybreak(this.scene, mapId);
+    const world=this.world = new Skybreak(this.scene, mapId, { renderer: this.renderer });
     this.applyWorldTheme();
     this.applySettings();
     const ready=(world.ready||Promise.resolve(world)).then(result=>{
@@ -386,6 +390,8 @@ void main(){
     this.recentDeaths = [];
     this.lastKiller = null;
     this.time = 0;
+    this.flashBlind = 0;
+    this.utility?.clear();
     this.effects.clear();
     this.hitAt = this.hurtAt = this.flashAt = this.medalAt = -10;
     for (const f of this.fx) {
@@ -410,15 +416,48 @@ void main(){
     const locked = await this.input.lock();
     if (!locked) this.pause("Clique em CONTINUAR para capturar o mouse.");
   }
+  isAlly(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    return !!(this.match?.defusal && a.team && b.team && a.team === b.team);
+  }
   prepareRound() {
     const m=this.match;
     this.clearBots(); this.actors=[this.player];
     this.player.kills=this.player.deaths=0;
+    this.flow.reset(); this.feed=[]; this.lastKiller=null;
+    this.effects.clear(); this.utility?.clear(); this.hitAt=this.hurtAt=this.medalAt=-10;
+    this.flashBlind = 0;
+
+    if (isDefusal(m)) {
+      const pTeam = m.options.team || "t";
+      const eTeam = pTeam === "t" ? "ct" : "t";
+      const startCash = m.options.modifier === "overdrive" ? 16000 : (m.rules.startMoney || 800);
+      this.player.team = pTeam;
+      this.player.money = startCash;
+      this.player.armor = m.rules.freeArmor ? 100 : 0;
+      this.player.helmet = !!m.rules.freeArmor;
+      this.player.hasDefuseKit = !!(m.rules.freeArmor && pTeam === "ct");
+      this.player.hasC4 = false;
+
+      // 4 Allied Bots + 5 Enemy Bots = authentic 5v5
+      for (let i = 0; i < 4; i++) {
+        const b = this.addBot(false, pTeam);
+        b.money = startCash;
+      }
+      for (let i = 0; i < 5; i++) {
+        const b = this.addBot(false, eTeam);
+        b.money = startCash;
+      }
+      this.weapon.reset(false);
+      this.prepareDefusalRound(1);
+      return;
+    }
+
     this.player.reset(this.world.safeSpawn([])); this.player.yaw=this.world.spawnYaw;this.player.pitch=0;
-    this.weapon.reset(); this.flow.reset(); this.feed=[]; this.lastKiller=null;
-    this.effects.clear(); this.hitAt=this.hurtAt=this.medalAt=-10;
-    let count=m.mode==="duel"?1:isCourse(m)?0:isTargets(m)?this.world.trainingTargets.length:m.mode==="survival"?3:m.options.bots;
-    for(let i=0;i<count;i++)this.addBot(isTargets(m));
+    this.weapon.reset(false);
+    let count=isCourse(m)?0:isTargets(m)?this.world.trainingTargets.length:m.options.bots;
+    for(let i=0;i<count;i++)this.addBot(isTargets(m), i % 2 === 0 ? "ct" : "t");
     if(isTargets(m)){
       this.player.reset(this.world.trainingSpawn.clone());this.player.yaw=this.world.trainingYaw;
       this.bots.forEach((b,i)=>{b.basePos=this.world.trainingTargets[i%this.world.trainingTargets.length].clone();b.reset(b.basePos);});
@@ -437,7 +476,53 @@ void main(){
         this.player.yaw=this.world.courseYaw;
       }
     }
-    this.world.rings.forEach(r=>r.visible=false);
+  }
+  prepareDefusalRound(roundNum = 1) {
+    const m = this.match;
+    const w = this.world;
+    this.utility?.clear();
+    this.effects.clear();
+    this.recentDeaths = [];
+    this.flashBlind = 0;
+
+    const tSpawns = w.teamSpawns?.t || [];
+    const ctSpawns = w.teamSpawns?.ct || [];
+    let tIdx = 0, ctIdx = 0;
+
+    for (const a of this.actors) {
+      a.hasC4 = false;
+      const list = a.team === "ct" ? ctSpawns : tSpawns;
+      const idx = a.team === "ct" ? ctIdx++ : tIdx++;
+      const sp = list[idx % Math.max(1, list.length)];
+      const spawnPos = sp ? sp.pos.clone() : w.safeSpawn([], [], a.team);
+      const spawnYaw = sp?.yaw ?? w.spawnYaw ?? 0;
+
+      if (a.isPlayer) {
+        a.reset(spawnPos);
+        a.yaw = spawnYaw;
+        a.pitch = 0;
+        if (m.rules.freeArmor) {
+          a.armor = 100;
+          a.helmet = true;
+          if (a.team === "ct") a.hasDefuseKit = true;
+        }
+        this.weapon.reset(roundNum > 1);
+      } else {
+        buyForBot(a, a.team, roundNum, m.rules);
+        a.reset(spawnPos, spawnYaw);
+      }
+    }
+
+    // Assign C4 to one Terrorist (give to player on Round 1 or rotate across T bots)
+    const terrorists = this.actors.filter((a) => a.team === "t");
+    if (terrorists.length) {
+      const carrier = roundNum === 1 && this.player.team === "t"
+        ? this.player
+        : terrorists[(roundNum - 1) % terrorists.length];
+      carrier.hasC4 = true;
+      if (carrier.isPlayer) this.weapon.syncSlotInventory?.();
+    }
+    this.audio.play("respawn", 0.55);
   }
   spawnWave() {
     this.clearBots();this.actors=[this.player];
@@ -445,9 +530,9 @@ void main(){
     for(let i=0;i<Math.min(12,2+this.match.wave);i++)this.addBot();
     this.toast(`ONDA ${this.match.wave} · ${this.bots.length} INIMIGOS`);
   }
-  addBot(training = false) {
+  addBot(training = false, team = "t") {
     if (this.bots.length >= CONFIG.BOT_LIMIT) return;
-    const b = new Bot(this, this.bots.length, this.match.difficulty, training);
+    const b = new Bot(this, this.bots.length, this.match.difficulty, training, team);
     this.bots.push(b);
     this.actors.push(b);
     return b;
@@ -487,13 +572,29 @@ void main(){
       this.audio.play("respawn", 0.6);
     }
   }
-  damage(target, amount, killer, zone, distance) {
-    if (this.match.phase === "countdown" || this.match.phase === "upgrade" || this.match.ended) return;
+  damage(target, amount, killer, zone, distance, weaponId = null) {
+    if (this.match.phase === "countdown" || this.match.phase === "freeze" || this.match.ended) return;
     const rules = getModeRules(this.match?.mode);
     if (target.isPlayer && zone === "fall" && rules.noFallDamage) return;
-    if (!target.alive || (target.spawnProtection > 0 && !["fall", "void", "water"].includes(zone)))
+    if (!target.alive || (target.spawnProtection > 0 && !["fall", "void", "water", "bomb"].includes(zone)))
       return;
-    target.hp -= amount;
+    if (killer && killer !== target && this.isAlly(killer, target) && !["bomb", "fire"].includes(zone)) {
+      return;
+    }
+
+    let finalDmg = amount;
+    if (target.armor > 0 && !["legs", "fall", "void", "water", "fire", "bomb"].includes(zone)) {
+      const helmetProtects = zone === "head" ? !!target.helmet : true;
+      if (helmetProtects) {
+        const pen = weaponId && WEAPONS[weaponId] ? (WEAPONS[weaponId].armorPen ?? 0.7) : 0.7;
+        const mitigated = amount * pen;
+        const armorUsed = (amount - mitigated) * 0.5;
+        target.armor = Math.max(0, Math.round((target.armor - armorUsed) * 10) / 10);
+        finalDmg = mitigated;
+      }
+    }
+
+    target.hp -= finalDmg;
     if (target.isPlayer) {
       this.hurtAt = this.time;
       this.audio.play("hurt");
@@ -514,8 +615,30 @@ void main(){
     target.hp = 0;
     target.alive = false;
     target.deaths++;
-    if (killer && killer !== target) killer.kills++;
+    if (killer && killer !== target && !this.isAlly(killer, target)) killer.kills++;
+
+    if (target.hasC4) {
+      target.hasC4 = false;
+      this.utility?.dropC4(target.pos);
+    }
+
     if (target.isPlayer) {
+      if (this.weapon.slots?.[1]) {
+        const d = this.weapon.slots[1];
+        this.utility?.dropWeapon(d.id, d.ammo, d.reserve, target.pos, new T.Vector3());
+        this.weapon.slots[1] = null;
+      }
+      this.weapon.slots[2] = {
+        id: defaultPistolForTeam(target.team),
+        ammo: WEAPONS[defaultPistolForTeam(target.team)].mag,
+        reserve: WEAPONS[defaultPistolForTeam(target.team)].reserve,
+      };
+      this.weapon.grenades = [];
+      target.armor = 0;
+      target.helmet = false;
+      target.hasDefuseKit = false;
+      this.ui?.closeBuyMenu?.();
+
       target.anchor = null;
       target.grappleState = "idle";
       target.deathTimer = rules.respawn;
@@ -524,21 +647,30 @@ void main(){
       target.deathFrom = this.camera.position.clone();
       target.deathLook = killer
         ? killer.pos.clone().add(new T.Vector3(0, 1.2, 0))
-        : target.pos
-            .clone()
-            .add(
-              this.camera.getWorldDirection(new T.Vector3()).multiplyScalar(8),
-            );
+        : target.pos.clone().add(this.camera.getWorldDirection(new T.Vector3()).multiplyScalar(8));
       this.audio.play("death");
+      const killerWepName = killer
+        ? WEAPONS[weaponId || killer.weapon]?.name || weaponId?.toUpperCase() || "RIFLE"
+        : zone === "bomb" ? "C4" : zone === "fire" ? "FOGO" : "QUEDA";
       this.deathInfo = {
         killer: killer?.name || this.world.meta.name,
-        weapon: killer ? WEAPONS[killer.weapon]?.name || "SNIPER" : zone === "water" ? "OCEANO" : zone === "void" ? "VOID" : "QUEDA",
+        weapon: killerWepName,
         distance,
         zone,
       };
     } else {
+      if (target.primary && WEAPONS[target.primary]) {
+        const sp = WEAPONS[target.primary];
+        this.utility?.dropWeapon(target.primary, target.ammo || sp.mag, sp.reserve, target.pos, new T.Vector3());
+      }
+      target.primary = null;
+      target.armor = 0;
+      target.helmet = false;
+      target.hasDefuseKit = false;
+      target.grenades = [];
+
       target.deathZone = zone;
-      this.effects.eliminate(target.pos.clone().add(new T.Vector3(0,1,0)),zone === "head");
+      this.effects.eliminate(target.pos.clone().add(new T.Vector3(0, 1, 0)), zone === "head");
       target.deathAt = this.time;
       target.deathYaw = target.group.rotation.y;
       target.deathDirection = killer
@@ -546,34 +678,26 @@ void main(){
         : new T.Vector3(0, 0, 1);
       target.windup = 0;
       target.laser.visible = false;
-      this.effects.burst(
-        target.pos.clone().add(new T.Vector3(0, 1, 0)),
-        0x7ee4e0,
-        24,
-        5,
-        0.6,
-      );
-      target.respawnAt =
-        this.time + (target.training ? 0.65 : rules.respawn);
+      this.effects.burst(target.pos.clone().add(new T.Vector3(0, 1, 0)), 0x7ee4e0, 24, 5, 0.6);
+      target.respawnAt = this.time + (target.training ? 0.65 : rules.respawn);
     }
     this.recentDeaths.push(target.pos.clone());
     if (this.recentDeaths.length > 6) this.recentDeaths.shift();
+    const wepLabel = killer?.isPlayer
+      ? (weaponId ? WEAPONS[weaponId]?.name || weaponId.toUpperCase() : (this.weapon.melee ? this.weapon.knife.spec.name : this.weapon.spec.name))
+      : killer
+        ? WEAPONS[weaponId || killer.weapon]?.name || "RIFLE"
+        : zone === "bomb" ? "C4" : zone === "fire" ? "MOLOTOV" : "QUEDA";
     this.feed.unshift({
       text:
         (killer?.name || this.world.meta.name) +
-        "  /  " +
-        (killer?.isPlayer
-          ? (this.weapon.melee ? this.weapon.knife.spec.name : this.weapon.spec.name)
-          : killer
-            ? WEAPONS[killer.weapon]?.name
-            : "QUEDA") +
-        "  /  " +
+        "  [" + wepLabel + "]  " +
         target.name +
-        (zone === "head" ? "  ◆ HEADSHOT" : ""),
+        (zone === "head" ? "  ◆ HS" : ""),
       at: this.time,
     });
     this.feed = this.feed.slice(0, 5);
-    this.match.onKill(target, killer, zone, distance);
+    this.match.onKill(target, killer, zone, distance, weaponId);
   }
   effect(start, end, color) {
     const s = this.profile.data.settings;
@@ -602,6 +726,7 @@ void main(){
     this.cheatMenuOpen = false;
     this.ui?.hideCheatMenu?.();
     this.paused = true;
+    this.input.activeNoLock = false;
     this.input.clear();
     document.exitPointerLock?.();
     this.audio.environment(false);
@@ -610,14 +735,13 @@ void main(){
   async resume() {
     this.audio.start();
     const locked = await this.input.lock();
-    if (locked) {
-      this.paused = false;
-      this.ui.hide();
-      this.audio.environment(true);
-    } else
-      this.ui.pause(
-        "O navegador não liberou o mouse. Clique em continuar ou use Chrome/Edge/Firefox em uma janela normal.",
-      );
+    this.input.activeNoLock = !locked;
+    this.paused = false;
+    this.ui.hide();
+    this.audio.environment(true);
+    if (!locked) {
+      this.toast("Mouse livre: segure clique para olhar ao redor.");
+    }
   }
   setCheatFly(enabled) {
     this.player.freeFly = !!enabled;
@@ -666,6 +790,7 @@ void main(){
     this.photoMode = false;
     this._preFlyState = null;
     this.player.freeFly = false;
+    this.input.activeNoLock = false;
     this.ui?.hideCheatMenu?.();
     this.replay.stop(false); this.flow.reset(); this.weapon.knife.group.visible=false;
     this.running = false;
@@ -709,13 +834,22 @@ void main(){
       this.replay.tick(dt);
     } else if (this.running && !this.paused && !this.match.ended) {
       if (this.input.tap("pause")) {
+        if (this.ui?.buyMenuOpen) {
+          this.ui.closeBuyMenu();
+          this.input.end();
+          return;
+        }
         this.pause();
         this.input.end();
         return;
       }
+      if (this.input.tap("buy") && this.match?.defusal) {
+        this.ui?.toggleBuyMenu?.();
+      }
       if (this.input.tap("photoMode")) {
         this.togglePhotoMode();
       }
+      this.flashBlind = Math.max(0, (this.flashBlind || 0) - dt * 0.48);
       this.time += dt;
       if (this.match.phase !== "countdown") {
         if (this.world?.isRealCsCourse) {
@@ -759,13 +893,14 @@ void main(){
           }
         }
         for (const b of this.bots) b.update(dt);
+        this.utility?.update(dt);
       } else {
         this.match.update(dt);
       }
       this.flow.update(dt);
       this.replay.update(dt);
       this.effects.update(dt);
-      this.world.update(this.time, this.profile.data.settings);
+      this.world.update(this.time, this.profile.data.settings, dt);
       this.rope.visible = this.hook.visible =
         !this.photoMode && this.player.alive && this.player.grappleState !== "idle";
       if (this.rope.visible) {

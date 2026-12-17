@@ -21,6 +21,14 @@ export class Player {
     this.kills = 0;
     this.deaths = 0;
     this.isPlayer = true;
+    this.team = "t";
+    this.money = 800;
+    this.armor = 0;
+    this.helmet = false;
+    this.hasDefuseKit = false;
+    this.hasC4 = false;
+    this.onLadder = null;
+    this.adsFov = 38;
     this.reset(new T.Vector3(15, 1, 15));
   }
   get name() {
@@ -230,11 +238,16 @@ export class Player {
         g.camera.fov += (72 - g.camera.fov) * (1 - Math.exp(-dt * 3));
         g.camera.updateProjectionMatrix();
       }
-      if (this.deathTimer <= 0 && (g.match.phase === "warmup" || !["duel", "survival"].includes(g.match.mode))) g.respawn(this);
+      if (this.deathTimer <= 0 && !getModeRules(g.match?.mode).defusal && (g.match.phase === "warmup" || !["duel", "survival"].includes(g.match.mode))) g.respawn(this);
       return;
     }
     this.applyLook();
-    if (this.freeFly) {
+    if (this.freeFly || g.ui?.buyMenuOpen || g.cheatMenuOpen) {
+      if (g.ui?.buyMenuOpen || g.cheatMenuOpen) {
+        this.vel.x = 0; this.vel.z = 0;
+        this.syncCamera(dt);
+        return;
+      }
       this.ads = false;
       this.gliding = false;
       this.anchor = null;
@@ -267,7 +280,11 @@ export class Player {
       g.camera.updateProjectionMatrix();
       return;
     }
-    this.ads = i.held("scope") && !g.weapon.reloadLeft && !g.weapon.melee && !g.weapon.swapLeft;
+    if (g.match?.phase === "freeze" || g.weapon?.isPlanting) {
+      this.vel.set(0, 0, 0);
+      this.syncCamera(dt);
+      return;
+    }
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.wish.set(0, 0, 0);
     const front = (i.held("forward") ? 1 : 0) - (i.held("back") ? 1 : 0),
@@ -285,13 +302,14 @@ export class Player {
 
     const modeRules = getModeRules(g.match?.mode);
     const isRealCs = !!g.world?.isRealCsCourse;
+    const isDefusal = !!(modeRules.defusal || g.world?.isRealDefusalMap);
     const isSurfNow = !!(modeRules.surfSlide || g.world?.isSurfMap);
     const isBhopNow = !!(modeRules.autoBhop || g.world?.isBhopMap || g.world?.isSurfMap);
     const airStrafeNow = !!(modeRules.airStrafe || isRealCs || g.world?.isSurfMap || g.world?.isBhopMap);
     this.surfSlide = isSurfNow;
 
-    // CS Surf & Bhop: Ctrl acts as authentic CS Crouch instead of Glide
-    const wantCrouch = !!(isRealCs && modeRules.noGlide && i.held("glide"));
+    // CS Surf / Bhop & CS2 Defusal: Ctrl acts as authentic CS Crouch instead of Glide
+    const wantCrouch = !!((isRealCs || isDefusal) && modeRules.noGlide && i.held("glide"));
     if (wantCrouch) {
       this.crouching = true;
     } else if (this.crouching) {
@@ -302,22 +320,28 @@ export class Player {
     }
     this.crouchBlend += ((this.crouching ? 1 : 0) - this.crouchBlend) * Math.min(1, dt * 16);
     const standHeight = isRealCs ? 1.36 : 1.75;
-    const crouchHeight = 1.00;
+    const crouchHeight = isRealCs ? 1.00 : 1.24;
     this.height = this.crouching ? crouchHeight : standHeight;
-    this.radius = isRealCs ? 0.30 : 0.34;
+    this.radius = isRealCs ? 0.30 : 0.32;
     const eyeHeight = isRealCs
       ? 1.22 - this.crouchBlend * 0.34
-      : 1.6;
+      : 1.60 - this.crouchBlend * 0.42;
 
     const speedMult = g.cheats?.speed ?? 1;
     const jumpMult = g.cheats?.jump ?? 1;
     const gravMult = g.cheats?.gravity ?? 1;
+    const activeWepId = g.weapon.getActiveWeaponId?.() || g.profile.data.weapon;
+    const activeWep = WEAPONS[activeWepId] || WEAPONS.ak47;
+    const cs2Mobility = (g.weapon.melee || g.weapon.activeSlot >= 4) ? 1.0 : (activeWep?.mobility ?? 0.90);
     const normalSpeed =
-      (i.held("sprint") && !this.ads ? C.SPRINT_SPEED : C.PLAYER_SPEED) *
-      (g.weapon.melee ? 1.2 : WEAPONS[g.profile.data.weapon].mobility) *
+      (isDefusal
+        ? (i.held("sprint") ? C.WALK_SPEED : C.PLAYER_SPEED)
+        : (i.held("sprint") && !this.ads ? C.SPRINT_SPEED : C.PLAYER_SPEED)) *
+      cs2Mobility *
       (g.match?.upgrades?.speed || 1) *
       speedMult *
-      (this.ads ? 0.6 : 1);
+      (this.crouching && isDefusal ? 0.42 : 1) *
+      (this.ads ? 0.56 : 1);
     const csBaseSpeed = (g.weapon.melee ? 5.05 : 4.85) * speedMult * (i.held("sprint") ? 1.08 : 1.0);
     const moveSpeed = isRealCs
       ? csBaseSpeed * (this.crouching && this.grounded ? 0.55 : 1.0)
@@ -516,19 +540,48 @@ export class Player {
     if (i.held("sprint") && hasWish) g.action("sprint");
 
     const wasGrounded = this.grounded;
-    const impact = g.world.physics.move(this, dt);
+    // CS2 Ladder climbing (Nuke, Mirage, Vertigo, Cache)
+    this.onLadder = null;
+    if (!isRealCs && g.world?.ladders?.length) {
+      for (const l of g.world.ladders) {
+        if (
+          this.pos.x >= l.min[0] - 0.55 && this.pos.x <= l.max[0] + 0.55 &&
+          this.pos.z >= l.min[2] - 0.55 && this.pos.z <= l.max[2] + 0.55 &&
+          this.pos.y >= l.min[1] - 0.35 && this.pos.y <= l.max[1] + 0.25
+        ) {
+          this.onLadder = l;
+          break;
+        }
+      }
+    }
+    let impact = 0;
+    if (this.onLadder) {
+      const climbDir = front !== 0 ? front * (this.pitch < -0.35 ? -1 : 1) : 0;
+      this.vel.y = climbDir * 4.4;
+      this.vel.x *= 0.6;
+      this.vel.z *= 0.6;
+      if (i.tap("jump")) {
+        this.vel.x = this.onLadder.normal.x * 5.2;
+        this.vel.z = this.onLadder.normal.z * 5.2;
+        this.vel.y = 5.5;
+        this.onLadder = null;
+      }
+      impact = g.world.physics.move(this, dt);
+    } else {
+      impact = g.world.physics.move(this, dt);
+    }
 
-    if (!this.grounded) {
+    if (!this.grounded && !this.onLadder) {
       this.vel.y -= effGravity * 0.5 * dt;
       if (this.gliding) this.vel.y = Math.max(-C.GLIDE_SPEED, this.vel.y);
     }
 
     if (this.grounded && !wasGrounded && impact < -3) {
       this.landKick = Math.min(0.17, -impact * 0.008);
-      g.audio.play("land", Math.min(1, -impact / 15));
+      if (!(isDefusal && i.held("sprint"))) g.audio.play("land", Math.min(1, -impact / 15));
       g.effects.burst(this.pos, 0xc2d4c8, 6, 2, 0.3, 6);
     }
-    if (this.grounded && horizontal > 2) {
+    if (this.grounded && horizontal > 3.6 && !(isDefusal && i.held("sprint"))) {
       this.stepClock += dt * horizontal;
       if (this.stepClock > 3.1) {
         this.stepClock = 0;
@@ -536,8 +589,8 @@ export class Player {
       }
     }
     const rules = getModeRules(g.match?.mode);
-    if (this.hp < 100 && ((rules.noFallDamage && g.match?.mode === "sandbox") || g.time - this.lastHurt > C.HEALTH_REGEN_DELAY))
-      this.hp = Math.min(100, this.hp + dt * (g.match?.mode === "sandbox" ? 80 : C.HEALTH_REGEN_RATE));
+    if (!rules.defusal && C.HEALTH_REGEN_RATE > 0 && this.hp < 100 && g.time - this.lastHurt > C.HEALTH_REGEN_DELAY)
+      this.hp = Math.min(100, this.hp + dt * C.HEALTH_REGEN_RATE);
     if (this.grounded) {
       this.airDash = false;
       if (g.match?.phase === "playing" && g.match.options.modifier === "hotFloor" && this.pos.y < 0.4) g.damage(this, dt * 14, null, "floor", 0);
@@ -630,7 +683,7 @@ export class Player {
         ? Math.max(0, 1 - (g.time - this.lastDash) / 0.3) * 9
         : 0;
     const fov = this.ads
-      ? WEAPONS[g.profile.data.weapon].zoom
+      ? (this.adsFov || activeWep?.zoom || 34)
       : s.fov +
         (i.held("sprint") &&
         horizontal > 7 &&

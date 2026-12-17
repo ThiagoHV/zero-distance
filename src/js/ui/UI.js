@@ -1,11 +1,12 @@
 import { Garage } from "./Garage.js";
-import { getGunConfig, getGunFinish, getActiveGunSkin } from "../weapons/guns/ScCsgoGunCatalog.js";
+import { getGunConfig, getGunFinish, getActiveGunSkin, SC_GUN_CATALOG, SC_UTILITY_CATALOG } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { getKnifeFinishes, getKnifeFinish, getActiveKnifeSkin } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { MAP_THEMES } from "../world/MapThemes.js";
 import { REAL_CS_MAP_IDS, REAL_CS_SURF_IDS, REAL_CS_BHOP_IDS, REAL_CS_STAGE_COUNTS, getRealCsStageLabel } from "../world/RealCsMaps.js";
 import { getMapPreviewUrl } from "./MapPreviews.js";
-import { CHALLENGES, getModeRules, isCourse, seededRandom } from "../systems/Rules.js";
-import { MAPS, BOT_VOTER_NAMES, usesMapVote, resolveMapId } from "../world/MapCatalog.js";
+import { getModeRules, isCourse, isDefusal } from "../systems/Rules.js";
+import { MAPS, DEFUSAL_MAP_IDS, resolveMapId } from "../world/MapCatalog.js";
+import { BUY_MENU_CATEGORIES, canTeamBuy, getItemPrice, countTotalGrenades, countGrenadeType } from "../modes/Economy.js";
 import {
   CONFIG,
   WEAPONS,
@@ -40,17 +41,21 @@ export class UI {
     this.g = g;
     this.el = document.querySelector("#ui");
     this.h = document.querySelector("#hud");
+    this.buyEl = document.querySelector("#buy-menu");
     this.cheatEl = document.querySelector("#cheat-menu");
+    this.buyMenuOpen = false;
+    this.radarImg = null;
+    this.radarLowerImg = null;
+    this.radarMapUrl = "";
     this.options = {
-      mode: "casual",
+      mode: "competitive",
       difficulty: 2,
-      bots: 6,
-      score: 15,
-      minutes: 15,
+      team: "t",
+      bots: 9,
+      score: 13,
+      minutes: 40,
       modifier: "standard",
-      challenge: "precision",
-      map: "skybreak",
-      useVote: false,
+      map: "de_dust2",
     };
     this.tab = "GRAPHICS";
     this.settingOrigin = "home";
@@ -119,11 +124,11 @@ export class UI {
     this.shell(
       `<section class="home-clean-wrap">
         <div class="home-clean-left">
-          <div class="eyebrow"><span></span> FPS TÁTICO &amp; MOVEMENT · ${maps.length} MAPAS</div>
+          <div class="eyebrow"><span></span> CS2 PLANT BOMB 5v5 · ${maps.length} MAPAS</div>
           <h1>${esc(CONFIG.NAME.split(" ")[0])}<br><em>${esc(CONFIG.NAME.split(" ").slice(1).join(" "))}</em></h1>
-          <p>6 fuzis e 22 facas originais do CS2 com skins reais, 12 arenas de combate e circuitos infinitos de Surf &amp; Bhop.</p>
+          <p>6 mapas oficiais do CS2 (Dust II, Mirage, Inferno, Nuke, Vertigo, Cache) em 5v5 MR12 com C4 e Economia real, 24 armas + 22 facas e 16 mapas reais de Surf &amp; Bhop.</p>
           <div class="hero-actions">
-            <button class="primary" id="deploy">JOGAR AGORA <span>↗</span></button>
+            <button class="primary" id="deploy">JOGAR 5v5 <span>↗</span></button>
             <button class="secondary" id="home-arsenal">ARSENAL &amp; SKINS</button>
           </div>
           <div class="home-quick-row">
@@ -133,14 +138,14 @@ export class UI {
         </div>
         <aside class="home-clean-map" id="home-map-card">
           <div class="home-map-banner" id="home-map-banner">
-            <img class="home-map-preview-img" id="home-map-img" src="${getMapPreviewUrl(this.lastHomeMap || "skybreak")}" alt="Mapa em destaque">
-            <span class="biome-badge" id="home-map-biome">ARENA</span>
+            <img class="home-map-preview-img" id="home-map-img" src="${getMapPreviewUrl(this.lastHomeMap || "de_dust2")}" alt="Mapa em destaque">
+            <span class="biome-badge" id="home-map-biome">CS2 PLANT BOMB</span>
             <div class="map-nav-btns"><button id="home-map-prev" aria-label="Mapa anterior">‹</button><button id="home-map-next" aria-label="Próximo mapa">›</button></div>
           </div>
           <div class="home-map-body">
-            <small class="home-map-idx" id="home-map-index">MAPA 01 / 16</small>
+            <small class="home-map-idx" id="home-map-index">MAPA 01 / ${String(maps.length).padStart(2, "0")}</small>
             <h2 id="home-map-name">CARREGANDO</h2>
-            <p id="home-map-description">Preparando arena…</p>
+            <p id="home-map-description">Preparando mapa…</p>
             <button class="primary full" id="play-this-map">JOGAR NESTE MAPA <span>↗</span></button>
           </div>
         </aside>
@@ -150,10 +155,10 @@ export class UI {
     );
     this.button("deploy", () => this.play());
     this.button("home-arsenal", () => this.loadout("sniper"));
-    this.button("quick-surf", () => { this.options.mode = "surf"; this.options.map = "surf_kitsune"; this.mapFilter = "surf_bhop"; this.options.useVote = false; this.play(); });
-    this.button("quick-bhop", () => { this.options.mode = "bhop"; this.options.map = "bhop_badges"; this.mapFilter = "surf_bhop"; this.options.useVote = false; this.play(); });
+    this.button("quick-surf", () => { this.options.mode = "surf"; this.options.map = "surf_kitsune"; this.mapFilter = "surf_bhop"; this.play(); });
+    this.button("quick-bhop", () => { this.options.mode = "bhop"; this.options.map = "bhop_badges"; this.mapFilter = "surf_bhop"; this.play(); });
     const token = this.voteToken, ids = maps.map(m => m.id);
-    let cursor = Math.max(0, ids.indexOf(this.lastHomeMap || "skybreak"));
+    let cursor = Math.max(0, ids.indexOf(this.lastHomeMap || "de_dust2"));
     const showMap = (idx, resetTimer = true) => {
       if (token !== this.voteToken || this.g.running || this.g._startingMatch) return;
       cursor = (idx + ids.length) % ids.length;
@@ -163,10 +168,10 @@ export class UI {
       const img = this.el.querySelector("#home-map-img");
       if (img) { img.src = getMapPreviewUrl(id); img.alt = meta.name; }
       const put = (sel, value) => { const n = this.el.querySelector(sel); if (n) n.textContent = value; };
-      put("#home-map-biome", th.badge || meta.subtitle);
-      put("#home-map-index", `MAPA ${meta.index} / ${String(maps.length).padStart(2, "0")} · ${meta.subtitle}`);
+      put("#home-map-biome", th.badge || meta.biome || "");
+      put("#home-map-index", `MAPA ${String(cursor + 1).padStart(2, "0")} / ${String(maps.length).padStart(2, "0")} · ${meta.biome || ""}`);
       put("#home-map-name", meta.name);
-      put("#home-map-description", meta.description);
+      put("#home-map-description", meta.tag || "");
       if (resetTimer) {
         clearTimeout(this.homeMapTimer);
         this.homeMapTimer = setTimeout(() => showMap(cursor + 1, true), 6500);
@@ -175,78 +180,62 @@ export class UI {
     this.button("home-map-prev", () => showMap(cursor - 1, true));
     this.button("home-map-next", () => showMap(cursor + 1, true));
     this.button("play-this-map", () => {
-      const id = this.lastHomeMap || "skybreak";
+      const id = this.lastHomeMap || "de_dust2";
       this.options.map = id;
-      this.options.useVote = false;
       if (id.startsWith("surf")) { this.options.mode = "surf"; this.mapFilter = "surf_bhop"; }
       else if (id.startsWith("bhop")) { this.options.mode = "bhop"; this.mapFilter = "surf_bhop"; }
-      else { this.mapFilter = "combat"; }
+      else { this.options.mode = "competitive"; this.mapFilter = "defusal"; }
       this.play();
     });
     clearTimeout(this.homeMapTimer);
     showMap(cursor, true);
   }
   play() {
-    if (this.options.mode !== "sandbox") this.options.bots = Math.max(1, this.options.bots);
-    if (this.options.mode === "duel" && ![5, 9, 15, 25].includes(this.options.score)) this.options.score = 5;
-    if (!this.options.minutes) this.options.minutes = 15;
     this.options.modifier = "standard";
     this.options.map = resolveMapId(this.options.map);
     const mode = this.options.mode;
-    const voteActive = mode === "competitive";
+    const defusalMode = mode === "competitive" || mode === "casual";
     const selectedMap = MAPS[this.options.map];
     const selectedTheme = MAP_THEMES[this.options.map] || {};
     const allMaps = Object.values(MAPS);
     const surfBhopIds = new Set(REAL_CS_MAP_IDS);
-    const activeFilter = this.mapFilter || (mode === "surf" || mode === "bhop" ? "surf_bhop" : "combat");
+    const activeFilter = this.mapFilter === "combat" ? "defusal" : (this.mapFilter || (mode === "surf" || mode === "bhop" ? "surf_bhop" : "defusal"));
     const filteredMaps = activeFilter === "surf_bhop"
       ? allMaps.filter(m => surfBhopIds.has(m.id))
-      : activeFilter === "combat"
-        ? allMaps.filter(m => !surfBhopIds.has(m.id))
+      : activeFilter === "defusal"
+        ? allMaps.filter(m => m.defusal)
         : allMaps;
     this.g.setMenuPreview(this.options.map).catch(() => {});
 
     const isChill = mode === "surf" || mode === "bhop";
-    const botDisabled = ["duel", "training", "movement", "surf", "bhop"].includes(mode);
-    const showBots = !["movement", "training", "surf", "bhop", "duel"].includes(mode);
-    const showScore = ["casual", "deathmatch", "duel", "competitive"].includes(mode);
-    const showDifficulty = !["movement", "surf", "bhop"].includes(mode);
-
     const modeGroups = [
-      ["Combate", ["casual", "deathmatch", "duel", "competitive"]],
-      ["Relax & Movimento", ["surf", "bhop", "movement", "sandbox"]],
-      ["Treino & Extra", ["training", "challenges", "survival", "hunt"]],
+      ["Plant Bomb 5v5", ["competitive", "casual"]],
+      ["Combate & Mira", ["deathmatch", "training"]],
+      ["Surf & Bhop Reais", ["surf", "bhop"]],
     ];
 
     const mapBrowser = `
       <div class="lobby-map-browser panel lobby-maps-clean">
         <div class="lobby-map-header-clean">
           <div class="map-filter-tabs">
-            <button type="button" class="map-filter-btn ${activeFilter === "combat" ? "active" : ""}" data-map-filter="combat">COMBATE (12)</button>
+            <button type="button" class="map-filter-btn ${activeFilter === "defusal" ? "active" : ""}" data-map-filter="defusal">PLANT BOMB CS2 (${DEFUSAL_MAP_IDS.length})</button>
             <button type="button" class="map-filter-btn ${activeFilter === "surf_bhop" ? "active" : ""}" data-map-filter="surf_bhop">SURF &amp; BHOP (${REAL_CS_MAP_IDS.length})</button>
             <button type="button" class="map-filter-btn ${activeFilter === "all" ? "active" : ""}" data-map-filter="all">TODOS (${allMaps.length})</button>
           </div>
           <span class="map-count-pill">${filteredMaps.length} MAPAS</span>
         </div>
-        ${voteActive
-          ? `<div class="map-vote-inline premium"><span>RANKED LOCAL</span><strong>VOTAÇÃO DE 4 MAPAS</strong><small>Ao iniciar, você e os bots votam na arena da partida.</small></div>`
-          : `<div class="photo-map-grid ${activeFilter === "all" ? "grid-20" : activeFilter === "surf_bhop" ? "grid-8" : "grid-12"}">${filteredMaps.map(m => {
-              const th = MAP_THEMES[m.id] || {};
-              const active = m.id === this.options.map;
-              return `<button type="button" data-select-map="${m.id}" class="photo-map-card ${active ? "selected" : ""}" style="--map-accent:${th.accent || "#71dace"}">
-                <img class="map-photo" src="${getMapPreviewUrl(m.id)}" alt="${esc(m.name)}" loading="lazy">
-                <span class="pmap-badge">${esc(th.badge || m.subtitle)}</span>
-                <div class="pmap-info">
-                  <strong>${esc(m.name)}</strong>
-                </div>
-              </button>`;
-            }).join("")}</div>`
-        }
+        <div class="photo-map-grid ${activeFilter === "all" ? "grid-20" : activeFilter === "surf_bhop" ? "grid-8" : "grid-6"}">${filteredMaps.map(m => {
+          const th = MAP_THEMES[m.id] || {};
+          const active = m.id === this.options.map;
+          return `<button type="button" data-select-map="${m.id}" class="photo-map-card ${active ? "selected" : ""}" style="--map-accent:${th.accent || "#71dace"}">
+            <img class="map-photo" src="${getMapPreviewUrl(m.id)}" alt="${esc(m.name)}" loading="lazy">
+            <span class="pmap-badge">${esc(th.badge || m.biome)}</span>
+            <div class="pmap-info">
+              <strong>${esc(m.name)}</strong>
+            </div>
+          </button>`;
+        }).join("")}</div>
       </div>`;
-
-    const challengeBlock = mode === "challenges"
-      ? `<label class="clean-field">DESAFIO<select id="challenge">${Object.entries(CHALLENGES).map(([id, c]) => `<option value="${id}" ${id === (this.options.challenge || "precision") ? "selected" : ""}>${c.name}</option>`).join("")}</select></label><p class="clean-note">${CHALLENGES[this.options.challenge || "precision"].description}</p>`
-      : "";
 
     this.shell(
       `<section class="play-clean-wrap">
@@ -255,7 +244,7 @@ export class UI {
           <div class="launch-map-hero launch-hero-compact" style="--map-accent:${selectedTheme.accent || "#71dace"}">
             <img src="${getMapPreviewUrl(selectedMap.id)}" alt="${esc(selectedMap.name)}">
             <div class="launch-map-overlay">
-              <small>${esc(selectedTheme.badge || selectedMap.subtitle)}</small>
+              <small>${esc(selectedTheme.badge || selectedMap.biome)}</small>
               <h3>${esc(selectedMap.name)}</h3>
             </div>
           </div>
@@ -271,18 +260,28 @@ export class UI {
               ? `<div class="chill-mode-box chill-compact">
                   <strong>MODO RELAX · SEM PRESSÃO</strong>
                   <p>${mode === "surf" ? "Deslize nas rampas 45° segurando A ou D e entre nos portais." : "Segure Espaço e faça curvas suaves com A/D e o mouse."}</p>
-                  <span>APERTE <b>[R]</b> A QUALQUER MOMENTO PARA VOLTAR AO INÍCIO DA FASE</span>
+                  <span>APERTE <b>[R]</b> PARA VOLTAR AO INÍCIO DA FASE</span>
                 </div>`
-              : `${(showDifficulty || showScore) ? `<div class="two">
-                  ${showDifficulty ? `<label class="clean-field">BOTS<select id="difficulty" ${mode === "competitive" ? "disabled" : ""}>${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label>` : ""}
-                  ${showScore ? `<label class="clean-field">${mode === "duel" ? "ROUNDS" : "META"}<select id="score">${(mode === "duel" ? [5, 9, 15, 25] : [5, 9, 15, 25, 50]).map(n => `<option value="${n}" ${n === this.options.score ? "selected" : ""}>${n} ${mode === "duel" ? "ROUNDS" : "KILLS"}</option>`).join("")}</select></label>` : ""}
-                </div>` : ""}
-                ${showBots ? `<label class="clean-field">QUANTIDADE DE BOTS <output id="bot-count">${this.options.bots}</output><input id="bots" type="range" min="${mode === "sandbox" ? 0 : 1}" max="20" value="${this.options.bots}" ${botDisabled ? "disabled" : ""}></label>` : ""}
-                ${challengeBlock}`
+              : defusalMode
+                ? `<div class="two">
+                    <label class="clean-field">SEU TIME INICIAL<select id="lobby-team">
+                      <option value="t" ${this.options.team !== "ct" ? "selected" : ""}>TERRORISTA (Plantar C4)</option>
+                      <option value="ct" ${this.options.team === "ct" ? "selected" : ""}>CONTRATERRORISTA (Desarmar)</option>
+                    </select></label>
+                    <label class="clean-field">DIFICULDADE BOTS<select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label>
+                  </div>
+                  <div class="chill-mode-box chill-compact">
+                    <strong>5v5 OFICIAL · ${mode === "competitive" ? "MR12 (13 ROUNDS)" : "CASUAL (8 ROUNDS)"}</strong>
+                    <p>4 aliados + você vs 5 inimigos. Troca de lados após o ${mode === "competitive" ? "12º" : "7º"} round. Aperte <b>[B]</b> na base para comprar armas e granadas!</p>
+                  </div>`
+                : `<div class="two">
+                    <label class="clean-field">BOTS<select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label>
+                    ${mode === "deathmatch" ? `<label class="clean-field">META<select id="score">${[15, 25, 30, 50].map(n => `<option value="${n}" ${n === this.options.score ? "selected" : ""}>${n} KILLS</option>`).join("")}</select></label>` : ""}
+                  </div>`
             }
           </div>
 
-          <button class="primary full start-match-clean" id="start">${mode === "competitive" ? "BUSCAR PARTIDA RANKED" : "INICIAR PARTIDA"} <span>↗</span></button>
+          <button class="primary full start-match-clean" id="start">${defusalMode ? "INICIAR PARTIDA 5v5" : "INICIAR PARTIDA"} <span>↗</span></button>
         </aside>
       </section>`,
       "play",
@@ -305,36 +304,28 @@ export class UI {
         this.mapFilter = "surf_bhop";
         if (!bhopMaps.includes(this.options.map)) this.options.map = "bhop_badges";
       } else {
-        if (this.mapFilter === "surf_bhop") this.mapFilter = "combat";
-        if (surfMaps.includes(this.options.map) || bhopMaps.includes(this.options.map)) this.options.map = "skybreak";
+        if (this.mapFilter === "surf_bhop") this.mapFilter = "defusal";
+        if (surfMaps.includes(this.options.map) || bhopMaps.includes(this.options.map)) this.options.map = "de_dust2";
       }
       this.play();
     };
     this.el.querySelectorAll("[data-select-map]").forEach(b => b.onclick = () => {
       const nextMap = resolveMapId(b.dataset.selectMap);
       this.options.map = nextMap;
-      if (nextMap.startsWith("surf") && this.options.mode !== "surf" && this.options.mode !== "sandbox") this.options.mode = "surf";
-      else if (nextMap.startsWith("bhop") && this.options.mode !== "bhop" && this.options.mode !== "sandbox") this.options.mode = "bhop";
-      else if (!nextMap.startsWith("surf") && !nextMap.startsWith("bhop") && (this.options.mode === "surf" || this.options.mode === "bhop")) this.options.mode = "casual";
+      if (nextMap.startsWith("surf")) this.options.mode = "surf";
+      else if (nextMap.startsWith("bhop")) this.options.mode = "bhop";
+      else if (this.options.mode === "surf" || this.options.mode === "bhop") this.options.mode = "competitive";
       this.play();
     });
-    for (const id of ["difficulty", "bots", "score"]) {
+    const teamSel = this.el.querySelector("#lobby-team");
+    if (teamSel) teamSel.onchange = e => { this.options.team = e.target.value; };
+    for (const id of ["difficulty", "score"]) {
       const node = this.el.querySelector("#" + id);
-      if (!node) continue;
-      node.oninput = node.onchange = e => {
-        this.options[id] = Number(e.target.value);
-        if (id === "bots") {
-          const o = this.el.querySelector("#bot-count");
-          if (o) o.textContent = e.target.value;
-        }
-      };
+      if (node) node.onchange = e => { this.options[id] = Number(e.target.value); };
     }
-    const challenge = this.el.querySelector("#challenge");
-    if (challenge) challenge.onchange = e => { this.options.challenge = e.target.value; this.play(); };
     this.button("start", () => {
       const options = { ...this.options, weapon: this.p.weapon };
-      if (voteActive) this.mapVote(options);
-      else this.launchWithCourseCheck(options);
+      this.launchWithCourseCheck(options);
     });
   }
   refreshActiveScreen() {
@@ -500,23 +491,6 @@ export class UI {
     modal.querySelector("#ls-cancel")?.addEventListener("click", closeModal);
     modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
   }
-  mapVote(options) {
-    options={...options,map:resolveMapId(options.map)};
-    if(!options.seed)options.seed=Math.floor(Math.random()*2147483646)+1;
-    const all=Object.values(MAPS),rng=seededRandom((options.seed^0x5f3759df)>>>0||1),pool=[...all];
-    for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
-    const maps=pool.slice(0,Math.min(4,pool.length));
-    const botCount=options.mode==="duel"?1:Math.max(1,Math.min(BOT_VOTER_NAMES.length,options.bots||6));
-    const tallies=Object.fromEntries(maps.map(m=>[m.id,0])),events=[];
-    this.shell(`<section class="page map-vote-page"><div class="page-heading"><div><div class="eyebrow">LOBBY LOCAL / ${MODES[options.mode]}</div><h2>VOTAÇÃO DE MAPA<span class="accent">.</span></h2></div><div class="mode-summary"><small>POOL</small><b>4 / ${all.length}</b><span>MAPAS SORTEADOS</span></div></div><p class="map-vote-lead">Vote em uma das quatro arenas sorteadas. ${botCount} ${botCount===1?"bot vota":"bots votam"} como jogadores reais do lobby.</p><div class="map-vote-grid">${maps.map(m=>`<button class="map-vote-card" data-vote-map="${m.id}"><img class="vote-map-photo" src="${getMapPreviewUrl(m.id)}" alt="${esc(m.name)}"><small>${m.index} / ${m.subtitle}</small><strong>${m.name}</strong><p>${m.description}</p><div>${m.tags.map(t=>`<span>${t}</span>`).join("")}</div><b data-vote-count="${m.id}">0 VOTOS</b></button>`).join("")}</div><div class="panel map-vote-status"><div><small>VOTAÇÃO ENCERRA EM</small><strong id="map-vote-time">6.0s</strong></div><div id="map-vote-feed">AGUARDANDO VOTOS…</div></div></section>`,"play");
-    const token=this.voteToken,endAt=performance.now()+Math.max(6000,1200+botCount*280);let playerVote=null,finished=false;
-    const update=()=>{if(token!==this.voteToken)return;maps.forEach(m=>{const n=this.el.querySelector(`[data-vote-count="${m.id}"]`);if(n)n.textContent=`${tallies[m.id]} ${tallies[m.id]===1?"VOTO":"VOTOS"}`;});this.el.querySelectorAll("[data-vote-map]").forEach(b=>b.classList.toggle("selected",b.dataset.voteMap===playerVote));const feed=this.el.querySelector("#map-vote-feed");if(feed)feed.innerHTML=events.slice(-6).reverse().map(v=>`<span><b>${esc(v.name)}</b> → ${esc(MAPS[v.map].name)}</span>`).join("")||"AGUARDANDO VOTOS…";};
-    this.el.querySelectorAll("[data-vote-map]").forEach(button=>button.onclick=()=>{if(finished)return;if(playerVote)tallies[playerVote]--;playerVote=button.dataset.voteMap;tallies[playerVote]++;events.push({name:this.p.name||"PLAYER",map:playerVote});update();});
-    const botVotes=Array.from({length:botCount},(_,i)=>({name:BOT_VOTER_NAMES[i],map:maps[Math.floor(rng()*maps.length)].id}));
-    botVotes.forEach((v,i)=>setTimeout(()=>{if(token!==this.voteToken||finished)return;tallies[v.map]++;events.push(v);update();},650+i*250));
-    const ticker=setInterval(()=>{if(token!==this.voteToken||finished){clearInterval(ticker);return;}const left=Math.max(0,(endAt-performance.now())/1000),node=this.el.querySelector("#map-vote-time");if(node)node.textContent=left.toFixed(1)+"s";if(left<=0){finished=true;clearInterval(ticker);const best=Math.max(...Object.values(tallies)),tied=maps.filter(m=>tallies[m.id]===best),winner=(playerVote&&tied.some(m=>m.id===playerVote)?MAPS[playerVote]:tied[Math.floor(rng()*tied.length)]||maps[0]);options.map=winner.id;const title=this.el.querySelector(".map-vote-page h2");if(title)title.innerHTML=`${winner.name} VENCEU<span class="accent">.</span>`;const status=this.el.querySelector(".map-vote-status");if(status)status.classList.add("resolved");this.el.querySelectorAll("[data-vote-map]").forEach(b=>{b.disabled=true;b.classList.toggle("winner",b.dataset.voteMap===winner.id);});const timer=this.el.querySelector("#map-vote-time");if(timer)timer.textContent="AQUECIMENTO";setTimeout(()=>{if(token===this.voteToken)this.g.start(options);},900);}},100);
-    update();
-  }
   loadout(kind = this.garageKind || "sniper") {
     this.garageKind = kind;
     const knife = kind === "knife";
@@ -540,19 +514,19 @@ export class UI {
           ["ALCANCE", w.range.toFixed(2) + " m", Math.min(100, (w.range / 2.7) * 100)],
         ]
       : [
-          ["DANO", w.damage + " DMG", Math.min(100, (w.damage / 195) * 100)],
-          ["CADÊNCIA", Math.round(60 / w.interval) + " RPM", Math.min(100, (60 / w.interval / 160) * 100)],
-          ["ZOOM", (90 / w.zoom).toFixed(1) + "×", Math.min(100, ((90 / w.zoom) / 5.8) * 100)],
+          ["DANO", w.damage + " DMG", Math.min(100, (w.damage / 115) * 100)],
+          ["CADÊNCIA", Math.round(60 / w.interval) + " RPM", Math.min(100, (60 / w.interval / 850) * 100)],
+          ["PREÇO", "$" + (w.price || 0), Math.min(100, ((w.price || 0) / 5000) * 100)],
         ];
 
     this.shell(
       `<section class="page garage-page garage-clean">
         <div class="garage-top-row">
           <div class="arsenal-tabs">
-            <button id="garage-snipers" class="arsenal-tab ${!knife ? "active" : ""}"><span>FUZIS</span><b>6 MODELOS CS2</b></button>
+            <button id="garage-snipers" class="arsenal-tab ${!knife ? "active" : ""}"><span>ARMAS</span><b>24 MODELOS CS2</b></button>
             <button id="garage-knives" class="arsenal-tab ${knife ? "active" : ""}"><span>FACAS</span><b>22 MODELOS CS2</b></button>
           </div>
-          ${knife ? `<input id="knife-search" class="knife-search-inline" type="search" placeholder="Buscar faca (ex: Karambit, Butterfly, Bayonet)…">` : `<span class="arsenal-hint-pill">SKINS 100% REAIS DO CS2 · SELETOR INDIVIDUAL</span>`}
+          ${knife ? `<input id="knife-search" class="knife-search-inline" type="search" placeholder="Buscar faca (ex: Karambit, Butterfly, Bayonet)…">` : `<span class="arsenal-hint-pill">SKINS 100% REAIS DO CS2 · ESCOLHA ARMA &amp; SKIN PADRÃO</span>`}
         </div>
 
         <div class="arsenal-showcase">
@@ -1085,6 +1059,128 @@ export class UI {
       });
     });
   }
+  toggleBuyMenu() {
+    if (!this.g.match?.defusal || !this.g.player?.alive) return;
+    if (this.buyMenuOpen) this.closeBuyMenu();
+    else this.openBuyMenu();
+  }
+  openBuyMenu() {
+    if (!this.buyEl || !this.g.match?.defusal) return;
+    this.buyMenuOpen = true;
+    this.g.input.overlayOpen = true;
+    this.g.input.clear();
+    document.exitPointerLock?.();
+    this.buyEl.hidden = false;
+    this.renderBuyMenu();
+  }
+  closeBuyMenu() {
+    this.buyMenuOpen = false;
+    this.g.input.overlayOpen = false;
+    if (this.buyEl) this.buyEl.hidden = true;
+    if (this.g.running && !this.g.paused && !this.g.cheatMenuOpen) {
+      this.g.input.lock();
+    }
+  }
+  renderBuyMenu() {
+    if (!this.buyEl || !this.buyMenuOpen) return;
+    const g = this.g;
+    const p = g.player;
+    const m = g.match;
+    const inZone = !g.world?.buyZones?.length || g.world.inBuyZone(p.pos, p.team);
+    const timeOk = m.phase === "freeze" || m.buyLeft > 0;
+    const canBuyNow = p.alive && inZone && timeOk;
+    const statusText = !inZone
+      ? "FORA DA ZONA DE COMPRA DA BASE"
+      : !timeOk
+        ? "TEMPO DE COMPRA ESGOTADO"
+        : m.phase === "freeze"
+          ? "FASE DE COMPRA ATIVA"
+          : `TEMPO DE COMPRA: ${Math.ceil(m.buyLeft)}s`;
+
+    const buyCard = (id, label, price, owned, disabled, sub = "") => `
+      <button type="button" class="buy-item ${owned ? "owned" : ""}" data-buy-id="${id}" ${disabled ? "disabled" : ""}>
+        <div class="buy-item-top"><strong>${esc(label)}</strong><span>${owned ? "EQUIPADO" : "$" + price}</span></div>
+        ${sub ? `<small>${esc(sub)}</small>` : ""}
+      </button>`;
+
+    this.buyEl.innerHTML = `
+      <div class="buy-modal panel">
+        <div class="buy-head">
+          <div>
+            <span class="buy-team-pill ${p.team === "ct" ? "ct" : "t"}">${p.team === "ct" ? "CONTRATERRORISTA" : "TERRORISTA"}</span>
+            <strong>LOJA CS2 · COMPRAR [B]</strong>
+          </div>
+          <div class="buy-status ${canBuyNow ? "ok" : "warn"}">${statusText}</div>
+          <div class="buy-cash">$ ${num(p.money || 0)}</div>
+          <button type="button" class="buy-close" id="buy-close-btn">FECHAR [B]</button>
+        </div>
+        <div class="buy-columns">
+          ${BUY_MENU_CATEGORIES.map((cat) => {
+            if (cat.items) {
+              const rows = cat.items
+                .filter((it) => canTeamBuy(it.id, p.team))
+                .map((it) => {
+                  const owned =
+                    (it.id === "kevlar" && p.armor >= 100) ||
+                    (it.id === "kevlarHelmet" && p.armor >= 100 && p.helmet) ||
+                    (it.id === "defuseKit" && p.hasDefuseKit);
+                  const cost = getItemPrice(it.id, p);
+                  const disabled = !canBuyNow || owned || (p.money || 0) < cost;
+                  return buyCard(it.id, it.name, cost, owned, disabled, it.id === "defuseKit" ? "5s em vez de 10s" : "");
+                })
+                .join("");
+              return `<div class="buy-col"><h4>${cat.title}</h4>${rows}</div>`;
+            }
+            const rows = cat.ids
+              .filter((id) => canTeamBuy(id, p.team))
+              .map((id) => {
+                if (cat.id === "grenades") {
+                  const u = SC_UTILITY_CATALOG[id];
+                  const qty = countGrenadeType(g.weapon.grenades, id);
+                  const maxSame = u.max || 1;
+                  const full = qty >= maxSame || countTotalGrenades(g.weapon.grenades) >= 4;
+                  const disabled = !canBuyNow || full || (p.money || 0) < u.price;
+                  return buyCard(id, u.name, u.price, full, disabled, `${qty}/${maxSame}`);
+                }
+                const w = WEAPONS[id];
+                const slotEntry = g.weapon.slots?.[w.slot];
+                const owned = slotEntry?.id === id;
+                const disabled = !canBuyNow || owned || (p.money || 0) < w.price;
+                return buyCard(id, w.name, w.price, owned, disabled, `${w.damage} DMG · ${w.mag} BALAS`);
+              })
+              .join("");
+            return `<div class="buy-col"><h4>${cat.title}</h4>${rows}</div>`;
+          }).join("")}
+        </div>
+      </div>`;
+
+    this.buyEl.querySelector("#buy-close-btn")?.addEventListener("click", () => this.closeBuyMenu());
+    this.buyEl.querySelectorAll("[data-buy-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.buyId;
+        if (!canTeamBuy(id, p.team) || !canBuyNow) return;
+        const cost = getItemPrice(id, p);
+        if ((p.money || 0) < cost) return;
+        let bought = false;
+        if (id === "kevlar") {
+          p.armor = 100; bought = true;
+        } else if (id === "kevlarHelmet") {
+          p.armor = 100; p.helmet = true; bought = true;
+        } else if (id === "defuseKit") {
+          p.hasDefuseKit = true; bought = true;
+        } else if (SC_UTILITY_CATALOG[id]) {
+          bought = g.weapon.giveGrenade(id);
+        } else if (WEAPONS[id]) {
+          bought = g.weapon.giveWeapon(id);
+        }
+        if (bought) {
+          p.money -= cost;
+          g.audio.play("ui");
+          this.renderBuyMenu();
+        }
+      });
+    });
+  }
   stopHomeTimers() {
     clearTimeout(this.homeMapTimer);
     this.homeMapTimer = null;
@@ -1092,6 +1188,9 @@ export class UI {
   }
   hide() {
     this.stopHomeTimers();
+    this.buyMenuOpen = false;
+    if (this.buyEl) this.buyEl.hidden = true;
+    this.g.input.overlayOpen = false;
     this.lastHud = -Infinity;
     this.lastMedal = -Infinity;
     this.el.hidden = true;
@@ -1188,6 +1287,9 @@ export class UI {
     const g = this.g,
       r = g.result,
       s = g.match.stats;
+    const defusalSummary = g.match.defusal
+      ? `<div class="panel result-rating"><span>CONTRATERRORISTAS <b>${r.scoreCT ?? 0}</b></span><strong>${r.win ? "VITÓRIA" : "DERROTA"}</strong><span>TERRORISTAS <b>${r.scoreT ?? 0}</b></span><h3>ROUND FINAL ${g.match.round}</h3></div>`
+      : "";
     this.shell(
       `<section class="page result"><div class="eyebrow">${MODES[g.match.mode]} / ${g.world.meta.name} ${r.aborted ? " / ENCERRADA ANTES DO FIM" : ""}</div><h2 class="result-title">${r.result === "WIN" ? "VITÓRIA" : r.result === "LOSS" ? "DERROTA" : "SESSÃO CONCLUÍDA"}<span class="accent">.</span></h2><p>+ ${r.xp} XP <span class="muted">/ NÍVEL ${g.profile.level}</span></p><div class="stats-grid">${[
         ["KILLS", g.player.kills],
@@ -1196,15 +1298,11 @@ export class UI {
         ["HEADSHOTS", s.headshots],
         ["ACCURACY", r.accuracy.toFixed(1) + "%"],
         ["LONGEST KILL", s.longestKill.toFixed(1) + "m"],
-        ["AIRSHOTS", s.airshots],
-        ["NO SCOPES", s.noScopes],
       ]
         .map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`)
-        .join(
-          "",
-        )}</div><div class="panel result-coaching"><h3>PRÓXIMO PASSO</h3><p>${esc(r.tip||"")}</p><p>${r.previousAccuracy==null?"Primeira referência de precisão registrada.":`Precisão: ${(r.accuracy-r.previousAccuracy)>=0?"+":""}${(r.accuracy-r.previousAccuracy).toFixed(1)} pontos percentuais sobre suas últimas partidas.`}</p>${g.match.mode==="survival"?`<p>Você chegou à onda ${g.match.wave}.</p>`:""}</div>${g.match.mode === "competitive" ? `<div class="panel result-rating"><span>MMR ANTERIOR <b>${r.before}</b></span><strong>${r.delta >= 0 ? "+" : ""}${r.delta}</strong><span>NOVO MMR <b>${r.after}</b></span><h3>${rank(r.after)}</h3></div>` : ""}<div class="result-actions"><button class="primary" id="again">JOGAR NOVAMENTE ↗</button><button class="secondary" id="result-menu">VOLTAR AO MENU</button>${g.replay.best?'<button class="secondary" id="watch-replay">MELHOR JOGADA</button><button class="secondary" id="save-replay">SALVAR VÍDEO</button>':""}</div></section>`,
+        .join("")}</div>${defusalSummary}<div class="panel result-coaching"><h3>PRÓXIMO PASSO</h3><p>${esc(r.tip||"")}</p><p>${r.previousAccuracy==null?"Primeira referência de precisão registrada.":`Precisão: ${(r.accuracy-r.previousAccuracy)>=0?"+":""}${(r.accuracy-r.previousAccuracy).toFixed(1)} pontos percentuais sobre suas últimas partidas.`}</p></div>${g.match.mode === "competitive" ? `<div class="panel result-rating"><span>MMR ANTERIOR <b>${r.before}</b></span><strong>${r.delta >= 0 ? "+" : ""}${r.delta}</strong><span>NOVO MMR <b>${r.after}</b></span><h3>${rank(r.after)}</h3></div>` : ""}<div class="result-actions"><button class="primary" id="again">JOGAR NOVAMENTE ↗</button><button class="secondary" id="result-menu">VOLTAR AO MENU</button>${g.replay.best?'<button class="secondary" id="watch-replay">MELHOR JOGADA</button><button class="secondary" id="save-replay">SALVAR VÍDEO</button>':""}</div></section>`,
     );
-    this.button("again", () => usesMapVote(g.match.mode) ? this.mapVote(g.match.options) : g.start(g.match.options));
+    this.button("again", () => g.start(g.match.options));
     this.button("result-menu", () => g.menu());
     this.button("watch-replay",()=>g.replay.play());
     this.button("save-replay",()=>g.replay.play(true));
@@ -1214,6 +1312,102 @@ export class UI {
       `<section class="page credits"><div class="eyebrow">FEITO PARA JOGAR LOCALMENTE</div><h2>${esc(CONFIG.NAME)}</h2><p>FPS de sniper com movimento, bots e progressão local.<br>SKYBREAK é original. COMPOUND, FACILITY, HIGHLANDS, WAREHOUSE, ARENA PVP (Ruins), WASTELAND, OUTPOST e BADLANDS usam cenas geradas diretamente pelo código original do OpenFire. MERIDIAN STATION, HALCYON SPIRE e VESPER FOUNDRY usam as cenas oficiais exportadas da release IONFALL 0.9.7. Pickups incompatíveis não são exibidos como itens falsos.<br>Design e integração: OpenAI, sob direção do solicitante.</p><h3>TECNOLOGIA & LICENÇAS</h3><p>Three.js r170 — MIT, em vendor/THREE-LICENSE.txt.<br>three-mesh-bvh — MIT, em vendor/THREE-MESH-BVH-LICENSE.txt.<br>OpenFire — MIT, em vendor/OPENFIRE-LICENSE.txt; assets Kenney usados pelo projeto são CC0.<br>IONFALL 0.9.7 — MIT, em vendor/IONFALL-LICENSE.txt.<br>HTML, CSS, JavaScript, WebGL, Web Audio e localStorage. Sem conta ou telemetria.</p><h3>CONTROLES PADRÃO</h3><p>WASD · mover / SHIFT · correr / SPACE · pular / CTRL · glide<br>Segurar Q · lançar e puxar grapple; soltar · retrair / E · dash / R · recarregar<br>F · trocar faca/sniper / C · inspecionar<br>Mouse esquerdo · tiro/golpe / direito · mira / TAB · placar / ESC · pausa</p><p class="hint">Jogo desenvolvido para teclado e mouse. Ranking e saves são locais.</p></section>`,
     );
   }
+  _drawRadar(w, p, g) {
+    const canvas = this.nodes["radar-canvas"];
+    const meta = w?.radar;
+    if (!canvas || !meta) return;
+    const useLower = !!(meta.lowerUrl && meta.lowerAlt != null && p.pos.y < meta.lowerAlt);
+    const activeUrl = useLower ? meta.lowerUrl : meta.url;
+    if (activeUrl !== this.radarMapUrl) {
+      this.radarMapUrl = activeUrl;
+      const img = new Image();
+      img.onload = () => { if (this.radarMapUrl === activeUrl) this.radarImg = img; };
+      img.src = activeUrl;
+      this.radarImg = null;
+    }
+    const ctx = canvas.getContext("2d");
+    const size = canvas.width;
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = "rgba(8, 15, 22, 0.92)";
+    ctx.fillRect(0, 0, size, size);
+
+    const toPx = (pos) => {
+      const sx = pos.x / 0.0254;
+      const sy = -pos.z / 0.0254;
+      return { x: (sx - meta.pos_x) / meta.scale, y: (meta.pos_y - sy) / meta.scale };
+    };
+
+    const pp = toPx(p.pos);
+    const zoom = 0.24; // 240px view window centered around player (1024 base)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (this.radarImg) {
+      ctx.translate(size / 2, size / 2);
+      ctx.rotate(p.yaw);
+      const drawScale = size / (1024 * zoom);
+      ctx.drawImage(this.radarImg, -pp.x * drawScale, -pp.y * drawScale, 1024 * drawScale, 1024 * drawScale);
+    }
+
+    const plotDot = (worldPos, color, radius = 4, label = "") => {
+      const dp = toPx(worldPos);
+      const dx = (dp.x - pp.x) * (size / (1024 * zoom));
+      const dy = (dp.y - pp.y) * (size / (1024 * zoom));
+      const rx = dx * Math.cos(p.yaw) - dy * Math.sin(p.yaw) + size / 2;
+      const ry = dx * Math.sin(p.yaw) + dy * Math.cos(p.yaw) + size / 2;
+      const clx = Math.max(8, Math.min(size - 8, rx));
+      const cly = Math.max(8, Math.min(size - 8, ry));
+      if (label) {
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillRect(clx - 8, cly - 8, 16, 16);
+        ctx.fillStyle = color;
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, clx, cly);
+      } else {
+        ctx.beginPath();
+        ctx.arc(clx, cly, radius, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = "#081018";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    };
+
+    for (const s of w.bombsites || []) {
+      plotDot(s.center, "#ffd166", 5, s.name || "A");
+    }
+    if (g.utility?.c4Planted) {
+      plotDot(g.utility.c4Planted.pos, (Math.floor(g.time * 5) % 2 === 0) ? "#ff3b3b" : "#ffd166", 5, "C4");
+    } else if (g.utility?.c4Drop && p.team === "t") {
+      plotDot(g.utility.c4Drop.pos, "#ff5c33", 4.5, "C4");
+    }
+    for (const b of g.bots) {
+      if (!b.alive) continue;
+      const ally = g.isAlly(p, b);
+      const spotted = !ally && g.world.visible(p.eye, new g.player.pos.constructor(b.pos.x, b.pos.y + 1.4, b.pos.z));
+      if (ally || spotted) {
+        plotDot(b.pos, b.team === "ct" ? "#56c7ff" : "#ff9d47", 4);
+      }
+    }
+
+    // Player FOV cone & dot at center
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(size / 2, size / 2);
+    ctx.arc(size / 2, size / 2, 26, -Math.PI * 0.72, -Math.PI * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+  }
   hud() {
     const g = this.g,
       p = g.player,
@@ -1221,148 +1415,153 @@ export class UI {
       m = g.match;
     this.h.hidden = false;
     if (!this.hudReady) {
-      this.h.innerHTML = `<div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / PRECISION OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small>INTEGRIDADE</small><strong id="health"></strong><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">SIGNAL LOST / <span id="death-map"></span></span><div class="death-title">ELIMINADO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>ELIMINADO POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">REPOSICIONE. RESPIRE. ACERTE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
+      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div class="cs2-team ct"><b id="cs2-ct-alive">5</b><span id="cs2-ct-score">0</span></div><div class="cs2-clock-box"><small id="cs2-round-label">R1</small><strong id="cs2-timer">01:55</strong><span id="cs2-bomb-badge"></span></div><div class="cs2-team t"><span id="cs2-t-score">0</span><b id="cs2-t-alive">5</b></div></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small>SAÚDE &amp; COLETE</small><div class="hp-armor-row"><strong id="health"></strong><span id="armor-box"></span><span id="cash-box"></span></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div id="slot-strip"></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
       this.hudReady = true;
       this.nodes = {};
       this.h.querySelectorAll("[id]").forEach((n) => (this.nodes[n.id] = n));
     }
     const n = this.nodes;
     const text = (id, v) => {
-      if (n[id].textContent !== String(v)) n[id].textContent = v;
+      if (n[id] && n[id].textContent !== String(v)) n[id].textContent = v;
     };
+    const isDef = !!m.defusal;
+
+    n["flash-overlay"].style.opacity = s.reduceFlashes ? Math.min(0.2, g.flashBlind || 0) : Math.min(1, g.flashBlind || 0);
+    n["radar-wrap"].style.display = isDef && !isCourse(m) ? "flex" : "none";
+    n["cs2-topbar"].style.display = isDef ? "flex" : "none";
+    document.querySelector(".hud-top").style.display = isDef ? "none" : "flex";
+    n["abilities-box"].style.display = isDef || isCourse(m) ? "none" : "flex";
+
+    if (isDef) {
+      this._drawRadar(g.world, p, g);
+      const place = g.world.getPlaceName?.(p.pos) || g.world.meta.name;
+      text("radar-place", place);
+      const aliveCT = g.actors.filter((a) => a.alive && a.team === "ct").length;
+      const aliveT = g.actors.filter((a) => a.alive && a.team === "t").length;
+      text("cs2-ct-alive", aliveCT);
+      text("cs2-t-alive", aliveT);
+      text("cs2-ct-score", m.teamScore?.ct ?? 0);
+      text("cs2-t-score", m.teamScore?.t ?? 0);
+      text("cs2-round-label", m.phase === "freeze" ? `COMPRA R${m.round}` : `ROUND ${m.round}`);
+      const tSec = m.phase === "freeze" ? m.phaseLeft : m.bombPlanted ? (g.utility?.c4Planted?.timer ?? 0) : m.roundTimeLeft;
+      const mm = Math.floor(Math.max(0, tSec) / 60);
+      const ss = Math.floor(Math.max(0, tSec) % 60).toString().padStart(2, "0");
+      text("cs2-timer", m.bombPlanted ? "C4" : `${mm}:${ss}`);
+      n["cs2-timer"].classList.toggle("c4-armed", !!m.bombPlanted);
+      text("cs2-bomb-badge", m.bombPlanted ? (p.team === "ct" ? "DESARME A C4!" : "PROTEJA A C4") : "");
+
+      // Action prompt & Plant/Defuse progress bar
+      const c4 = g.utility?.c4Planted;
+      const inBuy = g.world?.inBuyZone?.(p.pos, p.team) && (m.phase === "freeze" || m.buyLeft > 0);
+      const nearDrop = g.utility?.nearestPickup?.(p.pos, 2.2);
+      const inSite = g.weapon?._playerInBombsite?.();
+      let prompt = "";
+      if (p.alive) {
+        if (p.team === "ct" && c4 && !c4.exploded && p.pos.distanceTo(c4.pos) < 2.5 && !g.weapon.isDefusing) {
+          prompt = `[E] DESARMAR C4 (${p.hasDefuseKit ? "5s KIT" : "10s"})`;
+        } else if (p.team === "t" && p.hasC4 && !c4 && inSite && !g.weapon.isPlanting) {
+          prompt = `[E] ou [M1 c/ C4] PLANTAR NO SITE ${inSite.name}`;
+        } else if (nearDrop) {
+          prompt = `[E] PEGAR ${WEAPONS[nearDrop.weaponId]?.name || nearDrop.weaponId.toUpperCase()}`;
+        } else if (inBuy && !this.buyMenuOpen) {
+          prompt = `[B] ABRIR LOJA ($${num(p.money || 0)}) · ${Math.ceil(m.buyLeft)}s`;
+        }
+      }
+      text("action-prompt", prompt);
+      const showBar = !!(g.weapon.isPlanting || g.weapon.isDefusing);
+      n["plant-bar-wrap"].style.display = showBar ? "block" : "none";
+      if (showBar) {
+        const pct = Math.round((g.weapon.isPlanting ? g.weapon.plantProgress : g.weapon.defuseProgress) * 100);
+        text("plant-label", g.weapon.isPlanting ? "PLANTANDO C4…" : "DESARMANDO C4…");
+        n["plant-bar"].style.width = `${pct}%`;
+      }
+    } else {
+      text("action-prompt", "");
+      n["plant-bar-wrap"].style.display = "none";
+    }
+
+    const activeGunId = g.weapon.getActiveWeaponId?.() || this.p.weapon;
+    const activeGunSpec = WEAPONS[activeGunId] || g.weapon.spec;
+
     n.scope.style.display = p.ads && !g.weapon.reloadLeft ? "block" : "none";
     n.scope.style.opacity = Math.min(1, g.weapon.adsBlend * 1.7);
     text(
       "scope-readout",
-      getGunConfig(this.p.weapon).displayName +
-        " / " +
-        (s.fov / g.weapon.spec.zoom).toFixed(1) +
-        "×",
+      (activeGunSpec?.name || "OPTICS") + " / " + (s.fov / Math.max(10, p.adsFov || 34)).toFixed(1) + "×",
     );
-    const intensity = Math.min(
-      1,
-      Math.max(0, (Math.hypot(p.vel.x, p.vel.z) - 11) / 15),
-    );
-    n["speed-lines"].style.opacity =
-      s.effects && !s.reduceMotion && p.alive ? intensity * 0.6 : 0;
-    n["spawn-wash"].style.opacity =
-      !s.reduceFlashes && p.alive
-        ? Math.max(0, 0.45 - (g.time - p.spawnAt) * 1.5)
-        : 0;
-    n["damage-direction"].style.opacity =
-      s.damageIndicator && g.time - g.hurtAt < 1 && p.alive
-        ? Math.max(0, 1 - (g.time - g.hurtAt))
-        : 0;
-    n["damage-direction"].style.transform =
-      `translate(-50%,-50%) rotate(${g.damageAngle || 0}rad)`;
-    text(
-      "damage-number",
-      s.hitmarker && g.time - g.hitAt < 0.7 ? g.lastDamageNumber || "" : "",
-    );
-    n["damage-number"].style.opacity = Math.max(
-      0,
-      1 - (g.time - g.hitAt) / 0.7,
-    );
-    n["damage-number"].style.transform =
-      `translate(-50%,${-Math.min(20, (g.time - g.hitAt) * 35)}px)`;
+    const intensity = Math.min(1, Math.max(0, (Math.hypot(p.vel.x, p.vel.z) - 11) / 15));
+    n["speed-lines"].style.opacity = s.effects && !s.reduceMotion && p.alive ? intensity * 0.6 : 0;
+    n["spawn-wash"].style.opacity = !s.reduceFlashes && p.alive ? Math.max(0, 0.45 - (g.time - p.spawnAt) * 1.5) : 0;
+    n["damage-direction"].style.opacity = s.damageIndicator && g.time - g.hurtAt < 1 && p.alive ? Math.max(0, 1 - (g.time - g.hurtAt)) : 0;
+    n["damage-direction"].style.transform = `translate(-50%,-50%) rotate(${g.damageAngle || 0}rad)`;
+    text("damage-number", s.hitmarker && g.time - g.hitAt < 0.7 ? g.lastDamageNumber || "" : "");
+    n["damage-number"].style.opacity = Math.max(0, 1 - (g.time - g.hitAt) / 0.7);
+    n["damage-number"].style.transform = `translate(-50%,${-Math.min(20, (g.time - g.hitAt) * 35)}px)`;
     text(
       "combat-status",
-      !p.alive
-        ? ""
-        : p.spawnProtection > 0
-          ? "PROTEÇÃO DE SPAWN"
-          : p.hp < 100 && g.time - p.lastHurt > 6
-            ? "REGENERANDO"
-            : p.gliding
-              ? "GLIDE ATIVO"
-              : p.anchor
-                ? "CABO CONECTADO"
-                : "",
+      !p.alive ? "" : p.spawnProtection > 0 ? "PROTEÇÃO DE SPAWN" : "",
     );
     this.h.classList.toggle("is-dead", !p.alive);
     this.h.classList.toggle("zen-mode", m.mode === "surf" || m.mode === "bhop");
-    this.h.classList.toggle(
-      "low-health",
-      p.hp < 30 && p.alive && !s.reduceFlashes,
-    );
+    this.h.classList.toggle("low-health", p.hp < 30 && p.alive && !s.reduceFlashes);
     this.h.classList.toggle("reduced-motion", s.reduceMotion);
     n.crosshair.style.display = s.crosshair && !p.ads ? "block" : "none";
-    n.crosshair.style.width = n.crosshair.style.height =
-      s.crosshairSize * 2 +
-      Math.max(0, 1 - g.weapon.shotAge / 0.25) * 9 +
-      Math.min(8, p.vel.length() * 0.15) +
-      "px";
+    const dynSpread = (g.weapon.sprayKick || 0) * 14 + Math.min(8, Math.hypot(p.vel.x, p.vel.z) * 0.65);
+    n.crosshair.style.width = n.crosshair.style.height = s.crosshairSize * 2 + dynSpread + "px";
     n.crosshair.style.opacity = s.crosshairOpacity;
     n.hitmarker.style.opacity = s.hitmarker && g.time - g.hitAt < 0.18 ? 1 : 0;
     n.hitmarker.style.color = g.headHit ? "#dfff77" : "white";
-    n["grapple-indicator"].style.opacity =
-      g.grappleReady && !p.ads && !p.anchor ? 0.8 : 0;
-    n["damage-overlay"].style.opacity =
-      s.damageIndicator && !s.reduceFlashes
-        ? Math.max(0, 1 - (g.time - g.hurtAt) * 2)
-        : 0;
+    n["grapple-indicator"].style.opacity = 0;
+    n["damage-overlay"].style.opacity = s.damageIndicator && !s.reduceFlashes ? Math.max(0, 1 - (g.time - g.hurtAt) * 2) : 0;
     n.muzzle.style.opacity = 0;
+
     text("health", Math.ceil(p.hp));
     n["hp-bar"].style.width = p.hp + "%";
-    text("ammo", g.weapon.melee ? "∞" : g.weapon.ammo.toString().padStart(2, "0"));
-    text("reserve", g.weapon.melee ? "CORPO A CORPO" : " / " + g.weapon.reserve);
-    text(
-      "gun-name",
-      g.weapon.melee
-        ? (g.weapon.knife.spec.displayName || g.weapon.knife.spec.name).toUpperCase()
-        : getGunConfig(this.p.weapon).displayName
-    );
-    text(
-      "reload",
-      g.weapon.reloadLeft
-        ? "RECARREGANDO " + g.weapon.reloadLeft.toFixed(1) + "s"
-        : "",
-    );
-    text("q-key", key(this.p.keybinds.grapple));
-    text("e-key", key(this.p.keybinds.dash));
-    text(
-      "grapple-cd",
-      p.anchor
-        ? "PUXANDO"
-        : p.grappleState === "flying"
-          ? "LANÇANDO"
-          : p.grappleState === "retracting"
-            ? "RETRAINDO"
-            : p.grappleCD
-              ? p.grappleCD.toFixed(1) + "s"
-              : "SEGURE",
-    );
-    text(
-      "dash-cd",
-      p.dashCD ? p.dashCD.toFixed(1) + "s" : p.airDash ? "POUSE" : "PRONTO",
-    );
-    text(
-      "movement-status",
-      p.gliding
-        ? "GLIDE"
-        : p.anchor
-          ? "GRAPPLE"
-          : Math.hypot(p.vel.x, p.vel.z).toFixed(1) + " m/s",
-    );
+    text("armor-box", isDef ? `🛡 ${Math.round(p.armor || 0)}${p.helmet ? "+CAP" : ""}${p.hasDefuseKit ? " · KIT" : ""}` : "");
+    text("cash-box", isDef ? `$${num(p.money || 0)}` : "");
+
+    const sl = g.weapon.activeSlot;
+    text("ammo", sl >= 3 ? (sl === 5 ? "C4" : sl === 4 ? String(g.weapon.getActiveGrenade()?.count || 1) : "∞") : g.weapon.ammo.toString().padStart(2, "0"));
+    text("reserve", sl === 3 ? "FACA" : sl === 4 ? "GRANADA" : sl === 5 ? "EXPLOSIVO" : " / " + g.weapon.reserve);
+    const heldLabel = sl === 3
+      ? (g.weapon.knife.spec.displayName || g.weapon.knife.spec.name).toUpperCase()
+      : sl === 4
+        ? (SC_UTILITY_CATALOG[g.weapon.getActiveGrenade()?.id]?.name || "GRANADA")
+        : sl === 5
+          ? "C4 EXPLOSIVO"
+          : getGunConfig(activeGunId).displayName;
+    text("gun-name", heldLabel);
+    text("reload", g.weapon.reloadLeft ? "RECARREGANDO " + g.weapon.reloadLeft.toFixed(1) + "s" : "");
+
+    // Slot strip 1..5
+    if (isDef || !isCourse(m)) {
+      const s1 = g.weapon.slots?.[1]?.id;
+      const s2 = g.weapon.slots?.[2]?.id;
+      const grList = g.weapon.grenades || [];
+      const pills = [
+        s1 ? `<span class="${sl === 1 ? "on" : ""}"><b>1</b>${WEAPONS[s1].name}</span>` : "",
+        s2 ? `<span class="${sl === 2 ? "on" : ""}"><b>2</b>${WEAPONS[s2].name}</span>` : "",
+        `<span class="${sl === 3 ? "on" : ""}"><b>3</b>FACA</span>`,
+        grList.length ? `<span class="${sl === 4 ? "on" : ""}"><b>4</b>${grList.map((gr) => `${SC_UTILITY_CATALOG[gr.id]?.shortModel}${gr.count > 1 ? "×" + gr.count : ""}`).join("·")}</span>` : "",
+        p.hasC4 ? `<span class="c4 ${sl === 5 ? "on" : ""}"><b>5</b>C4</span>` : "",
+      ].filter(Boolean).join("");
+      if (n["slot-strip"].innerHTML !== pills) n["slot-strip"].innerHTML = pills;
+    } else {
+      n["slot-strip"].innerHTML = "";
+    }
+
     text("hud-map", g.world.meta.name);
     text("hud-mode", MODES[m.mode]);
-    text(
-      "hud-score",
-      m.mode === "duel"
-        ? `${m.rounds[0]} : ${m.rounds[1]} · ROUND ${m.round}`
-        : ["casual", "deathmatch", "competitive"].includes(m.mode)
-          ? `${p.kills} / ${m.limit} KILLS · ${p.deaths} D`
-          : `${p.kills} K / ${p.deaths} D`,
-    );
-    const sec = m.phase !== "playing" ? m.phaseLeft : m.mode === "hunt" ? m.huntLeft : m.mode === "challenges" ? Math.max(0,CHALLENGES[m.options.challenge].duration-m.time) : ["movement", "surf", "bhop", "survival"].includes(m.mode) ? m.time : Math.max(0,m.duration-m.time);
-    const clock=Math.floor(sec/60).toString().padStart(2,"0")+":"+Math.floor(sec%60).toString().padStart(2,"0");
-    n["hud-time"].classList.toggle("urgent", m.phase === "playing" && !["movement","surf","bhop","survival"].includes(m.mode) && sec <= 60);
-    text("phase-banner",m.phase === "warmup" ? "AQUECIMENTO - "+clock : m.phase === "countdown" ? String(Math.max(1,Math.ceil(m.phaseLeft))) : "");
-    n["phase-banner"].classList.toggle("countdown",m.phase === "countdown");
-    text("flow-combo",g.flow.combo>=2&&g.time<g.flow.until?`FLOW ×${g.flow.combo} · ${g.flow.moves.map(a=>a.name.toUpperCase()).join(" → ")}`:"");
-    text("rival-status",m.rival?`RIVAL: ${m.rival} · ${m.rivals.get(m.rival)} ABATES EM VOCÊ`:"");
-    text("hud-time",clock);
-    text("medal", g.time - g.medalAt < 2.3 ? g.medal : "");
+    text("hud-score", `${p.kills} / ${m.limit} KILLS · ${p.deaths} D`);
+    const sec = m.phase !== "playing" ? m.phaseLeft : isCourse(m) ? m.time : Math.max(0, m.duration - m.time);
+    const clock = Math.floor(sec / 60).toString().padStart(2, "0") + ":" + Math.floor(sec % 60).toString().padStart(2, "0");
+    n["hud-time"].classList.toggle("urgent", m.phase === "playing" && !isCourse(m) && sec <= 60);
+    text("phase-banner", m.phase === "freeze" ? `ROUND ${m.round} · COMPRA (${Math.ceil(m.phaseLeft)}s)` : m.phase === "warmup" ? "AQUECIMENTO - " + clock : m.phase === "countdown" ? String(Math.max(1, Math.ceil(m.phaseLeft))) : "");
+    n["phase-banner"].classList.toggle("countdown", m.phase === "countdown");
+    text("flow-combo", "");
+    text("rival-status", m.rival ? `RIVAL: ${m.rival} · ${m.rivals.get(m.rival)} ABATES` : "");
+    text("hud-time", clock);
+    text("medal", g.time - g.medalAt < 2.5 ? g.medal : "");
     if (this.lastMedal !== g.medalAt) {
       this.lastMedal = g.medalAt;
       n.medal.classList.remove("medal-pop");
@@ -1371,121 +1570,61 @@ export class UI {
         n.medal.classList.add("medal-pop");
       }
     }
-    const rules = getModeRules(m?.mode);
-    n["grapple-cd"].parentElement.style.setProperty(
-      "--charge",
-      `${100 * (1 - p.grappleCD / Math.max(0.1, rules.grappleCD))}%`,
-    );
-    n["dash-cd"].parentElement.style.setProperty(
-      "--charge",
-      `${100 * (1 - p.dashCD / Math.max(0.1, rules.dashCD))}%`,
-    );
-    text(
-      "perf",
-      s.showFPS
-        ? `${g.fps.toFixed(0)} FPS / ${g.frameMs.toFixed(1)} ms / ${g.renderer.info.render.calls} calls / ${num(g.renderer.info.render.triangles)} tris`
-        : "",
-    );
-    const nextCp = isCourse(m) ? g.world.checkpoints[m.checkpoint] : null;
-    const cpDist = nextCp ? ` · ${nextCp.p.distanceTo(p.pos).toFixed(0)}m` : "";
+    text("perf", s.showFPS ? `${g.fps.toFixed(0)} FPS / ${g.frameMs.toFixed(1)} ms` : "");
     const stageInfo = g.world.stageZones?.[m.currentStage || 0];
     text(
       "hud-objective",
       stageInfo
-        ? `FASE ${(m.currentStage || 0) + 1}/${g.world.stageZones.length} · ${stageInfo.name} · VOLTAS ${m.loops || 0} · ENTRE NO PORTAL NO FINAL`
-        : isCourse(m)
-          ? `PORTAL ${Math.min(6, m.checkpoint + 1)}/6 · ${nextCp?.label || "CONCLUÍDO"}${cpDist} · ${m.time.toFixed(2)}s`
+        ? `FASE ${(m.currentStage || 0) + 1}/${g.world.stageZones.length} · ${stageInfo.name} · VOLTAS ${m.loops || 0}`
+        : isDef
+          ? `${p.team === "ct" ? "DEFENDA SITES A / B" : p.hasC4 ? "LEVE E PLANTE A C4 NO SITE A OU B" : "PROTEJA O PORTADOR DA C4"}`
           : m.mode === "training"
-          ? `TIROS ${m.stats.shots} · ACERTOS ${m.stats.hits} · HS ${m.stats.headshots} · PRECISÃO ${(m.stats.shots ? (100 * m.stats.hits) / m.stats.shots : 0).toFixed(0)}% · SEQUÊNCIA ${m.stats.streak} · REAÇÃO ${m.stats.reactionCount ? (m.stats.reactionSum / m.stats.reactionCount).toFixed(2) : "—"}s`
-          : m.mode === "deathmatch"
-            ? "DEATHMATCH FRENÉTICO · +15 HP E +2 BALAS POR KILL · RESPAWN RÁPIDO"
-            : m.mode === "sandbox"
-              ? "JOGO LIVRE · GRAPPLE TURBO 38M · MUNIÇÃO E VIDA INFINITA"
-              : "",
+            ? `TIROS ${m.stats.shots} · ACERTOS ${m.stats.hits} · HS ${m.stats.headshots}`
+            : "",
     );
-    if (m.mode === "survival") text("hud-objective",`ONDA ${m.wave} · ${g.bots.filter(b=>b.alive).length} INIMIGOS · +22 HP/KILL · DANO ${m.upgrades.damage.toFixed(1)}×`);
-    if (m.mode === "hunt") text("hud-objective",`CAÇADA · ${Math.ceil(m.huntLeft)}s RESTANTES · KILL +5s / HEADSHOT +4s / AÉREO +3s / FACA +6s`);
-    if (m.mode === "challenges") text("hud-objective",`${CHALLENGES[m.options.challenge].name} · ${m.challengeProgress}/${CHALLENGES[m.options.challenge].goal} · ${CHALLENGES[m.options.challenge].description}`);
+
     if (g.time - this.lastHud > 0.15) {
-      n.feed.innerHTML = g.feed
-        .filter((f) => g.time - f.at < 5)
-        .map((f) => `<div>${esc(f.text)}</div>`)
-        .join("");
-      if (g.input.held("scoreboard"))
-        n.scoreboard.innerHTML = `<div class="panel"><h3>${g.world.meta.name} / PLACAR LOCAL</h3><table><thead><tr><th>PLAYER</th><th>KILLS</th><th>DEATHS</th><th>K/D</th><th>SCORE</th></tr></thead><tbody>${[
-          ...g.actors,
-        ]
-          .sort((a, b) => b.kills - a.kills)
-          .map(
-            (a) =>
-              `<tr class="${a.isPlayer ? "accent" : ""}"><td>${esc(a.name)}</td><td>${a.kills}</td><td>${a.deaths}</td><td>${(a.kills / Math.max(1, a.deaths)).toFixed(2)}</td><td>${a.kills * 100}</td></tr>`,
-          )
-          .join("")}</tbody></table></div>`;
+      n.feed.innerHTML = g.feed.filter((f) => g.time - f.at < 5).map((f) => `<div>${esc(f.text)}</div>`).join("");
+      if (g.input.held("scoreboard")) {
+        if (isDef) {
+          const teamTable = (tm, title) => {
+            const list = g.actors.filter((a) => a.team === tm).sort((a, b) => b.kills - a.kills);
+            return `<div class="sb-team"><h4>${title} (${m.teamScore[tm]})</h4><table><thead><tr><th>JOGADOR</th><th>K</th><th>D</th><th>$</th><th>STATUS</th></tr></thead><tbody>${list
+              .map((a) => `<tr class="${a.isPlayer ? "accent" : ""}"><td>${esc(a.name)}</td><td>${a.kills}</td><td>${a.deaths}</td><td>$${num(a.money || 0)}</td><td>${a.alive ? (a.hasC4 ? "C4" : "VIVO") : "MORTO"}</td></tr>`)
+              .join("")}</tbody></table></div>`;
+          };
+          n.scoreboard.innerHTML = `<div class="panel sb-defusal"><h3>${g.world.meta.name} · ROUND ${m.round}</h3><div class="sb-cols">${teamTable("ct", "CONTRATERRORISTAS (CT)")}${teamTable("t", "TERRORISTAS (TR)")}</div></div>`;
+        } else {
+          n.scoreboard.innerHTML = `<div class="panel"><h3>${g.world.meta.name} / PLACAR</h3><table><thead><tr><th>PLAYER</th><th>KILLS</th><th>DEATHS</th><th>K/D</th></tr></thead><tbody>${[...g.actors]
+            .sort((a, b) => b.kills - a.kills)
+            .map((a) => `<tr class="${a.isPlayer ? "accent" : ""}"><td>${esc(a.name)}</td><td>${a.kills}</td><td>${a.deaths}</td><td>${(a.kills / Math.max(1, a.deaths)).toFixed(2)}</td></tr>`)
+            .join("")}</tbody></table></div>`;
+        }
+      }
       this.lastHud = g.time;
     }
     n.scoreboard.style.display = g.input.held("scoreboard") ? "grid" : "none";
     n["death-screen"].style.display = p.alive ? "none" : "grid";
     if (!p.alive) {
-      const d = g.deathInfo;
+      const d = g.deathInfo || { killer: g.world.meta.name, weapon: "—", distance: 0, zone: "torso" };
       text("death-map", g.world.meta.name);
       text("death-name", d.killer);
-      text("death-weapon", ["void","water","fall"].includes(d.zone) ? d.weapon : d.weapon + " / BOLT ACTION");
-      text("death-distance", ["void","water","fall"].includes(d.zone) ? "—" : d.distance.toFixed(1) + " m");
-      text(
-        "death-zone",
-        d.zone === "head"
-          ? "HEADSHOT"
-          : d.zone === "void"
-            ? "VOID"
-            : d.zone === "water"
-              ? "MAR"
-              : d.zone === "fall"
-                ? "QUEDA"
-                : "BODYSHOT",
-      );
-      text(
-        "death-state",
-        m.mode === "duel" ? "PRÓXIMA RODADA" : "RETORNO À ARENA",
-      );
-      text(
-        "respawn-count",
-        Math.max(0, m.mode === "duel" ? m.roundDelay : p.deathTimer).toFixed(
-          1,
-        ) + "s",
-      );
-      n["respawn-progress"].style.width =
-        100 * (1 - Math.max(0, p.deathTimer) / Math.max(0.2, rules.respawn)) + "%";
-      text(
-        "death-tip",
-        d.zone === "void"
-          ? "Você saiu da arena. Procure uma rota de retorno antes da borda desaparecer."
-          : d.zone === "water"
-            ? "O oceano é limite letal. Use as pontes, pads e o grapple para retornar."
-            : d.zone === "fall"
-              ? "Use glide para controlar quedas dentro da arena."
-              : d.distance > 30
-                ? "Quebre a linha de visão antes de reposicionar."
-                : "Combine dash e cobertura para negar o próximo tiro.",
-      );
+      text("death-weapon", d.weapon);
+      text("death-distance", ["void", "water", "fall", "bomb", "fire"].includes(d.zone) ? "—" : d.distance.toFixed(1) + " m");
+      text("death-zone", d.zone === "head" ? "HEADSHOT" : d.zone === "bomb" ? "EXPLOSÃO C4" : d.zone === "fire" ? "MOLOTOV" : "ABATE");
+      text("death-state", isDef ? "PRÓXIMO ROUND" : "RETORNO À ARENA");
+      text("respawn-count", isDef ? "AGUARDE" : Math.max(0, p.deathTimer).toFixed(1) + "s");
+      n["respawn-progress"].style.width = isDef ? "100%" : `${100 * (1 - Math.max(0, p.deathTimer) / Math.max(0.2, getModeRules(m.mode).respawn))}%`;
+      text("death-tip", isDef ? "Você volta no próximo round com sua equipe." : "Reposicione e use cobertura.");
     }
     n.tutorial.style.display = this.p.tutorial ? "none" : "block";
-    if (!this.p.tutorial)
-      n.tutorial.innerHTML = `<b>DOMINE O IMPULSO · ESC PARA DISPENSAR NO PAUSE</b> ${["forward", "sprint", "jump", "glide", "grapple", "dash", "quickSwap", "inspect", "scope", "fire"].map((a) => `<span><kbd>${key(this.p.keybinds[a])}</kbd> ${a.toUpperCase()}</span>`).join("")}<button id="skip-tutorial">DISPENSAR NO MENU DE PAUSA</button>`;
-    const skip = n.tutorial.querySelector("button");
-    if (skip)
-      skip.onclick = () => {
-        this.p.tutorial = true;
-        this.g.profile.save();
-      };
-    text(
-      "debug-info",
-      s.debug
-        ? `POS ${p.pos
-            .toArray()
-            .map((v) => v.toFixed(1))
-            .join(", ")} | VEL ${p.vel.length().toFixed(1)}
-${g.bots.map((b) => b.name + ":" + b.state).join(" / ")}`
-        : "",
-    );
+    if (!this.p.tutorial) {
+      n.tutorial.innerHTML = isDef
+        ? `<b>CONTROLES CS2</b> <span><kbd>WASD</kbd> MOVER</span><span><kbd>SHIFT</kbd> ANDAR</span><span><kbd>CTRL</kbd> AGACHAR</span><span><kbd>1-5</kbd> SLOTS</span><span><kbd>B</kbd> LOJA</span><span><kbd>E</kbd> PLANTAR / DESARMAR / PORTA</span><span><kbd>G</kbd> DROPAR</span><button id="skip-tutorial">FECHAR DICA</button>`
+        : `<b>DICA</b> <span><kbd>R</kbd> REINICIAR FASE</span><span><kbd>M</kbd> CHEATS/FLY</span><button id="skip-tutorial">FECHAR</button>`;
+      const skip = n.tutorial.querySelector("button");
+      if (skip) skip.onclick = () => { this.p.tutorial = true; this.g.profile.save(); };
+    }
+    text("debug-info", s.debug ? `POS ${p.pos.toArray().map((v) => v.toFixed(1)).join(", ")} | VEL ${p.vel.length().toFixed(1)}` : "");
   }
 }

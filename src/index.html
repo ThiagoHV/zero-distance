@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101c27" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self'; media-src 'self' blob:; object-src 'none'"
+      content="default-src 'self' blob:; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self'; media-src 'self' blob:; object-src 'none'"
     />
     <title>ZERO DISTANCE</title>
     <link rel="icon" href="assets/icons/mark.svg" />
@@ -17,6 +17,7 @@
     <div id="shade"></div>
     <main id="ui"><section class="page"><h1>ZERO DISTANCE</h1><p id="loading-message" role="status">Carregando a arena… Na primeira visita, aguarde o download do jogo.</p><noscript>Ative JavaScript para jogar.</noscript></section></main>
     <div id="hud" hidden></div>
+    <div id="buy-menu" hidden></div>
     <div id="cheat-menu" hidden></div>
     <div id="toast" role="status"></div>
     <input

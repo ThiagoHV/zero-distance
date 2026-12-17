@@ -1,6 +1,6 @@
 import { resolveKnifeId, resolveKnifeFinishId, SC_KNIFE_IDS } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { resolveGunFinishId } from "../weapons/guns/ScCsgoGunCatalog.js";
-import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES } from "../config.js";
+import { CONFIG, DEFAULT_SETTINGS, DEFAULT_BINDS, WEAPONS, KNIVES, resolveWeaponId } from "../config.js";
 import { rank } from "../ranking/RankSystem.js";
 import { MAP_IDS, resolveMapId } from "../world/MapCatalog.js";
 export const SAVE_KEY = "zero-distance.v1";
@@ -27,7 +27,7 @@ export const freshProfile = () => ({
   updatedAt: 0,
   settings: { ...DEFAULT_SETTINGS },
   keybinds: { ...DEFAULT_BINDS },
-  weapon: "ranger",
+  weapon: "ak47",
   skin: "default",
   gunSkins: {},
   knife: "tactical",
@@ -81,13 +81,14 @@ export function validateSave(x) {
       throw Error("Progresso inválido: " + k);
     d[k] = x[k];
   }
-  if (!Object.hasOwn(WEAPONS, x.weapon))
+  d.weapon = resolveWeaponId(x.weapon ?? "ak47");
+  if (!Object.hasOwn(WEAPONS, d.weapon))
     throw Error("Equipamento inválido.");
   d.knife = resolveKnifeId(x.knife ?? "tactical");
   if (!Object.hasOwn(KNIVES, d.knife)) throw Error("Faca inválida.");
   const rawGunSkins = x.gunSkins && typeof x.gunSkins === "object" && !Array.isArray(x.gunSkins) ? x.gunSkins : {};
   for (const wid of Object.keys(WEAPONS)) {
-    const candidate = rawGunSkins[wid] ?? (wid === x.weapon ? x.skin : undefined);
+    const candidate = rawGunSkins[wid] ?? (wid === d.weapon ? x.skin : undefined);
     const resolved = resolveGunFinishId(wid, candidate);
     if (resolved !== "default") d.gunSkins[wid] = resolved;
   }
@@ -158,8 +159,7 @@ export function validateSave(x) {
     }
   }
 
-  d.weapon = x.weapon;
-  d.skin = resolveGunFinishId(x.weapon, d.gunSkins[x.weapon] ?? x.skin);
+  d.skin = resolveGunFinishId(d.weapon, d.gunSkins[d.weapon] ?? x.skin);
   if (
     !x.settings ||
     !x.keybinds ||
@@ -212,8 +212,8 @@ export function validateSave(x) {
     if (k === "photoMode" && v === "KeyV" && legacySave && !used.has("KeyM") && !Object.values(x.keybinds).includes("KeyM")) {
       v = "KeyM";
     }
-    if (v == null && ["quickSwap", "inspect", "photoMode"].includes(k)) {
-      v = [DEFAULT_BINDS[k], "KeyM", "KeyP", "KeyB", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyG"].find(
+    if (v == null && ["quickSwap", "inspect", "photoMode", "use", "drop", "buy", "grapple", "dash"].includes(k)) {
+      v = [DEFAULT_BINDS[k], "KeyV", "KeyC", "KeyE", "KeyG", "KeyB", "KeyM", "KeyP", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyF", "KeyQ"].find(
         code => !used.has(code) && !Object.values(x.keybinds).includes(code)
       );
     }
@@ -264,7 +264,7 @@ export function validateSave(x) {
     d.records[k] = v;
   }
   for (const id of MAP_IDS) {
-    const fallback = id === "skybreak" ? d.records.movement : 0;
+    const fallback = id === "de_dust2" ? d.records.movement : 0;
     const v = x.records?.movementByMap?.[id] ?? fallback;
     if (!Number.isFinite(v) || v < 0) throw Error("Recorde de mapa inválido.");
     d.records.movementByMap[id] = v;

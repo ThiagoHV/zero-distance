@@ -306,6 +306,37 @@ export function attachRealCsMap(w, id, preloaded = null) {
               positions[p3 + 1] = 36.0;
             }
           }
+          // Stage 7 floating blocks -> extend bottom down to floor (Y=87.78) to become solid pillars
+          // and shorten the protruding Stage 7 right curb arm (X:-23.47..-22.56, Z:-85.65..-80.16) by half.
+          const p2 = v * 2;
+          if (
+            si === 3 &&
+            x >= -28.1 &&
+            x <= -24.3 &&
+            y >= 91.95 &&
+            y <= 92.15 &&
+            ((z >= -72.0 && z <= -70.65) || (z >= -76.85 && z <= -75.55) || (z >= -81.75 && z <= -80.42))
+          ) {
+            positions[p3 + 1] = 87.78;
+            uvs[p2 + 1] -= 3.5;
+          } else if (
+            (si === 3 || si === 25) &&
+            x >= -23.52 &&
+            x <= -22.51 &&
+            y >= 87.74 &&
+            y <= 88.43 &&
+            z >= -82.85 &&
+            z <= -80.05
+          ) {
+            positions[p3 + 2] = -82.905;
+            if (si === 25) {
+              uvs[p2 + 1] -= 1.124;
+            } else if (Math.abs(x + 23.47) < 0.05 && Math.abs(uvs[p2] - -65.75) < 0.1) {
+              uvs[p2] -= 2.25;
+            } else if (Math.abs(x + 22.56) < 0.05 && Math.abs(uvs[p2] - 65.75) < 0.1) {
+              uvs[p2] += 2.25;
+            }
+          }
         }
       }
 
@@ -392,15 +423,23 @@ export function attachRealCsMap(w, id, preloaded = null) {
           activeIndexCount = kept.length;
         }
       }
-      if (id === "bhop_badges" && (si === 3 || si === 19)) {
-        // Remove Stage 6's small yellow cube (X:-103.63..-102.41, Y:24.38..25.60, Z:-168.25..-167.03)
+      if (id === "bhop_badges" && (si === 3 || si === 8 || si === 19 || si === 24)) {
+        // 1) Remove Stage 6 lower & upper small yellow cubes
+        // 2) Remove the 2 upside-down ceiling pillars above Stage 6 Floor 2 (X:-146.3..-139.6, Y:6.1..17.1)
+        // 3) Remove bottom caps of Stage 7's 3 elevated blocks now extended into floor pillars
         const kept = [];
         for (let i = 0; i + 2 < activeIndexCount; i += 3) {
           const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
           const cx = (positions[a] + positions[b] + positions[c]) / 3;
           const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
           const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
-          if (cx >= -103.85 && cx <= -102.20 && cy >= 24.42 && cy <= 25.80 && cz >= -168.45 && cz <= -166.85) {
+          const isS6Yellow1 = (si === 3 || si === 19) && cx >= -103.85 && cx <= -102.20 && cy >= 24.42 && cy <= 25.80 && cz >= -168.45 && cz <= -166.85;
+          const isS6Yellow2 =
+            ((si === 19 && cy >= -0.2 && cy <= 0.2) || (si === 3 && cy >= -1.15 && cy <= 0.1)) &&
+            cx >= -195.3 && cx <= -193.6 && cz >= -177.6 && cz <= -176.0;
+          const isS6CeilPillars = (si === 3 || si === 8) && cx >= -146.5 && cx <= -139.4 && cy >= 5.9 && cy <= 17.2 && cz >= -175.2 && cz <= -169.3;
+          const isS7PillarBottom = (si === 8 || si === 24) && cx >= -28.1 && cx <= -24.3 && cy >= 91.95 && cy <= 92.15 && cz >= -81.8 && cz <= -70.6;
+          if (isS6Yellow1 || isS6Yellow2 || isS6CeilPillars || isS7PillarBottom) {
             continue;
           }
           kept.push(indices[i], indices[i + 1], indices[i + 2]);
@@ -947,6 +986,26 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const s18RampCol = new T.BufferGeometry();
       s18RampCol.setAttribute("position", s18RampGeo.getAttribute("position").clone());
       collisionGeos.push(s18RampCol);
+    }
+
+    if (id === "bhop_badges") {
+      // Stage 7 floor squares between the 3 extended pillars (using the same dev/reflectivity_70b pillar material)
+      const pillarMat = w.surfaces[3]?.material || new T.MeshLambertMaterial({ color: 0x9aa0a6 });
+      for (const [z0, z1] of [
+        [-75.29, -72.24],
+        [-80.16, -77.11],
+      ]) {
+        const sqGeo = makeWorldBoxGeo(-27.74, -24.69, 87.78, 87.82, z0, z1, 1 / 1.2192);
+        const sqMesh = new T.Mesh(sqGeo, pillarMat);
+        sqMesh.frustumCulled = true;
+        mapGroup.add(sqMesh);
+        w.surfaces.push(sqMesh);
+        const sqNonIdx = sqGeo.toNonIndexed();
+        const sqCol = new T.BufferGeometry();
+        sqCol.setAttribute("position", sqNonIdx.getAttribute("position").clone());
+        sqNonIdx.dispose();
+        collisionGeos.push(sqCol);
+      }
     }
 
     if (id === "bhop_fury") {
@@ -2137,6 +2196,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         maxZ: -170.39,
         gravityMult: 0.3,
         duration: 10.0,
+      });
+      // Stage 6 lower blue floor pad ONLY (X:-181.66..-178.00, Y:-1.22, Z:-174.35..-170.69): temporary 0.3x low-gravity boost for 3s
+      w.csGravityPads.push({
+        id: "bhop_badges_s6_floor2_lowgrav",
+        minX: -181.95,
+        maxX: -177.7,
+        minY: -1.45,
+        maxY: -0.15,
+        minZ: -174.65,
+        maxZ: -170.4,
+        gravityMult: 0.3,
+        duration: 3.0,
       });
       // Stage 13 final ramp (Z=-156.7, Y=-8.1) -> clear the +6.3m high lip at Z=-150.57 into the END portal
       addBoostPortal({

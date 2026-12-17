@@ -453,6 +453,36 @@ test("All 13 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         world.csGravityPads?.some((gp) => gp.gravityMult === 0.3 && gp.duration === 10 && gp.minX < -114 && gp.maxX > -117 && gp.minZ < -171 && gp.maxZ > -174),
         "bhop_badges Stage 6 blue platform must register 0.3x gravity pad for 10s",
       );
+      const s6Floor2YellowHit = world.physics.raycast(new Vector3(-194.46, 2.0, -176.78), new Vector3(0, -1, 0), 5);
+      assert.ok(
+        s6Floor2YellowHit && Math.abs(s6Floor2YellowHit.point.y - -1.22) < 0.1,
+        `bhop_badges Stage 6 Floor 2 yellow cube must be removed down to platform (Y=-1.22), got y=${s6Floor2YellowHit?.point.y}`,
+      );
+      assert.ok(
+        !world.physics.raycast(new Vector3(-145.0, 2.0, -170.7), new Vector3(0, 1, 0), 10.0) &&
+          !world.physics.raycast(new Vector3(-140.8, 2.0, -173.7), new Vector3(0, 1, 0), 10.0),
+        "bhop_badges Stage 6 Floor 2 ceiling pillars must be removed",
+      );
+      assert.ok(
+        world.csGravityPads?.some((gp) => gp.gravityMult === 0.3 && gp.duration === 3 && gp.minX < -178 && gp.maxX > -181 && gp.maxY < 0),
+        "bhop_badges Stage 6 Floor 2 blue pad ONLY must register 0.3x gravity pad for 3s",
+      );
+      assert.ok(
+        !world.csGravityPads?.some((gp) => -128.6 >= gp.minX && -128.6 <= gp.maxX && 1.22 >= gp.minY && 1.22 <= gp.maxY),
+        "bhop_badges Stage 6 Floor 2 right blue cube must NOT trigger gravity boost",
+      );
+      for (const pz of [-71.3, -76.2, -81.1]) {
+        const pillarWall = world.physics.raycast(new Vector3(-22.5, 90.0, pz), new Vector3(-1, 0, 0), 3.0);
+        assert.ok(pillarWall && pillarWall.point.x < -24.0, `bhop_badges Stage 7 block at Z=${pz} must extend down into a floor pillar`);
+      }
+      for (const sqz of [-73.76, -78.64]) {
+        const sqHit = world.physics.raycast(new Vector3(-26.2, 89.0, sqz), new Vector3(0, -1, 0), 2.0);
+        assert.ok(sqHit && Math.abs(sqHit.point.y - 87.82) < 0.05, `bhop_badges Stage 7 floor square at Z=${sqz} must exist`);
+      }
+      assert.ok(
+        !world.physics.raycast(new Vector3(-23.0, 88.1, -80.8), new Vector3(0, -1, 0), 0.25),
+        "bhop_badges Stage 7 right curb arm must be shortened past Z=-82.9",
+      );
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

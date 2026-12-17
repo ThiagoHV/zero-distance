@@ -61,6 +61,8 @@ export class Player {
     this.spawnProtection = 1.5;
     this.padCD = 0;
     this.voidTime = 0;
+    this.tempGravityMult = 1;
+    this.tempGravityTimer = 0;
     this.gliding = false;
     this.ads = false;
     this.deathTimer = 0;
@@ -531,6 +533,33 @@ export class Player {
       }
     }
 
+    if (this.tempGravityTimer > 0) {
+      this.tempGravityTimer = Math.max(0, this.tempGravityTimer - dt);
+      if (this.tempGravityTimer === 0) this.tempGravityMult = 1;
+    }
+    if (g.world?.csGravityPads?.length) {
+      const pMinX = this.pos.x - this.radius,
+        pMaxX = this.pos.x + this.radius;
+      const pMinZ = this.pos.z - this.radius,
+        pMaxZ = this.pos.z + this.radius;
+      for (const gp of g.world.csGravityPads) {
+        if (
+          pMaxX >= gp.minX &&
+          pMinX <= gp.maxX &&
+          this.pos.y >= gp.minY &&
+          this.pos.y <= gp.maxY &&
+          pMaxZ >= gp.minZ &&
+          pMinZ <= gp.maxZ
+        ) {
+          if (this.tempGravityTimer <= 0) {
+            g.audio.play("dash", 0.38);
+          }
+          this.tempGravityMult = gp.gravityMult;
+          this.tempGravityTimer = gp.duration;
+        }
+      }
+    }
+
     this.gliding =
       !modeRules.noGlide &&
       i.held("glide") &&
@@ -538,10 +567,12 @@ export class Player {
       this.vel.y < 0 &&
       !g.world.isVoidFall(this.pos);
     const baseGravity = isRealCs ? 15.24 : C.GRAVITY;
+    const activeTempGrav = this.tempGravityTimer > 0 ? this.tempGravityMult : 1;
     const effGravity =
       (this.gliding ? C.GLIDE_GRAVITY : baseGravity) *
       (g.match?.options.modifier === "lowGravity" ? 0.5 : 1) *
-      gravMult;
+      gravMult *
+      activeTempGrav;
 
     // Source Engine exact midpoint gravity (StartGravity -> Move -> FinishGravity)
     this.vel.y -= effGravity * 0.5 * dt;
@@ -647,6 +678,8 @@ export class Player {
             this.onSurfSlope = false;
             this.crouching = false;
             this._lastPushIdx = -1;
+            this.tempGravityTimer = 0;
+            this.tempGravityMult = 1;
           } else {
             const cpIdx = Math.max(0, (g.match.checkpoint || 0) - 1);
             const back = g.match.checkpoint > 0 && g.world.checkpoints?.[cpIdx]

@@ -155,6 +155,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
   w.csMiniCheckpoints = [];
   w.csStages = [];
   w.csPushes = [];
+  w.csGravityPads = [];
   w.csRandomGroups = [];
   w.teleporters = [];
   w.stageZones = [];
@@ -364,6 +365,24 @@ export function attachRealCsMap(w, id, preloaded = null) {
           kept.push(indices[i], indices[i + 1], indices[i + 2]);
         }
         if (kept.length !== iCount) {
+          indices.set(kept);
+          activeIndexCount = kept.length;
+        }
+      }
+      if (id === "bhop_badges" && (si === 3 || si === 19)) {
+        // Remove Stage 6's small yellow cube (X:-103.63..-102.41, Y:24.38..25.60, Z:-168.25..-167.03)
+        const kept = [];
+        for (let i = 0; i + 2 < activeIndexCount; i += 3) {
+          const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+          const cx = (positions[a] + positions[b] + positions[c]) / 3;
+          const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
+          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          if (cx >= -103.85 && cx <= -102.20 && cy >= 24.42 && cy <= 25.80 && cz >= -168.45 && cz <= -166.85) {
+            continue;
+          }
+          kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        }
+        if (kept.length !== activeIndexCount) {
           indices.set(kept);
           activeIndexCount = kept.length;
         }
@@ -1501,6 +1520,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
     } else if (id === "bhop_badges") {
+      // Stage 6 blue platform (X:-117.65..-114.0, Y:24.38, Z:-174.35..-170.69): temporary 0.3x low-gravity boost for 5s
+      w.csGravityPads.push({
+        id: "bhop_badges_s6_lowgrav",
+        minX: -117.95,
+        maxX: -113.7,
+        minY: 24.2,
+        maxY: 25.4,
+        minZ: -174.65,
+        maxZ: -170.39,
+        gravityMult: 0.3,
+        duration: 5.0,
+      });
       // Stage 13 final ramp (Z=-156.7, Y=-8.1) -> clear the +6.3m high lip at Z=-150.57 into the END portal
       addBoostPortal({
         minX: -27.5, maxX: -19.0, minY: -10.5, maxY: -1.5, minZ: -157.0, maxZ: -150.8,

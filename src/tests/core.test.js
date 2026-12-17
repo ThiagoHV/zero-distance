@@ -444,6 +444,15 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         s5FloorBlockHit && Math.abs(s5FloorBlockHit.point.y - 26.21) < 0.08 && s5FloorBlockHit.normal.y > 0.9,
         `bhop_badges Stage 5 moved green-neon block must be solid upward on floor (Y=26.21), got y=${s5FloorBlockHit?.point.y}`,
       );
+      const s6YellowCubeHit = world.physics.raycast(new Vector3(-103.02, 27.0, -167.64), new Vector3(0, -1, 0), 5);
+      assert.ok(
+        s6YellowCubeHit && Math.abs(s6YellowCubeHit.point.y - 24.38) < 0.1,
+        `bhop_badges Stage 6 yellow cube must be removed down to beige platform (Y=24.38), got y=${s6YellowCubeHit?.point.y}`,
+      );
+      assert.ok(
+        world.csGravityPads?.some((gp) => gp.gravityMult === 0.3 && gp.duration === 5 && gp.minX < -114 && gp.maxX > -117 && gp.minZ < -171 && gp.maxZ > -174),
+        "bhop_badges Stage 6 blue platform must register 0.3x gravity pad for 5s",
+      );
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

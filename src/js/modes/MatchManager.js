@@ -133,6 +133,8 @@ export class MatchManager {
             p.coyote = 0;
             p.jumpBuffer = 0;
             p._lastPushIdx = -1;
+            p.tempGravityTimer = 0;
+            p.tempGravityMult = 1;
             p.anchor = null;
             p.grappleState = "idle";
             p.voidTime = 0;

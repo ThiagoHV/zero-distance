@@ -182,10 +182,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
       id === "bhop_crash_egypt" && hasDoc
         ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_sand1.png")}`, { repeat: true, srgb: true })
         : null;
-    const egyptDarkSandTex =
-      id === "bhop_crash_egypt" && hasDoc
-        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_sand3.png")}`, { repeat: true, srgb: true })
-        : null;
     const egyptLotusTex =
       id === "bhop_crash_egypt" && hasDoc
         ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_bhop3.png")}`, { repeat: true, srgb: true })
@@ -436,16 +432,27 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
       if (id === "bhop_crash_egypt") {
         const mn = String(surf.material || "").toLowerCase();
-        // Exclude the floating red rectangle AND its brown border trim (Foto 1) under PUSH 8 (-77.4..-73.8, -7.6..-5.7, -201.6..-195.8)
-        if (!mn.includes("cs_italy/black")) {
+        // Exclude ONLY the protruding red platform top (plat5/plat6) and its 3 pit1 side trim faces
+        // under PUSH 8 (Foto 1), keeping border2 & pit1's Z=-196.29 pit wall intact (no sky hole/floating rim).
+        if (mn.includes("egypt/plat5") || mn.includes("egypt/plat6") || mn.includes("egypt/pit1")) {
+          const isPit1 = mn.includes("egypt/pit1");
           const kept = [];
           for (let i = 0; i + 2 < activeIndexCount; i += 3) {
             const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
-            const cx = (positions[a] + positions[b] + positions[c]) / 3;
-            const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
-            const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
-            if (cx >= -77.4 && cx <= -73.8 && cy >= -7.6 && cy <= -5.7 && cz >= -201.6 && cz <= -195.8) {
-              continue;
+            const ax = positions[a], ay = positions[a + 1], az = positions[a + 2];
+            const bx = positions[b], by = positions[b + 1], bz = positions[b + 2];
+            const vx = positions[c], vy = positions[c + 1], vz = positions[c + 2];
+            if (isPit1) {
+              const allInTrim =
+                ax >= -76.85 && ax <= -74.33 && bx >= -76.85 && bx <= -74.33 && vx >= -76.85 && vx <= -74.33 &&
+                ay >= -7.96 && ay <= -7.28 && by >= -7.96 && by <= -7.28 && vy >= -7.96 && vy <= -7.28 &&
+                az >= -201.22 && az <= -196.25 && bz >= -201.22 && bz <= -196.25 && vz >= -201.22 && vz <= -196.25;
+              if (allInTrim) continue;
+            } else {
+              const cx = (ax + bx + vx) / 3, cy = (ay + by + vy) / 3, cz = (az + bz + vz) / 3;
+              if (cx >= -77.0 && cx <= -74.2 && cy >= -7.5 && cy <= -7.1 && cz >= -201.4 && cz <= -196.1) {
+                continue;
+              }
             }
             kept.push(indices[i], indices[i + 1], indices[i + 2]);
           }
@@ -454,31 +461,47 @@ export function attachRealCsMap(w, id, preloaded = null) {
             activeIndexCount = kept.length;
           }
         }
-        // Split canyon sand1 strips (Fotos 2, 3, 4: X:105..215, Z:-298..-245) into dark canyon sand3 visuals
+        // Split canyon sand1 strips surrounded by sand3 into matching cool dark grey-brown sand (Fotos 2, 3, 4)
         if (mn.includes("egypt/sand1")) {
           const kept = [];
           const darkIdx = [];
+          const inDarkCanyon = (cx, cy, cz) =>
+            (cx >= 115 && cx <= 178 && cy >= 10.0 && cy <= 14.5 && cz >= -288 && cz <= -255) || // NW canyon (Foto 2)
+            (cx >= 180 && cx <= 208 && cy >= -11.5 && cy <= -6.5 && cz >= -120 && cz <= -106) || // Credits doorway canyon (Fotos 3, 4)
+            (cx >= 265 && cx <= 295 && cy >= 6.5 && cy <= 11.5 && cz >= -255 && cz <= -118) || // NE lower canyon
+            (cx >= -155 && cx <= -130 && cy >= -1.0 && cy <= 4.0 && cz >= -118 && cz <= -88); // SW canyon
           for (let i = 0; i + 2 < activeIndexCount; i += 3) {
             const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
             const cx = (positions[a] + positions[b] + positions[c]) / 3;
+            const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
             const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
-            if (cx >= 105 && cx <= 215 && cz >= -298 && cz <= -245) {
+            if (inDarkCanyon(cx, cy, cz)) {
               darkIdx.push(indices[i], indices[i + 1], indices[i + 2]);
             } else {
               kept.push(indices[i], indices[i + 1], indices[i + 2]);
             }
           }
           if (darkIdx.length) {
+            const dNormals = new Float32Array(normals);
+            const len = Math.hypot(0.35, -0.78, 0.52);
+            const nx = 0.35 / len, ny = -0.78 / len, nz = 0.52 / len;
+            for (let k = 0; k < darkIdx.length; k++) {
+              const p3 = darkIdx[k] * 3;
+              dNormals[p3] = nx;
+              dNormals[p3 + 1] = ny;
+              dNormals[p3 + 2] = nz;
+            }
             const dGeo = new T.BufferGeometry();
             dGeo.setAttribute("position", new T.BufferAttribute(positions, 3));
-            dGeo.setAttribute("normal", new T.BufferAttribute(normals, 3));
+            dGeo.setAttribute("normal", new T.BufferAttribute(dNormals, 3));
             dGeo.setAttribute("uv", new T.BufferAttribute(uvs, 2));
             dGeo.setIndex(darkIdx);
+            const dColColor = new T.Color(0.5442 * 0.88, 0.3984 * 0.84, 0.3075 * 0.81);
             const dMat = new T.MeshLambertMaterial({
-              color: new T.Color(0x6e5642),
-              map: egyptDarkSandTex || null,
-              emissive: new T.Color(0x16110c),
-              emissiveMap: egyptDarkSandTex || null,
+              color: dColColor,
+              map: egyptSandTex || null,
+              emissive: dColColor.clone().multiplyScalar(0.14),
+              emissiveMap: egyptSandTex || null,
             });
             const dMesh = new T.Mesh(dGeo, dMat);
             dMesh.frustumCulled = true;

@@ -450,8 +450,8 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         `bhop_badges Stage 6 yellow cube must be removed down to beige platform (Y=24.38), got y=${s6YellowCubeHit?.point.y}`,
       );
       assert.ok(
-        world.csGravityPads?.some((gp) => gp.gravityMult === 0.3 && gp.duration === 5 && gp.minX < -114 && gp.maxX > -117 && gp.minZ < -171 && gp.maxZ > -174),
-        "bhop_badges Stage 6 blue platform must register 0.3x gravity pad for 5s",
+        world.csGravityPads?.some((gp) => gp.gravityMult === 0.3 && gp.duration === 10 && gp.minX < -114 && gp.maxX > -117 && gp.minZ < -171 && gp.maxZ > -174),
+        "bhop_badges Stage 6 blue platform must register 0.3x gravity pad for 10s",
       );
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)

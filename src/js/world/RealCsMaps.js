@@ -1605,7 +1605,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
     } else if (id === "bhop_badges") {
-      // Stage 6 blue platform (X:-117.65..-114.0, Y:24.38, Z:-174.35..-170.69): temporary 0.3x low-gravity boost for 5s
+      // Stage 6 blue platform (X:-117.65..-114.0, Y:24.38, Z:-174.35..-170.69): temporary 0.3x low-gravity boost for 10s
       w.csGravityPads.push({
         id: "bhop_badges_s6_lowgrav",
         minX: -117.95,
@@ -1615,7 +1615,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         minZ: -174.65,
         maxZ: -170.39,
         gravityMult: 0.3,
-        duration: 5.0,
+        duration: 10.0,
       });
       // Stage 13 final ramp (Z=-156.7, Y=-8.1) -> clear the +6.3m high lip at Z=-150.57 into the END portal
       addBoostPortal({

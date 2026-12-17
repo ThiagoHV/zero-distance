@@ -114,12 +114,6 @@ const PREVIEWS = {
     <rect x="236" y="76" width="56" height="14" fill="#1b3b36" stroke="#52f7b8" stroke-width="2.5"/>
     <circle cx="160" cy="52" r="18" fill="#b88cff" fill-opacity="0.22" stroke="#b88cff" stroke-width="3"/>
   `),
-  bhop_badges_mini: () => wrapSvg("#050a17", "#18335c", "#5ef2df", `
-    <rect x="36" y="130" width="46" height="14" fill="#102942" stroke="#5ef2df" stroke-width="2.5"/>
-    <rect x="102" y="110" width="46" height="14" fill="#102942" stroke="#00e5ff" stroke-width="2.5"/>
-    <rect x="168" y="90" width="46" height="14" fill="#102942" stroke="#52f7b8" stroke-width="2.5"/>
-    <rect x="234" y="70" width="46" height="14" fill="#102942" stroke="#dfff77" stroke-width="2.5"/>
-  `),
   bhop_fury: () => wrapSvg("#170a14", "#5c2b3d", "#ff7854", `
     <rect x="24" y="134" width="60" height="14" fill="#3b1822" stroke="#ff7854" stroke-width="2.5"/>
     <rect x="104" y="112" width="60" height="14" fill="#4a1e26" stroke="#ffa63d" stroke-width="2.5"/>

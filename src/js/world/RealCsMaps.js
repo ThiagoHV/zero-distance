@@ -16,7 +16,6 @@ export const REAL_CS_SURF_IDS = Object.freeze([
 export const REAL_CS_BHOP_IDS = Object.freeze([
   "bhop_eazy",
   "bhop_badges",
-  "bhop_badges_mini",
   "bhop_fury",
   "bhop_eazy_v2",
   "bhop_crash_egypt",
@@ -37,7 +36,6 @@ export const REAL_CS_STAGE_COUNTS = Object.freeze({
   surf_intro: 8,
   bhop_eazy: 4,
   bhop_badges: 13,
-  bhop_badges_mini: 15,
   bhop_fury: 12,
   bhop_eazy_v2: 5,
   bhop_crash_egypt: 32,
@@ -1217,48 +1215,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
     }
     stages.sort((a, b) => a.number - b.number);
     // Maps without explicit STAGE zones:
-    // - bhop_badges_mini: use the curated 14 sequential forward TELEPORT rooms (FASE 2..15) reaching END,
-    //   ignoring same-room door resets, fail-to-spawn teleports, and side loops.
-    // - bhop_fury: fall back to unique progressive checkpoints.
+    // - bhop_crash_egypt: curated ordered checkpoints from START -> END.
+    // - bhop_fury / others: fall back to unique progressive checkpoints.
     if (stages.length <= 1) {
-      if (id === "bhop_badges_mini") {
-        // Ordered strictly from START (Room 1) -> FASE 15 (Room 15) -> END
-        const forwardDests = [
-          [78.03, 276.76, 50.6],
-          [98.76, 276.76, 49.38],
-          [123.14, 287.12, 49.38],
-          [151.18, 285.29, 7.92],
-          [164.59, 231.04, 9.75],
-          [202.39, 232.26, 86.56],
-          [24.38, 213.36, 131.06],
-          [203.0, 112.4, 208.48],
-          [64.62, 54.79, 195.07],
-          [37.8, 129.73, 124.36],
-          [82.91, 154.46, 299.92],
-          [160.93, 76.12, 279.2],
-          [253.59, 45.64, 236.52],
-          [291.39, 45.64, 233.48],
-        ];
-        const tpZones = rawZones
-          .filter((z) => z.kind === "TELEPORT" && !z.finish && z.destination)
-          .map((z) => ({
-            dest: verifyDest(toVec(z.destination, 0.08)),
-            yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
-          }));
-        for (const target of forwardDests) {
-          const tv = new T.Vector3(target[0], target[1], target[2]);
-          const match = tpZones.find((c) => c.dest.distanceTo(tv) < 1.5);
-          if (!match) continue;
-          const num = stages.length + 1;
-          stages.push({
-            number: num,
-            name: `FASE ${num}`,
-            box: null,
-            dest: match.dest,
-            yaw: match.yaw,
-          });
-        }
-      } else if (id === "bhop_crash_egypt") {
+      if (id === "bhop_crash_egypt") {
         // Ordered course checkpoints from START -> END so level selection, progress saving,
         // and checkpoint arrival boxes follow the real map progression (and exclude side training rooms).
         const forwardDests = [
@@ -1382,21 +1342,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ) {
           box.minY += 8.0;
           box.maxY += 8.0;
-        }
-        // bhop_badges_mini Stage 11 (3-layer black/beige room X:21.9..53.6, Z:108.5..140.2):
-        // clamp the oversized bottom-pit RESPAWN volume (Y:103.6..128.9) to only catch falls on the
-        // bottom white floor (maxY=105.6) so players jumping on the middle beige layer (Y=116.4) don't die in mid-air.
-        if (
-          id === "bhop_badges_mini" &&
-          z.kind === "RESPAWN" &&
-          box.minX >= 20.0 &&
-          box.maxX <= 55.0 &&
-          box.minZ >= 106.0 &&
-          box.maxZ <= 142.0 &&
-          box.minY <= 105.0 &&
-          box.maxY >= 120.0
-        ) {
-          box.maxY = 105.6;
         }
         // Center surf_life_of_duck Stage 4 exit teleport box (Z:-248.11..-244.45 -> -235.91..-232.25)
         // with the ramp line and inflate slightly around the cube so touching any face or top enters Stage 5.

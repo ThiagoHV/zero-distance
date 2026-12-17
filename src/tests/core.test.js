@@ -44,10 +44,10 @@ test("Default mode is 5v5 Bomb Defusal MR12 on de_dust2", () => {
   assert.equal(opts.score, 13);
 });
 
-test("All 19 maps (6 CS2 Bomb Defusal + 13 Surf/Bhop) have themes and SVG previews", () => {
+test("All 18 maps (6 CS2 Bomb Defusal + 12 Surf/Bhop) have themes and SVG previews", () => {
   assert.equal(DEFUSAL_MAP_IDS.length, 6);
-  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 13);
-  assert.equal(MAP_IDS.length, 19);
+  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 12);
+  assert.equal(MAP_IDS.length, 18);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
@@ -254,9 +254,9 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(normalizeUserKey("Thiago HV!"), "thiago_hv");
 });
 
-test("All 13 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
+test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
   const csBase = path.join(SRC, "assets", "cs_maps");
-  assert.equal(REAL_CS_MAP_IDS.length, 13);
+  assert.equal(REAL_CS_MAP_IDS.length, 12);
   for (const id of REAL_CS_MAP_IDS) {
     const dir = path.join(csBase, id);
     const jsonPath = path.join(dir, `${id}.json`);
@@ -492,15 +492,6 @@ test("All 13 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         const below = world.physics.raycast(cp.dest.clone().add(new Vector3(0, 0.4, 0)), new Vector3(0, -1, 0), 5);
         assert.ok(below && below.normal.y > 0.8 && cp.dest.y > below.point.y + 0.05, `${cp.id} dest must stand cleanly on top of solid white platform`);
       }
-    } else if (id === "bhop_badges_mini") {
-      assert.equal(world.csStages.length, 15, "bhop_badges_mini must expose 15 curated forward stages");
-      const midLayerKill = world.csTeleports.find((tp) =>
-        tp.isRespawnZone &&
-        37.8 >= tp.minX && 37.8 <= tp.maxX &&
-        117.5 >= tp.minY && 117.5 <= tp.maxY &&
-        124.36 >= tp.minZ && 124.36 <= tp.maxZ,
-      );
-      assert.ok(!midLayerKill, "bhop_badges_mini 3-layer room middle layer (Y=116.4..119.8) must not overlap respawn trigger");
     } else if (id === "bhop_fury") {
       assert.ok(world.csStages[3]?.box && world.csStages[4]?.box, "bhop_fury Stages 4 and 5 must have arrival checkpoint boxes");
       const s3JumpBug = world.csTeleports.some((tp) =>

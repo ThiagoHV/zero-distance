@@ -243,7 +243,8 @@ export class Player {
       const front = (i.held("forward") ? 1 : 0) - (i.held("back") ? 1 : 0);
       const side = (i.held("right") ? 1 : 0) - (i.held("left") ? 1 : 0);
       const vert = (i.held("jump") ? 1 : 0) - (i.held("glide") ? 1 : 0);
-      const flySpeed = (g.world?.isRealCsCourse ? 20 : 12) * (i.held("sprint") ? 2.4 : 1.0);
+      const flyMult = g.cheats?.flySpeed ?? 1;
+      const flySpeed = (g.world?.isRealCsCourse ? 20 : 12) * flyMult * (i.held("sprint") ? 2.4 : 1.0);
       if (front || side || vert) {
         g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
         g.camera.getWorldDirection(this.pull).normalize();
@@ -308,12 +309,16 @@ export class Player {
       ? 1.22 - this.crouchBlend * 0.34
       : 1.6;
 
+    const speedMult = g.cheats?.speed ?? 1;
+    const jumpMult = g.cheats?.jump ?? 1;
+    const gravMult = g.cheats?.gravity ?? 1;
     const normalSpeed =
       (i.held("sprint") && !this.ads ? C.SPRINT_SPEED : C.PLAYER_SPEED) *
       (g.weapon.melee ? 1.2 : WEAPONS[g.profile.data.weapon].mobility) *
       (g.match?.upgrades?.speed || 1) *
+      speedMult *
       (this.ads ? 0.6 : 1);
-    const csBaseSpeed = (g.weapon.melee ? 5.05 : 4.85) * (i.held("sprint") ? 1.08 : 1.0);
+    const csBaseSpeed = (g.weapon.melee ? 5.05 : 4.85) * speedMult * (i.held("sprint") ? 1.08 : 1.0);
     const moveSpeed = isRealCs
       ? csBaseSpeed * (this.crouching && this.grounded ? 0.55 : 1.0)
       : normalSpeed;
@@ -380,7 +385,7 @@ export class Player {
     }
 
     if (willJump) {
-      this.vel.y = isRealCs ? 5.86 : C.JUMP_FORCE;
+      this.vel.y = (isRealCs ? 5.86 : C.JUMP_FORCE) * jumpMult;
       if (isBhopNow && hasWish) {
         const curH = Math.hypot(this.vel.x, this.vel.z);
         const cap = isRealCs ? 24 : 18;
@@ -400,13 +405,13 @@ export class Player {
     }
 
     const horizontal = Math.hypot(this.vel.x, this.vel.z);
-    const maxSpeed = isRealCs
+    const maxSpeed = (isRealCs
       ? 68
       : airStrafeNow
         ? 44
         : this.anchor || g.time < this.momentumUntil || this.dashTime > 0
           ? 38
-          : 28;
+          : 28) * Math.max(1, speedMult);
     if (horizontal > maxSpeed) {
       this.vel.x *= maxSpeed / horizontal;
       this.vel.z *= maxSpeed / horizontal;
@@ -499,7 +504,8 @@ export class Player {
     const baseGravity = isRealCs ? 15.24 : C.GRAVITY;
     const effGravity =
       (this.gliding ? C.GLIDE_GRAVITY : baseGravity) *
-      (g.match?.options.modifier === "lowGravity" ? 0.5 : 1);
+      (g.match?.options.modifier === "lowGravity" ? 0.5 : 1) *
+      gravMult;
 
     // Source Engine exact midpoint gravity (StartGravity -> Move -> FinishGravity)
     this.vel.y -= effGravity * 0.5 * dt;

@@ -19,7 +19,8 @@ export class Input {
       }
       if (
         document.pointerLockElement === canvas ||
-        code === profile.data.keybinds.pause
+        code === profile.data.keybinds.pause ||
+        code === profile.data.keybinds.photoMode
       ) {
         if (on && !this.down.has(code)) this.pressed.add(code);
         on ? this.down.add(code) : this.down.delete(code);

@@ -110,6 +110,8 @@ void main(){
     this.running = false;
     this.paused = false;
     this.photoMode = false;
+    this.cheatMenuOpen = false;
+    this.cheats = { speed: 1, jump: 1, flySpeed: 1, gravity: 1, cleanHud: false };
     this._preFlyState = null;
     this.fx = [];
     this.feed = [];
@@ -160,9 +162,15 @@ void main(){
         !document.pointerLockElement &&
         this.running &&
         !this.paused &&
-        !this.match.ended
+        !this.match.ended &&
+        !this.cheatMenuOpen
       )
         this.pause();
+    });
+    this.canvas.addEventListener("mousedown", () => {
+      if (this.cheatMenuOpen && this.running && !this.paused && !this.match?.ended) {
+        this.toggleCheatMenu(false);
+      }
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && this.running) this.pause();
@@ -359,7 +367,10 @@ void main(){
     this.running = false;
     this.paused = false;
     this.photoMode = false;
+    this.cheatMenuOpen = false;
+    this.cheats.cleanHud = false;
     this._preFlyState = null;
+    this.ui?.hideCheatMenu?.();
     this.ui?.stopHomeTimers?.();
     options = normalizeOptions({...options, weapon: options.weapon || this.profile.data.weapon});
     if (rawResumeStage) options.resumeStage = rawResumeStage;
@@ -588,6 +599,8 @@ void main(){
   }
   pause(message = "") {
     if (!this.running || this.match.ended) return;
+    this.cheatMenuOpen = false;
+    this.ui?.hideCheatMenu?.();
     this.paused = true;
     this.input.clear();
     document.exitPointerLock?.();
@@ -606,40 +619,54 @@ void main(){
         "O navegador não liberou o mouse. Clique em continuar ou use Chrome/Edge/Firefox em uma janela normal.",
       );
   }
-  togglePhotoMode() {
-    if (!this.running || this.paused || this.match?.ended) return;
-    this.photoMode = !this.photoMode;
-    if (this.photoMode) {
-      this._preFlyState = {
-        pos: this.player.pos.clone(),
-        yaw: this.player.yaw,
-        pitch: this.player.pitch,
-      };
-      this.player.freeFly = true;
+  setCheatFly(enabled) {
+    this.player.freeFly = !!enabled;
+    if (this.player.freeFly) {
       this.player.ads = false;
+      this.rope.visible = false;
+      this.hook.visible = false;
+    } else {
+      this.player.vel.set(0, 0, 0);
+    }
+  }
+  setCheatCleanHud(enabled) {
+    this.cheats.cleanHud = !!enabled;
+    this.photoMode = this.cheats.cleanHud;
+    if (this.photoMode) {
       this.ui.h.hidden = true;
       this.weapon.group.visible = false;
       this.weapon.flash.visible = false;
       this.weapon.knife.group.visible = false;
       this.rope.visible = false;
       this.hook.visible = false;
-    } else {
-      this.player.freeFly = false;
-      if (this._preFlyState) {
-        this.player.pos.copy(this._preFlyState.pos);
-        this.player.vel.set(0, 0, 0);
-        this.player.yaw = this._preFlyState.yaw;
-        this.player.pitch = this._preFlyState.pitch;
-        this._preFlyState = null;
-      }
+    } else if (this.running && !this.paused) {
       this.ui.h.hidden = false;
     }
   }
+  toggleCheatMenu(force) {
+    if (!this.running || this.paused || this.match?.ended) return;
+    const next = typeof force === "boolean" ? force : !this.cheatMenuOpen;
+    this.cheatMenuOpen = next;
+    if (this.cheatMenuOpen) {
+      this.input.clear();
+      document.exitPointerLock?.();
+      this.ui.showCheatMenu();
+    } else {
+      this.ui.hideCheatMenu();
+      this.input.lock();
+    }
+  }
+  togglePhotoMode() {
+    this.toggleCheatMenu();
+  }
   menu() {
     this._startingMatch = false;
+    this.cheatMenuOpen = false;
+    this.cheats.cleanHud = false;
     this.photoMode = false;
     this._preFlyState = null;
     this.player.freeFly = false;
+    this.ui?.hideCheatMenu?.();
     this.replay.stop(false); this.flow.reset(); this.weapon.knife.group.visible=false;
     this.running = false;
     this.paused = false;

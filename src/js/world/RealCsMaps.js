@@ -441,7 +441,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       uv.needsUpdate = true;
       return geo;
     };
-    const rookieWallColor = new T.Color(0.885, 0.920, 0.968);
+    const rookieWallColor = new T.Color(0.579, 0.546, 0.504);
     const rookieWallMat =
       id === "surf_rookie"
         ? new T.MeshLambertMaterial({
@@ -567,10 +567,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
       };
       const s18RampBody = makeWorldWedgeGeo(-77.5, -67.5, 43.0, 44.0, 54.2, -263.35, -238.96);
       // Seal the old kicker wall cutouts & +8m step seam along both outer canyon walls (Z=-263.35 and Z=-238.96)
-      const s18WallPatchL1 = makeWorldBoxGeo(-78.1, -68.2, 41.45, 67.06, -263.85, -263.34).toNonIndexed();
-      const s18WallPatchL2 = makeWorldBoxGeo(-68.3, -59.0, 41.45, 75.06, -263.85, -263.34).toNonIndexed();
-      const s18WallPatchR1 = makeWorldBoxGeo(-78.1, -68.2, 41.45, 67.06, -238.97, -238.46).toNonIndexed();
-      const s18WallPatchR2 = makeWorldBoxGeo(-68.3, -59.0, 41.45, 75.06, -238.97, -238.46).toNonIndexed();
+      const s18WallPatchL1 = makeWorldBoxGeo(-78.1, -68.2, 41.45, 57.61, -263.85, -263.34).toNonIndexed();
+      const s18WallPatchL2 = makeWorldBoxGeo(-68.3, -59.0, 41.45, 65.61, -263.85, -263.34).toNonIndexed();
+      const s18WallPatchR1 = makeWorldBoxGeo(-78.1, -68.2, 41.45, 57.61, -238.97, -238.46).toNonIndexed();
+      const s18WallPatchR2 = makeWorldBoxGeo(-68.3, -59.0, 41.45, 65.61, -238.97, -238.46).toNonIndexed();
       const s18RampGeo = mergeGeometries([s18RampBody, s18WallPatchL1, s18WallPatchL2, s18WallPatchR1, s18WallPatchR2], false);
       s18RampBody.dispose();
       s18WallPatchL1.dispose();
@@ -1194,8 +1194,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
       s18Left.blockers = [
-        // Wrong-side dead-end wall (pure translucent glass barrier sealing the right lane)
-        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96, 68.28, { glassOnly: true }),
+        // Wrong-side dead-end wall (uniform framed glass window sealing the right lane)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96, 68.28),
         // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -259.15, -251.13, 68.28),
         // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR RIGHT (-245.0..-238.96)
@@ -1212,8 +1212,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
       s18Right.blockers = [
-        // Wrong-side dead-end wall (pure translucent glass barrier sealing the left lane)
-        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13, 68.28, { glassOnly: true }),
+        // Wrong-side dead-end wall (uniform framed glass window sealing the left lane)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13, 68.28),
         // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -243.16, 68.28),
         // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR LEFT (-263.35..-257.25)

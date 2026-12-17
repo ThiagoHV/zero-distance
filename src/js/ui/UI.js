@@ -40,6 +40,7 @@ export class UI {
     this.g = g;
     this.el = document.querySelector("#ui");
     this.h = document.querySelector("#hud");
+    this.cheatEl = document.querySelector("#cheat-menu");
     this.options = {
       mode: "casual",
       difficulty: 2,
@@ -796,7 +797,7 @@ export class UI {
         `<div class="bind-grid">${Object.entries(this.p.keybinds)
           .map(
             ([a, k]) =>
-              `<label>${{ forward: "Frente", back: "Trás", left: "Esquerda", right: "Direita", jump: "Pular", sprint: "Sprint", glide: "Glide / Agachar", grapple: "Grapple", dash: "Dash", reload: "Recarregar / Resetar Fase", quickSwap: "Troca rápida", inspect: "Inspecionar", photoMode: "Free Fly + Tela Limpa", scoreboard: "Placar", pause: "Pausar", fire: "Atirar", scope: "Mira" }[a] || a}<button data-bind="${a}" class="key">${key(k)}</button></label>`,
+              `<label>${{ forward: "Frente", back: "Trás", left: "Esquerda", right: "Direita", jump: "Pular", sprint: "Sprint", glide: "Glide / Agachar", grapple: "Grapple", dash: "Dash", reload: "Recarregar / Resetar Fase", quickSwap: "Troca rápida", inspect: "Inspecionar", photoMode: "Menu Cheat / Fly", scoreboard: "Placar", pause: "Pausar", fire: "Atirar", scope: "Mira" }[a] || a}<button data-bind="${a}" class="key">${key(k)}</button></label>`,
           )
           .join(
             "",
@@ -1006,6 +1007,83 @@ export class UI {
     } catch (err) {
       this.g.toast("Importação recusada: " + err.message);
     }
+  }
+  showCheatMenu() {
+    if (!this.cheatEl) return;
+    this.cheatEl.hidden = false;
+    this.renderCheatMenu();
+  }
+  hideCheatMenu() {
+    if (this.cheatEl) this.cheatEl.hidden = true;
+  }
+  renderCheatMenu() {
+    if (!this.cheatEl || this.cheatEl.hidden) return;
+    const g = this.g;
+    const ch = g.cheats;
+    const flyOn = !!g.player?.freeFly;
+    const cleanOn = !!ch.cleanHud;
+    const bindKey = key(g.profile?.data?.keybinds?.photoMode || "KeyM");
+    this.cheatEl.innerHTML = `
+      <div class="cheat-head">
+        <span class="cheat-title">CHEAT MENU</span>
+        <button type="button" class="cheat-close" data-cheat-close>FECHAR [${esc(bindKey)}]</button>
+      </div>
+      <div class="cheat-row">
+        <span>Fly (Voar livre)</span>
+        <button type="button" class="cheat-toggle ${flyOn ? "on" : ""}" data-cheat-fly>${flyOn ? "ON" : "OFF"}</button>
+      </div>
+      <div class="cheat-slider-group">
+        <div class="cheat-slider-top"><span>Velocidade do Fly</span><span data-val-fly>${ch.flySpeed.toFixed(1)}x</span></div>
+        <input type="range" min="0.5" max="4.0" step="0.1" value="${ch.flySpeed}" data-cheat-slider="flySpeed" />
+      </div>
+      <div class="cheat-slider-group">
+        <div class="cheat-slider-top"><span>Velocidade do Player</span><span data-val-speed>${ch.speed.toFixed(1)}x</span></div>
+        <input type="range" min="0.5" max="4.0" step="0.1" value="${ch.speed}" data-cheat-slider="speed" />
+      </div>
+      <div class="cheat-slider-group">
+        <div class="cheat-slider-top"><span>Tamanho do Pulo</span><span data-val-jump>${ch.jump.toFixed(1)}x</span></div>
+        <input type="range" min="0.5" max="3.0" step="0.1" value="${ch.jump}" data-cheat-slider="jump" />
+      </div>
+      <div class="cheat-slider-group">
+        <div class="cheat-slider-top"><span>Gravidade</span><span data-val-gravity>${ch.gravity.toFixed(1)}x</span></div>
+        <input type="range" min="0.2" max="2.0" step="0.1" value="${ch.gravity}" data-cheat-slider="gravity" />
+      </div>
+      <div class="cheat-row">
+        <span>Tela Limpa (Sem HUD)</span>
+        <button type="button" class="cheat-toggle ${cleanOn ? "on" : ""}" data-cheat-clean>${cleanOn ? "ON" : "OFF"}</button>
+      </div>
+      <div class="cheat-foot">
+        <button type="button" class="cheat-reset" data-cheat-reset>Resetar Padrões</button>
+      </div>
+      <div class="cheat-hint">Pressione ${esc(bindKey)} ou clique no jogo para travar o mouse</div>
+    `;
+    this.cheatEl.querySelector("[data-cheat-close]")?.addEventListener("click", () => g.toggleCheatMenu(false));
+    this.cheatEl.querySelector("[data-cheat-fly]")?.addEventListener("click", () => {
+      g.setCheatFly(!g.player.freeFly);
+      this.renderCheatMenu();
+    });
+    this.cheatEl.querySelector("[data-cheat-clean]")?.addEventListener("click", () => {
+      g.setCheatCleanHud(!ch.cleanHud);
+      this.renderCheatMenu();
+    });
+    this.cheatEl.querySelector("[data-cheat-reset]")?.addEventListener("click", () => {
+      ch.speed = 1;
+      ch.jump = 1;
+      ch.flySpeed = 1;
+      ch.gravity = 1;
+      g.setCheatFly(false);
+      g.setCheatCleanHud(false);
+      this.renderCheatMenu();
+    });
+    this.cheatEl.querySelectorAll("[data-cheat-slider]").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const k = inp.dataset.cheatSlider;
+        const val = parseFloat(inp.value) || 1;
+        ch[k] = val;
+        const lbl = this.cheatEl.querySelector(`[data-val-${k === "flySpeed" ? "fly" : k}]`);
+        if (lbl) lbl.textContent = `${val.toFixed(1)}x`;
+      });
+    });
   }
   stopHomeTimers() {
     clearTimeout(this.homeMapTimer);

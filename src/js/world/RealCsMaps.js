@@ -467,9 +467,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     if (id === "surf_rookie") {
       // Stage 18 final ramp center divider wall:
-      // Segment 1 (X=-117..-106.7) fits neatly under the angled ceiling (Y=34.75..57.5) without poking above it.
+      // Segment 1 (X=-124..-106.7) extends well ahead of the ramp tip so players cannot cross back
+      // after picking a side, while fitting neatly under the angled ceiling (Y=34.75..57.5).
       // Segment 2 (X=-106.7..-79.55) rises flush to the side-wall top (Y=34.75..67.06) with matching pink trim (67.06..68.28).
-      const divSeg1 = makeWorldBoxGeo(-117.0, -106.7, 34.75, 57.5, -251.38, -250.88);
+      const divSeg1 = makeWorldBoxGeo(-124.0, -106.7, 34.75, 57.5, -251.38, -250.88);
       const divSeg2 = makeWorldBoxGeo(-106.7, -79.55, 34.75, 67.06, -251.38, -250.88);
       const divBodyGeo = mergeGeometries([divSeg1, divSeg2], false);
       divSeg1.dispose();
@@ -528,7 +529,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
         g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
         return g;
       };
-      const s18RampGeo = makeWorldWedgeGeo(-77.5, -67.5, 43.0, 44.0, 54.2, -263.35, -238.96);
+      const s18RampBody = makeWorldWedgeGeo(-77.5, -67.5, 43.0, 44.0, 54.2, -263.35, -238.96);
+      // Seal the old kicker wall cutouts & +8m step seam along both outer canyon walls (Z=-263.35 and Z=-238.96)
+      const s18WallPatchL1 = makeWorldBoxGeo(-78.1, -68.2, 41.45, 67.06, -263.85, -263.34).toNonIndexed();
+      const s18WallPatchL2 = makeWorldBoxGeo(-68.3, -59.0, 41.45, 75.06, -263.85, -263.34).toNonIndexed();
+      const s18WallPatchR1 = makeWorldBoxGeo(-78.1, -68.2, 41.45, 67.06, -238.97, -238.46).toNonIndexed();
+      const s18WallPatchR2 = makeWorldBoxGeo(-68.3, -59.0, 41.45, 75.06, -238.97, -238.46).toNonIndexed();
+      const s18RampGeo = mergeGeometries([s18RampBody, s18WallPatchL1, s18WallPatchL2, s18WallPatchR1, s18WallPatchR2], false);
+      s18RampBody.dispose();
+      s18WallPatchL1.dispose();
+      s18WallPatchL2.dispose();
+      s18WallPatchR1.dispose();
+      s18WallPatchR2.dispose();
       const s18RampMesh = new T.Mesh(s18RampGeo, rookieWallMat);
       mapGroup.add(s18RampMesh);
       w.surfaces.push(s18RampMesh);

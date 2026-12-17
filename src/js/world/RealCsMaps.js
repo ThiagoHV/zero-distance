@@ -504,6 +504,16 @@ export function attachRealCsMap(w, id, preloaded = null) {
               az >= -166.5 && az <= -140.8;
             if (!keepStage15Wall && (Math.abs(uNy) < 0.14 || uNy < -0.20)) continue;
           }
+          if (id === "bhop_fury" && ax >= -86.2 && ax <= -83.2 && az >= -95.4 && az <= -75.2) {
+            const triMinY = Math.min(ay, by, cy);
+            const triMaxY = Math.max(ay, by, cy);
+            if (triMaxY > 16.79 && triMinY < 18.02) {
+              const avgX = (ax + bx + cx) / 3;
+              const avgZ = (az + bz + cz) / 3;
+              const ringZs = [-93.8784, -89.6112, -85.3440, -81.0768, -76.8096];
+              if (ringZs.some((rz) => Math.hypot(avgX - -84.7344, avgZ - rz) < 1.28)) continue;
+            }
+          }
           colCoords.push(ax, ay, az, bx, by, bz, cx, cy, cz);
         }
         if (colCoords.length >= 9) {
@@ -724,6 +734,20 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const s18RampCol = new T.BufferGeometry();
       s18RampCol.setAttribute("position", s18RampGeo.getAttribute("position").clone());
       collisionGeos.push(s18RampCol);
+    }
+
+    if (id === "bhop_fury") {
+      // Replace the 5 hollow circular rings + steep center cones (Stage 3 X=-84.734, Z=-93.88..-76.81)
+      // with solid flat-top 1.22m-radius collision cylinders at Y=17.374 so bhopping across them is smooth
+      // without sinking into the inner moat or snagging on the center cones (visuals remain unchanged).
+      for (const rz of [-93.8784, -89.6112, -85.3440, -81.0768, -76.8096]) {
+        const ringCol = new T.CylinderGeometry(1.22, 1.22, 0.614, 24).toNonIndexed();
+        ringCol.translate(-84.7344, 17.067, rz);
+        const posOnly = new T.BufferGeometry();
+        posOnly.setAttribute("position", ringCol.getAttribute("position").clone());
+        ringCol.dispose();
+        collisionGeos.push(posOnly);
+      }
     }
 
     w.root.add(mapGroup);
@@ -1050,7 +1074,14 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ) {
           return false;
         }
-        if (tp.stageIndex === 3) {
+        if (tp.stageIndex === 2 && tp.minY <= 15.0 && tp.maxY >= 17.0) {
+          // Clamp the inflated Stage 3 floor fail-pit trigger (floor Y=16.76) from maxY=17.68 down to 16.92
+          // so landing on the 5 circular rings (Y=17.374) never false-triggers a fall respawn.
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+          tp.minStageIndex = 2;
+          if (tp.maxY > 16.92) tp.maxY = 16.92;
+        } else if (tp.stageIndex === 3) {
           tp.isStageGate = false;
           tp.isRespawn = true;
           tp.minStageIndex = 3;

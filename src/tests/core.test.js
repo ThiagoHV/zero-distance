@@ -487,6 +487,25 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         -88.0 >= tp.minZ && -88.0 <= tp.maxZ,
       );
       assert.ok(!s4PlatBug, "bhop_fury Stage 4 upper bhop platforms must not overlap clamped fail triggers");
+      const s3RingKill = world.csTeleports.some((tp) =>
+        tp.isRespawnZone &&
+        -84.73 >= tp.minX && -84.73 <= tp.maxX &&
+        17.374 >= tp.minY && 17.374 <= tp.maxY &&
+        -93.88 >= tp.minZ && -93.88 <= tp.maxZ,
+      );
+      assert.ok(!s3RingKill, "bhop_fury Stage 3 circular rings (Y=17.374) must not overlap floor respawn triggers");
+      const s3FloorCatch = world.csTeleports.some((tp) =>
+        tp.isRespawnZone &&
+        tp.stageIndex === 2 &&
+        -84.73 >= tp.minX && -84.73 <= tp.maxX &&
+        16.81 >= tp.minY && 16.81 <= tp.maxY &&
+        -93.88 >= tp.minZ && -93.88 <= tp.maxZ,
+      );
+      assert.ok(s3FloorCatch, "bhop_fury Stage 3 floor (Y=16.76) must still catch real falls");
+      for (const rz of [-93.8784, -89.6112, -85.344, -81.0768, -76.8096]) {
+        const hitCenter = world.physics.raycast(new Vector3(-84.7344, 18.2, rz), new Vector3(0, -1, 0), 2.0);
+        assert.ok(hitCenter && Math.abs(hitCenter.point.y - 17.374) < 0.02 && hitCenter.normal.y > 0.99, `bhop_fury ring at Z=${rz} center must have flat solid floor at Y=17.374`);
+      }
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
     assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);

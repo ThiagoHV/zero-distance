@@ -131,17 +131,6 @@ const PREVIEWS = {
     <polygon points="178,156 214,52 302,156" fill="#1e3f5e" stroke="#dfff77" stroke-width="2.5"/>
     <circle cx="160" cy="68" r="18" fill="#64d8ff" fill-opacity="0.22" stroke="#ffffff" stroke-width="2.5"/>
   `),
-  surf_vegetables: () => wrapSvg("#133622", "#6cc47a", "#7dff8e", `
-    <polygon points="16,158 104,58 138,158" fill="#245735" stroke="#7dff8e" stroke-width="2.5"/>
-    <polygon points="182,158 216,58 304,158" fill="#5e3a1f" stroke="#ffa63d" stroke-width="2.5"/>
-    <circle cx="160" cy="70" r="20" fill="#ff5e7e" fill-opacity="0.25" stroke="#ffd166" stroke-width="3"/>
-  `),
-  surf_year3000: () => wrapSvg("#040814", "#153063", "#5ef2df", `
-    <line x1="0" y1="146" x2="320" y2="146" stroke="#5ef2df" stroke-width="2" opacity="0.45"/>
-    <polygon points="22,156 112,50 144,156" fill="#0d1e3d" stroke="#00e5ff" stroke-width="3"/>
-    <polygon points="176,156 208,50 298,156" fill="#0d1e3d" stroke="#5ef2df" stroke-width="3"/>
-    <circle cx="160" cy="62" r="22" fill="none" stroke="#dfff77" stroke-width="2.5"/>
-  `),
   surf_intro: () => wrapSvg("#1d3e5e", "#a2cde6", "#a6e3ff", `
     <polygon points="24,156 118,58 148,156" fill="#2b5275" stroke="#a6e3ff" stroke-width="2.5"/>
     <polygon points="172,156 202,58 296,156" fill="#2b5275" stroke="#ffffff" stroke-width="2.5"/>

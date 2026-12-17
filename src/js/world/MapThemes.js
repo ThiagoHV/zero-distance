@@ -96,7 +96,7 @@ export const MAP_THEMES = Object.freeze({
     hull: { style: 'armorPlate', base: '#2b2447', alt: '#1f1936', line: '#b88cff', rough: 0.42, metal: 0.55 },
   },
   bhop_badges_mini: {
-    badge: 'CS BHOP · 25 TP',
+    badge: 'CS BHOP · 15 FASES',
     accent: '#5ef2df',
     gradient: 'linear-gradient(135deg, #081224 0%, #14365e 55%, #226b8c 100%)',
     hull: { style: 'techTiles', base: '#1b314a', alt: '#132336', line: '#5ef2df', rough: 0.4, metal: 0.55 },
@@ -112,18 +112,6 @@ export const MAP_THEMES = Object.freeze({
     accent: '#64d8ff',
     gradient: 'linear-gradient(135deg, #132c47 0%, #245785 55%, #55a4d9 100%)',
     hull: { style: 'techTiles', base: '#213954', alt: '#182a40', line: '#64d8ff', rough: 0.4, metal: 0.5 },
-  },
-  surf_vegetables: {
-    badge: 'CS SURF · 10 FASES',
-    accent: '#7dff8e',
-    gradient: 'linear-gradient(135deg, #123322 0%, #2b6e44 55%, #67b85e 100%)',
-    hull: { style: 'stoneBlocks', base: '#2b4f38', alt: '#1f3b29', line: '#7dff8e', rough: 0.55, metal: 0.25 },
-  },
-  surf_year3000: {
-    badge: 'CS SURF · SCI-FI',
-    accent: '#5ef2df',
-    gradient: 'linear-gradient(135deg, #060d1f 0%, #142c5c 55%, #1d5e8a 100%)',
-    hull: { style: 'techTiles', base: '#152542', alt: '#0e192e', line: '#5ef2df', rough: 0.35, metal: 0.65 },
   },
   surf_intro: {
     badge: 'CS SURF · TIER 1',

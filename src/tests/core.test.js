@@ -44,10 +44,10 @@ test("Default mode is 5v5 Bomb Defusal MR12 on de_dust2", () => {
   assert.equal(opts.score, 13);
 });
 
-test("All 22 maps (6 CS2 Bomb Defusal + 16 Surf/Bhop) have themes and SVG previews", () => {
+test("All 20 maps (6 CS2 Bomb Defusal + 14 Surf/Bhop) have themes and SVG previews", () => {
   assert.equal(DEFUSAL_MAP_IDS.length, 6);
-  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 16);
-  assert.equal(MAP_IDS.length, 22);
+  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 14);
+  assert.equal(MAP_IDS.length, 20);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
@@ -254,9 +254,9 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(normalizeUserKey("Thiago HV!"), "thiago_hv");
 });
 
-test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
+test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
   const csBase = path.join(SRC, "assets", "cs_maps");
-  assert.equal(REAL_CS_MAP_IDS.length, 16);
+  assert.equal(REAL_CS_MAP_IDS.length, 14);
   for (const id of REAL_CS_MAP_IDS) {
     const dir = path.join(csBase, id);
     const jsonPath = path.join(dir, `${id}.json`);
@@ -426,9 +426,18 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 10 && p.minZ <= -80 && p.maxZ >= 15), "surf_beginner2 Stage 5 must include wide boost wall");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x >= 16 && p.ringPos?.[0] < -275 && p.ringPos?.[1] < -115), "surf_beginner2 Stage 7 must include start drop boost portal");
     } else if (id === "surf_life_of_duck") {
-      assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x <= -25 && p.ringPos?.[0] < -15 && p.ringPos?.[1] < -200), "surf_life_of_duck Stage 5 must include exit tower boost portal");
+      assert.ok(
+        world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y >= 24 && p.minVel.z === 0 && p.ringPos?.[1] <= -218),
+        "surf_life_of_duck Stage 5 must include upward-only floor jumpad at removed ramp base",
+      );
+      const removedRampHit = world.physics.raycast(new Vector3(10.0, -205.0, -107.29), new Vector3(0, -1, 0), 12);
+      assert.ok(!removedRampHit, "surf_life_of_duck Stage 5 removed final ramp must have no remaining collision");
+      const cubeHit = world.physics.raycast(new Vector3(-25.0, -200.0, -107.29), new Vector3(0, -1, 0), 10);
+      assert.ok(cubeHit && Math.abs(cubeHit.point.y - -207.26) < 0.25, `surf_life_of_duck Stage 5 exit cube must be centered along Z=-107.29, got y=${cubeHit?.point.y}`);
     } else if (id === "bhop_badges") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.y >= 15 && p.ringPos?.[2] < -150), "bhop_badges Stage 13 must include final END ramp boost portal");
+      const s5CeilHit = world.physics.raycast(new Vector3(-195.0, 29.0, -285.5), new Vector3(0, 1, 0), 10);
+      assert.ok(s5CeilHit && s5CeilHit.point.y >= 35.5, `bhop_badges Stage 5 ceiling must be raised above hanging block height, got y=${s5CeilHit?.point.y}`);
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);
@@ -438,6 +447,15 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         const below = world.physics.raycast(cp.dest.clone().add(new Vector3(0, 0.4, 0)), new Vector3(0, -1, 0), 5);
         assert.ok(below && below.normal.y > 0.8 && cp.dest.y > below.point.y + 0.05, `${cp.id} dest must stand cleanly on top of solid white platform`);
       }
+    } else if (id === "bhop_badges_mini") {
+      assert.equal(world.csStages.length, 15, "bhop_badges_mini must expose 15 curated forward stages");
+      const midLayerKill = world.csTeleports.find((tp) =>
+        tp.isRespawnZone &&
+        37.8 >= tp.minX && 37.8 <= tp.maxX &&
+        117.5 >= tp.minY && 117.5 <= tp.maxY &&
+        124.36 >= tp.minZ && 124.36 <= tp.maxZ,
+      );
+      assert.ok(!midLayerKill, "bhop_badges_mini 3-layer room middle layer (Y=116.4..119.8) must not overlap respawn trigger");
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
     assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);

@@ -10,8 +10,6 @@ export const REAL_CS_SURF_IDS = Object.freeze([
   "surf_beginner2",
   "surf_life_of_duck",
   "surf_beginner",
-  "surf_vegetables",
-  "surf_year3000",
   "surf_intro",
 ]);
 
@@ -37,12 +35,10 @@ export const REAL_CS_STAGE_COUNTS = Object.freeze({
   surf_beginner2: 7,
   surf_life_of_duck: 5,
   surf_beginner: 8,
-  surf_vegetables: 10,
-  surf_year3000: 3,
   surf_intro: 8,
   bhop_eazy: 4,
   bhop_badges: 13,
-  bhop_badges_mini: 25,
+  bhop_badges_mini: 15,
   bhop_fury: 12,
   bhop_eazy_v2: 5,
   bhop_crash_egypt: 32,
@@ -255,6 +251,35 @@ export function attachRealCsMap(w, id, preloaded = null) {
         }
       }
 
+      // bhop_badges Stage 5 (X:-215.5..-54.5, Z:-294..-277): raise the low corridor ceiling
+      // (Y=31.70 -> 36.0) so jumps from the upper platforms (Y=28.65..29.26) have full clearance.
+      if (id === "bhop_badges") {
+        for (let v = 0; v < vCount; v++) {
+          const p3 = v * 3;
+          const x = positions[p3];
+          const y = positions[p3 + 1];
+          const z = positions[p3 + 2];
+          if (x >= -215.5 && x <= -54.5 && z >= -294.0 && z <= -277.0 && y >= 31.5 && y <= 32.5) {
+            positions[p3 + 1] = 36.0;
+          }
+        }
+      }
+
+      // surf_life_of_duck Stage 5 exit cube (pi_wood1 si=9,10 & duck8 si=33 at X:-44.5..-33.5, Y<=-195):
+      // bring forward (+14.0m in +X -> X:-30.5..-19.5) while keeping it strictly centered with the
+      // ramp line (Z=-107.29) so the new upward jumpad lands players directly on top of the cube.
+      if (id === "surf_life_of_duck" && (si === 9 || si === 10 || si === 33)) {
+        for (let v = 0; v < vCount; v++) {
+          const p3 = v * 3;
+          const x = positions[p3];
+          const y = positions[p3 + 1];
+          const z = positions[p3 + 2];
+          if (x >= -46.0 && x <= -32.0 && y <= -195.0 && z >= -114.0 && z <= -100.0) {
+            positions[p3] = x + 14.0;
+          }
+        }
+      }
+
       // Lift Stage 18 back-wall colorpanel hexagons (skipped by the !colorpanel guard above)
       if (id === "surf_rookie" && si === 57) {
         for (let v = 0; v < vCount; v++) {
@@ -289,6 +314,40 @@ export function attachRealCsMap(w, id, preloaded = null) {
             continue;
           }
           if ((si === 0 || si === 82 || si === 84) && cx >= -75.5 && cx <= -68.4 && cy >= 42.0 && cy <= 58.0 && cz > -263.2 && cz < -239.1) {
+            continue;
+          }
+          kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        }
+        if (kept.length !== iCount) {
+          indices.set(kept);
+          activeIndexCount = kept.length;
+        }
+      } else if (id === "bhop_badges" && (si === 3 || si === 8)) {
+        // Remove the hanging ceiling blocks (Y=29.87..31.70) inside Stage 5 (X:-215.5..-180.0, Z:-294..-277)
+        const kept = [];
+        for (let i = 0; i + 2 < iCount; i += 3) {
+          const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+          const cx = (positions[a] + positions[b] + positions[c]) / 3;
+          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          const minTriY = Math.min(positions[a + 1], positions[b + 1], positions[c + 1]);
+          if (cx >= -215.5 && cx <= -180.0 && cz >= -294.0 && cz <= -277.0 && minTriY >= 29.55 && minTriY <= 36.2) {
+            continue;
+          }
+          kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        }
+        if (kept.length !== iCount) {
+          indices.set(kept);
+          activeIndexCount = kept.length;
+        }
+      } else if (id === "surf_life_of_duck" && (si === 36 || si === 37)) {
+        // Remove Stage 5's final ramp segment (X:-7.86..28.04, Y:-219.44..-206.52, Z:-112.17..-102.41)
+        const kept = [];
+        for (let i = 0; i + 2 < iCount; i += 3) {
+          const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+          const cx = (positions[a] + positions[b] + positions[c]) / 3;
+          const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
+          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          if (cx >= -8.5 && cx <= 29.0 && cy >= -221.0 && cy <= -205.0 && cz >= -113.0 && cz <= -101.8) {
             continue;
           }
           kept.push(indices[i], indices[i + 1], indices[i + 2]);
@@ -742,34 +801,75 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
     }
     stages.sort((a, b) => a.number - b.number);
-    // Maps without explicit STAGE zones (like bhop_badges_mini & bhop_fury) get progressive checkpoints from their forward TELEPORT / RESPAWN destinations
+    // Maps without explicit STAGE zones:
+    // - bhop_badges_mini: use the curated 14 sequential forward TELEPORT rooms (FASE 2..15) reaching END,
+    //   ignoring same-room door resets, fail-to-spawn teleports, and side loops.
+    // - bhop_fury: fall back to unique progressive checkpoints.
     if (stages.length <= 1) {
-      const seenPts = [spawnVec.clone()];
-      const candidates = [];
-      for (const z of rawZones) {
-        if ((z.kind === "TELEPORT" || z.kind === "RESPAWN") && !z.finish && z.destination) {
-          const d = verifyDest(toVec(z.destination, 0.08));
-          if (seenPts.some((p) => p.distanceTo(d) < 3.5)) continue;
-          seenPts.push(d);
-          candidates.push({
-            kind: z.kind,
-            dest: d,
+      if (id === "bhop_badges_mini") {
+        // Ordered strictly from START (Room 1) -> FASE 15 (Room 15) -> END
+        const forwardDests = [
+          [78.03, 276.76, 50.6],
+          [98.76, 276.76, 49.38],
+          [123.14, 287.12, 49.38],
+          [151.18, 285.29, 7.92],
+          [164.59, 231.04, 9.75],
+          [202.39, 232.26, 86.56],
+          [24.38, 213.36, 131.06],
+          [203.0, 112.4, 208.48],
+          [64.62, 54.79, 195.07],
+          [37.8, 129.73, 124.36],
+          [82.91, 154.46, 299.92],
+          [160.93, 76.12, 279.2],
+          [253.59, 45.64, 236.52],
+          [291.39, 45.64, 233.48],
+        ];
+        const tpZones = rawZones
+          .filter((z) => z.kind === "TELEPORT" && !z.finish && z.destination)
+          .map((z) => ({
+            dest: verifyDest(toVec(z.destination, 0.08)),
             yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
+          }));
+        for (const target of forwardDests) {
+          const tv = new T.Vector3(target[0], target[1], target[2]);
+          const match = tpZones.find((c) => c.dest.distanceTo(tv) < 1.5);
+          if (!match) continue;
+          const num = stages.length + 1;
+          stages.push({
+            number: num,
+            name: `FASE ${num}`,
+            box: null,
+            dest: match.dest,
+            yaw: match.yaw,
           });
         }
-      }
-      // Prefer explicit TELEPORT gates first (bhop_badges_mini); fallback to RESPAWN checkpoints (bhop_fury)
-      const tpCands = candidates.filter((c) => c.kind === "TELEPORT");
-      const chosen = tpCands.length ? tpCands : candidates;
-      for (let ci = 0; ci < chosen.length; ci++) {
-        const num = stages.length + 1;
-        stages.push({
-          number: num,
-          name: `FASE ${num}`,
-          box: null,
-          dest: chosen[ci].dest,
-          yaw: chosen[ci].yaw,
-        });
+      } else {
+        const seenPts = [spawnVec.clone()];
+        const candidates = [];
+        for (const z of rawZones) {
+          if ((z.kind === "TELEPORT" || z.kind === "RESPAWN") && !z.finish && z.destination) {
+            const d = verifyDest(toVec(z.destination, 0.08));
+            if (seenPts.some((p) => p.distanceTo(d) < 3.5)) continue;
+            seenPts.push(d);
+            candidates.push({
+              kind: z.kind,
+              dest: d,
+              yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
+            });
+          }
+        }
+        const tpCands = candidates.filter((c) => c.kind === "TELEPORT");
+        const chosen = tpCands.length ? tpCands : candidates;
+        for (let ci = 0; ci < chosen.length; ci++) {
+          const num = stages.length + 1;
+          stages.push({
+            number: num,
+            name: `FASE ${num}`,
+            box: null,
+            dest: chosen[ci].dest,
+            yaw: chosen[ci].yaw,
+          });
+        }
       }
     }
     w.csStages = stages;
@@ -799,6 +899,32 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ) {
           box.minY += 8.0;
           box.maxY += 8.0;
+        }
+        // bhop_badges_mini Stage 11 (3-layer black/beige room X:21.9..53.6, Z:108.5..140.2):
+        // clamp the oversized bottom-pit RESPAWN volume (Y:103.6..128.9) to only catch falls on the
+        // bottom white floor (maxY=105.6) so players jumping on the middle beige layer (Y=116.4) don't die in mid-air.
+        if (
+          id === "bhop_badges_mini" &&
+          z.kind === "RESPAWN" &&
+          box.minX >= 20.0 &&
+          box.maxX <= 55.0 &&
+          box.minZ >= 106.0 &&
+          box.maxZ <= 142.0 &&
+          box.minY <= 105.0 &&
+          box.maxY >= 120.0
+        ) {
+          box.maxY = 105.6;
+        }
+        if (
+          id === "surf_life_of_duck" &&
+          box.minX >= -46.0 &&
+          box.maxX <= -32.0 &&
+          box.maxY <= -195.0 &&
+          box.minZ >= -114.0 &&
+          box.maxZ <= -100.0
+        ) {
+          box.minX += 14.0;
+          box.maxX += 14.0;
         }
         const dest = z.destination ? verifyDest(toVec(z.destination, 0.08)) : spawnVec.clone();
         const yaw = yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0);
@@ -834,6 +960,16 @@ export function attachRealCsMap(w, id, preloaded = null) {
         if (id === "surf_rookie" && box.minX >= -68.3 && box.maxX <= -28.0) {
           box.minY += 8.0;
           box.maxY += 8.0;
+        } else if (
+          id === "surf_life_of_duck" &&
+          box.minX >= -46.0 &&
+          box.maxX <= -32.0 &&
+          box.maxY <= -195.0 &&
+          box.minZ >= -114.0 &&
+          box.maxZ <= -100.0
+        ) {
+          box.minX += 14.0;
+          box.maxX += 14.0;
         }
         teleports.push({
           ...box,
@@ -1332,14 +1468,16 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
     } else if (id === "surf_life_of_duck") {
-      // Stage 5 final ramp (X=-7.9) -> cross the 25.6m gap cleanly onto the top of the exit tower (X=-33.5, Y=-204.8)
+      // Stage 5: last ramp removed -> upward-only floor jumpad at the removed ramp's base level (Y=-219.35)
+      // launching straight up (+Y only) so players arc onto the centered exit cube (Z=-107.29)
       addBoostPortal({
-        minX: -29.0, maxX: -11.0, minY: -216.0, maxY: -198.0, minZ: -114.0, maxZ: -100.0,
+        minX: -1.0, maxX: 21.0, minY: -222.5, maxY: -214.0, minZ: -113.5, maxZ: -101.0,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(-30, 12.5, 0),
+        minVel: new T.Vector3(0, 26.0, 0),
+        tiltScale: 1,
         once: false,
-        ringPos: [-20.5, -206.5, -107.3],
-        ringRadius: 3.1,
+        ringPos: [10.0, -219.35, -107.29],
+        ringRadius: 4.5,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });

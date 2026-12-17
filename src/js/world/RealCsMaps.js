@@ -1014,6 +1014,92 @@ export function attachRealCsMap(w, id, preloaded = null) {
     }
     w.csTeleports = teleports;
 
+    // bhop_fury:
+    // 1) Stages 3 -> 4 and 4 -> 5 (plus 9 -> 10) happen in shared rooms where internal fail-pit RESPAWN
+    //    boxes (inflated up to Y=21.34) overlapped Stage 3/9 spawns and upper Stage 4 bhop blocks,
+    //    falsely warping players from Stage 3 straight to Stage 4 and knocking Stage 4 players mid-jump.
+    // 2) Gate Stage 4/5/10 fail pits with minStageIndex, strip spawn-overlapping boxes, clamp Stage 4 pit
+    //    ceilings below Y=20.15, attach arrival boxes to Stages 4/5/10, and place a visible Stage 4 -> 5
+    //    teleport portal in the upper exit doorway so transitioning from Stage 4 to Stage 5 is unmistakable.
+    if (id === "bhop_fury") {
+      if (w.csStages[3]) {
+        w.csStages[3].box = { minX: -106.8, maxX: -100.8, minY: 21.3, maxY: 25.0, minZ: -97.8, maxZ: -90.5 };
+      }
+      if (w.csStages[4]) {
+        w.csStages[4].box = { minX: -61.2, maxX: -55.5, minY: 20.6, maxY: 24.5, minZ: -104.5, maxZ: -97.6 };
+      }
+      if (w.csStages[9]) {
+        w.csStages[9].box = { minX: 43.2, maxX: 47.0, minY: -30.0, maxY: -26.5, minZ: -207.2, maxZ: -203.6 };
+      }
+      w.csTeleports = w.csTeleports.filter((tp) => {
+        if (!tp.isRespawnZone) return true;
+        // Strip inflated fail triggers overlapping Stage 3 spawn (-60.23, 19.05, -95.1) & Stage 9 spawn (43.43, -32.08, -209.09)
+        if (
+          tp.stageIndex === 3 &&
+          tp.minX <= -57.5 && tp.maxX >= -63.2 &&
+          tp.minY <= 21.2 && tp.maxY >= 18.9 &&
+          tp.minZ <= -91.5 && tp.maxZ >= -96.8
+        ) {
+          return false;
+        }
+        if (
+          tp.stageIndex === 9 &&
+          tp.minX <= 44.5 && tp.maxX >= 42.4 &&
+          tp.minY <= -29.5 && tp.maxY >= -32.4 &&
+          tp.minZ <= -202.2 && tp.maxZ >= -210.0
+        ) {
+          return false;
+        }
+        if (tp.stageIndex === 3) {
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+          tp.minStageIndex = 3;
+          if (tp.maxY > 20.15) tp.maxY = 20.15;
+        } else if (tp.stageIndex === 4) {
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+          tp.minStageIndex = 4;
+        } else if (tp.stageIndex === 9) {
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+          tp.minStageIndex = 9;
+        }
+        return true;
+      });
+      if (w.csStages[4]) {
+        w.csTeleports.push({
+          minX: -61.4,
+          maxX: -58.8,
+          minY: 20.8,
+          maxY: 23.6,
+          minZ: -98.8,
+          maxZ: -96.8,
+          dest: w.csStages[4].dest.clone(),
+          yaw: w.csStages[4].yaw,
+          inflated: false,
+          isRespawnZone: false,
+          isRespawn: false,
+          isStageGate: true,
+          isFinish: false,
+          stageIndex: 4,
+          minStageIndex: 3,
+          label: "FASE 5",
+        });
+        const gate = new T.Group();
+        gate.position.set(-60.0, 22.2, -97.6);
+        const gRing = new T.Mesh(
+          new T.TorusGeometry(1.05, 0.11, 10, 32),
+          new T.MeshBasicMaterial({ color: 0x46f5ff, transparent: true, opacity: 0.9 }),
+        );
+        const gInner = new T.Mesh(
+          new T.CircleGeometry(0.9, 24),
+          new T.MeshBasicMaterial({ color: 0xdfff77, transparent: true, opacity: 0.22, side: T.DoubleSide, depthWrite: false }),
+        );
+        gate.add(gRing, gInner);
+        mapGroup.add(gate);
+      }
+    }
+
     // surf_rookie Stage 11 vertical drop shaft (X:-165.81..-142.04, Z:-21.79..1.98) has 5 alternating
     // triangular fail platforms whose Source brush triggers were exported as full-shaft square AABBs.
     // Clip each trigger back to its exact solid triangle half + slab thickness so players can drop

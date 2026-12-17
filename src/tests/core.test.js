@@ -471,6 +471,24 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         124.36 >= tp.minZ && 124.36 <= tp.maxZ,
       );
       assert.ok(!midLayerKill, "bhop_badges_mini 3-layer room middle layer (Y=116.4..119.8) must not overlap respawn trigger");
+    } else if (id === "bhop_fury") {
+      assert.ok(world.csStages[3]?.box && world.csStages[4]?.box, "bhop_fury Stages 4 and 5 must have arrival checkpoint boxes");
+      const s3JumpBug = world.csTeleports.some((tp) =>
+        tp.stageIndex === 3 &&
+        -60.23 >= tp.minX && -60.23 <= tp.maxX &&
+        20.4 >= tp.minY && 19.1 <= tp.maxY &&
+        -95.1 >= tp.minZ && -95.1 <= tp.maxZ,
+      );
+      assert.ok(!s3JumpBug, "bhop_fury Stage 3 spawn must not overlap Stage 4 respawn triggers");
+      const s4PlatBug = world.csTeleports.some((tp) =>
+        tp.stageIndex === 3 &&
+        -76.8 >= tp.minX && -76.8 <= tp.maxX &&
+        20.57 >= tp.minY && 20.57 <= tp.maxY &&
+        -88.0 >= tp.minZ && -88.0 <= tp.maxZ,
+      );
+      assert.ok(!s4PlatBug, "bhop_fury Stage 4 upper bhop platforms must not overlap clamped fail triggers");
+      const s4To5Gate = world.csTeleports.find((tp) => tp.isStageGate && tp.stageIndex === 4 && tp.minStageIndex === 3);
+      assert.ok(s4To5Gate, "bhop_fury must expose Stage 4 -> Stage 5 doorway teleport gate");
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
     assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);

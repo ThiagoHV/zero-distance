@@ -201,6 +201,7 @@ export class MatchManager {
             const px = p.pos.x, pyFeet = p.pos.y + 0.05, pz = p.pos.z;
             for (let ti = 0; ti < g.world.csTeleports.length; ti++) {
               const tp = g.world.csTeleports[ti];
+              if (tp.minStageIndex != null && this.currentStage < tp.minStageIndex) continue;
               let inside = false;
               if (tp.inflated) {
                 const pad = tp.isRespawnZone ? 0.05 : 0;

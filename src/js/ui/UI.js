@@ -132,17 +132,7 @@ export class UI {
     } else if (isDefusal(this.options.mode) && !DEFUSAL_MAP_IDS.includes(this.options.map)) {
       this.options.map = bgId;
     }
-    const agentTeam = this.menuAgentTeam || (this.options.team === "ct" ? "ct" : "t");
-    this.menuAgentTeam = agentTeam;
-    const agentPose = this.menuAgentPose === "knife" ? "knife" : "gun";
-    this.menuAgentPose = agentPose;
-
-    const wepId = this.p.weapon;
-    const wepCfg = getGunConfig(wepId);
-    const gunFinish = getGunFinish(wepId, getActiveGunSkin(this.p, wepId));
-    const knifeId = this.p.knife;
-    const knifeObj = KNIVES[knifeId] || Object.values(KNIVES)[0];
-    const knifeFinish = getKnifeFinish(knifeId, getActiveKnifeSkin(this.p, knifeId));
+    const agentTeam = this.options.team === "ct" ? "ct" : "t";
 
     const s = this.p.stats;
     const kd = (s.kills / Math.max(1, s.deaths)).toFixed(2);
@@ -151,79 +141,19 @@ export class UI {
     const meta = MAPS[bgId] || MAPS.de_dust2;
     const modeNameMap = {
       competitive: "COMPETITIVO 5v5 · MR12",
-      casual: "CASUAL 5v5 · ECONOMIA LEVE",
-      deathmatch: "DEATHMATCH · MATA-MATA",
+      casual: "CASUAL 5v5",
+      deathmatch: "DEATHMATCH",
+      training: "TREINO DE MIRA",
     };
-    const squadBots = agentTeam === "ct"
-      ? ["BOT Fall", "BOT Coldz", "BOT Fer", "BOT Kscerato"]
-      : ["BOT s1mple", "BOT ZywOo", "BOT NiKo", "BOT m0NESY"];
 
     this.shell(
       `<section class="cs2-home-screen">
-        <div class="cs2-home-layout">
-          <aside class="cs2-left-col">
-            <div class="cs2-panel cs2-scenery-panel">
-              <div class="cs2-panel-head">
-                <small>CENÁRIO ATIVO · 3D</small>
-                <b id="cs2-bg-name">${esc(meta.name)}</b>
-              </div>
-              <div class="cs2-bg-pills">
-                ${DEFUSAL_MAP_IDS.map((id) => `<button type="button" data-bg-map="${id}" class="cs2-bg-pill ${id === bgId ? "active" : ""}">${esc(MAPS[id].name)}</button>`).join("")}
-              </div>
-              <small class="cs2-scenery-tag" id="cs2-bg-tag">${esc(meta.biome || "PLANT BOMB")} · ${esc(meta.tag || "Bombsites A & B")}</small>
-            </div>
-
-            <div class="cs2-panel cs2-loadout-mini">
-              <div class="cs2-panel-head">
-                <small>SEU INVENTÁRIO EQUIPADO</small>
-                <span>CS2 SKINS</span>
-              </div>
-              <div class="cs2-equipped-row">
-                <i class="cs2-swatch" style="background:${gunFinish.swatch}"></i>
-                <div><small>ARMA PRINCIPAL</small><strong>${esc(wepCfg.displayName)}</strong><span>${esc(gunFinish.name)}</span></div>
-              </div>
-              <div class="cs2-equipped-row">
-                <i class="cs2-swatch" style="background:${knifeFinish.swatch}"></i>
-                <div><small>FACA EQUIPADA</small><strong>${esc(knifeObj.displayName || knifeObj.name)}</strong><span>${esc(knifeFinish.name)}</span></div>
-              </div>
-              <button type="button" class="cs2-btn-ghost full" id="home-arsenal">ABRIR ARSENAL &amp; SKINS ↗</button>
-            </div>
-
-            <div class="cs2-panel cs2-modes-panel">
-              <div class="cs2-panel-head">
-                <small>MODO DE JOGO</small>
-                <span>SELEÇÃO RÁPIDA</span>
-              </div>
-              <div class="cs2-mode-pills">
-                ${[
-                  ["competitive", "5v5 COMP"],
-                  ["casual", "CASUAL 5v5"],
-                  ["deathmatch", "DEATHMATCH"],
-                ].map(([mId, lbl]) => `<button type="button" data-quick-mode="${mId}" class="cs2-mode-pill ${this.options.mode === mId ? "active" : ""}">${lbl}</button>`).join("")}
-              </div>
-              <div class="cs2-course-row">
-                <button type="button" class="cs2-course-btn" id="quick-surf"><small>10 MAPAS CS</small><strong>SURFING ↗</strong></button>
-                <button type="button" class="cs2-course-btn" id="quick-bhop"><small>6 MAPAS CS</small><strong>BUNNY HOP ↗</strong></button>
-              </div>
-            </div>
-          </aside>
-
+        <div class="cs2-home-layout cs2-home-pure">
           <div class="cs2-center-stage">
-            <canvas id="cs2-agent-view" aria-label="Operador 3D do CS2 no menu; arraste para girar"></canvas>
-            <div class="cs2-agent-hud">
-              <div class="cs2-agent-toggle-group" role="group" aria-label="Lado do Operador">
-                <button type="button" data-agent-team="ct" class="cs2-agent-pill ct ${agentTeam === "ct" ? "active" : ""}">CT</button>
-                <button type="button" data-agent-team="t" class="cs2-agent-pill t ${agentTeam === "t" ? "active" : ""}">TR</button>
-              </div>
-              <div class="cs2-agent-toggle-group" role="group" aria-label="Item em mãos">
-                <button type="button" data-agent-pose="gun" class="cs2-agent-pill ${agentPose === "gun" ? "active" : ""}">ARMA</button>
-                <button type="button" data-agent-pose="knife" class="cs2-agent-pill ${agentPose === "knife" ? "active" : ""}">FACA</button>
-              </div>
-              <span class="cs2-drag-hint">⟳ ARRASTE</span>
-            </div>
+            <canvas id="cs2-agent-view" aria-label="Operador 3D do CS2; arraste para girar"></canvas>
           </div>
 
-          <aside class="cs2-right-col">
+          <aside class="cs2-right-col cs2-right-clean">
             <div class="cs2-panel cs2-rank-card">
               <div class="cs2-rank-top">
                 <div class="cs2-rank-crest">◇</div>
@@ -240,32 +170,12 @@ export class UI {
               </div>
             </div>
 
-            <div class="cs2-panel cs2-squad-card">
-              <div class="cs2-panel-head">
-                <small id="cs2-squad-side">${agentTeam === "ct" ? "TIME CT · DEFESA" : "TIME TR · ATAQUE"}</small>
-                <span class="cs2-ready-pill">5 / 5 PRONTO</span>
-              </div>
-              <div class="cs2-squad-list" id="cs2-squad-list">
-                <div class="cs2-squad-member you ${agentTeam}">
-                  <span class="cs2-avatar">${esc(this.p.name.slice(0, 2).toUpperCase())}</span>
-                  <div><strong>${esc(this.p.name)}</strong><small>VOCÊ · LÍDER</small></div>
-                  <em class="cs2-status-dot"></em>
-                </div>
-                ${squadBots.map((b) => `<div class="cs2-squad-member ${agentTeam}">
-                  <span class="cs2-avatar">${b.slice(4, 6).toUpperCase()}</span>
-                  <div><strong>${b}</strong><small>ALIADO BOT</small></div>
-                  <em class="cs2-status-dot"></em>
-                </div>`).join("")}
-              </div>
-            </div>
-
             <div class="cs2-launch-box">
               <button type="button" class="cs2-play-cta" id="deploy">
                 <span class="cs2-play-main">JOGAR <small id="cs2-cta-map">${esc(meta.name)}</small></span>
                 <span class="cs2-play-sub" id="cs2-cta-mode">${modeNameMap[this.options.mode] || "COMPETITIVO 5v5 · MR12"}</span>
                 <span class="cs2-play-arrow">▶</span>
               </button>
-              <button type="button" class="cs2-more-maps-btn" id="open-play-lobby">TODOS OS MAPAS &amp; CONFIGURAÇÕES DE SALA ⚙</button>
             </div>
           </aside>
         </div>
@@ -278,95 +188,9 @@ export class UI {
     if (agentCanvas) {
       this.agentShowcase = new AgentShowcase(this.g, agentCanvas, {
         team: agentTeam,
-        pose: agentPose,
+        pose: "gun",
       });
     }
-
-    const updateSquadUi = (side) => {
-      const sideLabel = this.el.querySelector("#cs2-squad-side");
-      if (sideLabel) sideLabel.textContent = side === "ct" ? "TIME CT · DEFESA" : "TIME TR · ATAQUE";
-      const list = this.el.querySelector("#cs2-squad-list");
-      const names = side === "ct"
-        ? ["BOT Fall", "BOT Coldz", "BOT Fer", "BOT Kscerato"]
-        : ["BOT s1mple", "BOT ZywOo", "BOT NiKo", "BOT m0NESY"];
-      if (list) {
-        list.innerHTML = `<div class="cs2-squad-member you ${side}">
-          <span class="cs2-avatar">${esc(this.p.name.slice(0, 2).toUpperCase())}</span>
-          <div><strong>${esc(this.p.name)}</strong><small>VOCÊ · LÍDER</small></div>
-          <em class="cs2-status-dot"></em>
-        </div>` + names.map((b) => `<div class="cs2-squad-member ${side}">
-          <span class="cs2-avatar">${b.slice(4, 6).toUpperCase()}</span>
-          <div><strong>${b}</strong><small>ALIADO BOT</small></div>
-          <em class="cs2-status-dot"></em>
-        </div>`).join("");
-      }
-    };
-
-    const setBackdropMap = (id) => {
-      if (!MAPS[id]) return;
-      this.lastHomeMap = id;
-      this.options.map = id;
-      this.g.setMenuPreview(id).catch(() => {});
-      const m = MAPS[id];
-      const n = this.el.querySelector("#cs2-bg-name");
-      const t = this.el.querySelector("#cs2-bg-tag");
-      const c = this.el.querySelector("#cs2-cta-map");
-      if (n) n.textContent = m.name;
-      if (t) t.textContent = `${m.biome || "PLANT BOMB"} · ${m.tag || "Bombsites A & B"}`;
-      if (c) c.textContent = m.name;
-      this.el.querySelectorAll("[data-bg-map]").forEach((btn) =>
-        btn.classList.toggle("active", btn.dataset.bgMap === id),
-      );
-    };
-
-    this.el.querySelectorAll("[data-bg-map]").forEach((btn) => {
-      btn.onclick = () => {
-        this.g.audio.start();
-        this.g.audio.play("ui");
-        setBackdropMap(btn.dataset.bgMap);
-      };
-    });
-
-    this.el.querySelectorAll("[data-quick-mode]").forEach((btn) => {
-      btn.onclick = () => {
-        this.g.audio.start();
-        this.g.audio.play("ui");
-        this.options.mode = btn.dataset.quickMode;
-        this.el.querySelectorAll("[data-quick-mode]").forEach((b) =>
-          b.classList.toggle("active", b.dataset.quickMode === this.options.mode),
-        );
-        const sub = this.el.querySelector("#cs2-cta-mode");
-        if (sub) sub.textContent = modeNameMap[this.options.mode] || "COMPETITIVO 5v5 · MR12";
-      };
-    });
-
-    this.el.querySelectorAll("[data-agent-team]").forEach((btn) => {
-      btn.onclick = () => {
-        this.g.audio.start();
-        this.g.audio.play("ui");
-        const side = btn.dataset.agentTeam === "ct" ? "ct" : "t";
-        this.menuAgentTeam = side;
-        this.options.team = side;
-        this.el.querySelectorAll("[data-agent-team]").forEach((b) =>
-          b.classList.toggle("active", b.dataset.agentTeam === side),
-        );
-        this.agentShowcase?.setTeam(side);
-        updateSquadUi(side);
-      };
-    });
-
-    this.el.querySelectorAll("[data-agent-pose]").forEach((btn) => {
-      btn.onclick = () => {
-        this.g.audio.start();
-        this.g.audio.play("ui");
-        const p = btn.dataset.agentPose === "knife" ? "knife" : "gun";
-        this.menuAgentPose = p;
-        this.el.querySelectorAll("[data-agent-pose]").forEach((b) =>
-          b.classList.toggle("active", b.dataset.agentPose === p),
-        );
-        this.agentShowcase?.setPose(p);
-      };
-    });
 
     this.button("deploy", () => {
       const options = {
@@ -376,20 +200,6 @@ export class UI {
       };
       this.launchWithCourseCheck(options);
     });
-    this.button("open-play-lobby", () => this.play());
-    this.button("home-arsenal", () => this.loadout("sniper"));
-    this.button("quick-surf", () => {
-      this.options.mode = "surf";
-      this.options.map = "surf_kitsune";
-      this.mapFilter = "surf_bhop";
-      this.play();
-    });
-    this.button("quick-bhop", () => {
-      this.options.mode = "bhop";
-      this.options.map = "bhop_badges";
-      this.mapFilter = "surf_bhop";
-      this.play();
-    });
 
     clearTimeout(this.homeMapTimer);
     this.g.setMenuPreview(bgId).catch(() => {});
@@ -397,136 +207,138 @@ export class UI {
   play() {
     this.options.modifier = "standard";
     this.options.map = resolveMapId(this.options.map);
-    const mode = this.options.mode;
+    const mode = this.options.mode || "competitive";
+    const isChill = mode === "surf" || mode === "bhop";
     const defusalMode = mode === "competitive" || mode === "casual";
+    const allMaps = Object.values(MAPS);
+
+    let filteredMaps;
+    if (mode === "surf") {
+      filteredMaps = allMaps.filter((m) => REAL_CS_SURF_IDS.includes(m.id));
+    } else if (mode === "bhop") {
+      filteredMaps = allMaps.filter((m) => REAL_CS_BHOP_IDS.includes(m.id));
+    } else {
+      filteredMaps = allMaps.filter((m) => m.defusal);
+    }
+
+    if (!filteredMaps.some((m) => m.id === this.options.map)) {
+      this.options.map = filteredMaps[0]?.id || "de_dust2";
+    }
     const selectedMap = MAPS[this.options.map];
     const selectedTheme = MAP_THEMES[this.options.map] || {};
-    const allMaps = Object.values(MAPS);
-    const surfBhopIds = new Set(REAL_CS_MAP_IDS);
-    const activeFilter = this.mapFilter === "combat" ? "defusal" : (this.mapFilter || (mode === "surf" || mode === "bhop" ? "surf_bhop" : "defusal"));
-    const filteredMaps = activeFilter === "surf_bhop"
-      ? allMaps.filter(m => surfBhopIds.has(m.id))
-      : activeFilter === "defusal"
-        ? allMaps.filter(m => m.defusal)
-        : allMaps;
+    if (selectedMap.defusal) this.lastHomeMap = selectedMap.id;
     this.g.setMenuPreview(this.options.map).catch(() => {});
 
-    const isChill = mode === "surf" || mode === "bhop";
-    const modeGroups = [
-      ["Plant Bomb 5v5", ["competitive", "casual"]],
-      ["Combate & Mira", ["deathmatch", "training"]],
-      ["Surf & Bhop Reais", ["surf", "bhop"]],
+    const modeTabs = [
+      ["competitive", "COMPETITIVO 5v5"],
+      ["casual", "CASUAL 5v5"],
+      ["deathmatch", "DEATHMATCH"],
+      ["training", "TREINO DE MIRA"],
+      ["surf", "SURFING"],
+      ["bhop", "BUNNY HOP"],
     ];
 
-    const mapBrowser = `
-      <div class="lobby-map-browser panel lobby-maps-clean">
-        <div class="lobby-map-header-clean">
-          <div class="map-filter-tabs">
-            <button type="button" class="map-filter-btn ${activeFilter === "defusal" ? "active" : ""}" data-map-filter="defusal">PLANT BOMB CS2 (${DEFUSAL_MAP_IDS.length})</button>
-            <button type="button" class="map-filter-btn ${activeFilter === "surf_bhop" ? "active" : ""}" data-map-filter="surf_bhop">SURF &amp; BHOP (${REAL_CS_MAP_IDS.length})</button>
-            <button type="button" class="map-filter-btn ${activeFilter === "all" ? "active" : ""}" data-map-filter="all">TODOS (${allMaps.length})</button>
-          </div>
-          <span class="map-count-pill">${filteredMaps.length} MAPAS</span>
-        </div>
-        <div class="photo-map-grid ${activeFilter === "all" ? "grid-20" : activeFilter === "surf_bhop" ? "grid-8" : "grid-6"}">${filteredMaps.map(m => {
-          const th = MAP_THEMES[m.id] || {};
-          const active = m.id === this.options.map;
-          return `<button type="button" data-select-map="${m.id}" class="photo-map-card ${active ? "selected" : ""}" style="--map-accent:${th.accent || "#71dace"}">
-            <img class="map-photo" src="${getMapPreviewUrl(m.id)}" alt="${esc(m.name)}" loading="lazy">
-            <span class="pmap-badge">${esc(th.badge || m.biome)}</span>
-            <div class="pmap-info">
-              <strong>${esc(m.name)}</strong>
-            </div>
-          </button>`;
-        }).join("")}</div>
-      </div>`;
-
     this.shell(
-      `<section class="play-clean-wrap">
-        ${mapBrowser}
-        <aside class="panel launch-clean-card">
-          <div class="launch-map-hero launch-hero-compact" style="--map-accent:${selectedTheme.accent || "#71dace"}">
-            <img src="${getMapPreviewUrl(selectedMap.id)}" alt="${esc(selectedMap.name)}">
-            <div class="launch-map-overlay">
-              <small>${esc(selectedTheme.badge || selectedMap.biome)}</small>
-              <h3>${esc(selectedMap.name)}</h3>
+      `<section class="cs2-play-screen">
+        <div class="cs2-play-modes">
+          ${modeTabs.map(([id, label]) => `<button type="button" data-play-mode="${id}" class="cs2-play-mode-tab ${mode === id ? "active" : ""}">${label}</button>`).join("")}
+        </div>
+
+        <div class="cs2-play-body">
+          <div class="cs2-play-maps-panel panel">
+            <div class="cs2-play-grid ${isChill ? "grid-course" : "grid-defusal"}">
+              ${filteredMaps.map((m) => {
+                const th = MAP_THEMES[m.id] || {};
+                const active = m.id === this.options.map;
+                return `<button type="button" data-select-map="${m.id}" class="cs2-map-tile ${active ? "selected" : ""}" style="--map-accent:${th.accent || "#5ef2df"}">
+                  <div class="cs2-map-thumb"><img src="${getMapPreviewUrl(m.id)}" alt="${esc(m.name)}" loading="lazy"></div>
+                  <div class="cs2-map-meta">
+                    <strong>${esc(m.name)}</strong>
+                    <small>${esc(th.badge || m.biome || "CS2")}</small>
+                  </div>
+                </button>`;
+              }).join("")}
             </div>
           </div>
 
-          <div class="launch-controls-clean">
-            <label class="clean-field">MODO DE JOGO
-              <select id="lobby-mode">
-                ${modeGroups.map(([gLabel, ids]) => `<optgroup label="${gLabel}">${ids.map(id => `<option value="${id}" ${id === mode ? "selected" : ""}>${esc(MODES[id])}</option>`).join("")}</optgroup>`).join("")}
-              </select>
-            </label>
+          <aside class="cs2-play-sidebar panel">
+            <div class="cs2-play-hero" style="--map-accent:${selectedTheme.accent || "#5ef2df"}">
+              <img src="${getMapPreviewUrl(selectedMap.id)}" alt="${esc(selectedMap.name)}">
+              <div>
+                <small>${esc(MODES[mode] || mode)}</small>
+                <h3>${esc(selectedMap.name)}</h3>
+              </div>
+            </div>
 
-            ${isChill
-              ? `<div class="chill-mode-box chill-compact">
-                  <strong>MODO RELAX · SEM PRESSÃO</strong>
-                  <p>${mode === "surf" ? "Deslize nas rampas 45° segurando A ou D e entre nos portais." : "Segure Espaço e faça curvas suaves com A/D e o mouse."}</p>
-                  <span>APERTE <b>[R]</b> PARA VOLTAR AO INÍCIO DA FASE</span>
-                </div>`
-              : defusalMode
-                ? `<div class="two">
-                    <label class="clean-field">SEU TIME INICIAL<select id="lobby-team">
-                      <option value="t" ${this.options.team !== "ct" ? "selected" : ""}>TERRORISTA (Plantar C4)</option>
-                      <option value="ct" ${this.options.team === "ct" ? "selected" : ""}>CONTRATERRORISTA (Desarmar)</option>
-                    </select></label>
-                    <label class="clean-field">DIFICULDADE BOTS<select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label>
-                  </div>
-                  <div class="chill-mode-box chill-compact">
-                    <strong>5v5 OFICIAL · ${mode === "competitive" ? "MR12 (13 ROUNDS)" : "CASUAL (8 ROUNDS)"}</strong>
-                    <p>4 aliados + você vs 5 inimigos. Troca de lados após o ${mode === "competitive" ? "12º" : "7º"} round. Aperte <b>[B]</b> na base para comprar armas e granadas!</p>
+            <div class="cs2-play-settings">
+              ${defusalMode
+                ? `<div class="cs2-field-group">
+                    <small>SEU TIME INICIAL</small>
+                    <div class="cs2-side-switch">
+                      <button type="button" data-side="ct" class="cs2-side-btn ct ${this.options.team === "ct" ? "active" : ""}">CT</button>
+                      <button type="button" data-side="t" class="cs2-side-btn t ${this.options.team !== "ct" ? "active" : ""}">TR</button>
+                    </div>
                   </div>`
-                : `<div class="two">
-                    <label class="clean-field">BOTS<select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select></label>
-                    ${mode === "deathmatch" ? `<label class="clean-field">META<select id="score">${[15, 25, 30, 50].map(n => `<option value="${n}" ${n === this.options.score ? "selected" : ""}>${n} KILLS</option>`).join("")}</select></label>` : ""}
-                  </div>`
-            }
-          </div>
+                : ""}
+              ${!isChill
+                ? `<label class="clean-field">DIFICULDADE DOS BOTS
+                    <select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select>
+                  </label>`
+                : `<div class="cs2-course-hint"><kbd>R</kbd> Reiniciar fase · <kbd>ESPAÇO</kbd> Pular</div>`}
+              ${mode === "deathmatch"
+                ? `<label class="clean-field">META DE KILLS
+                    <select id="score">${[15, 25, 30, 50].map((n) => `<option value="${n}" ${n === this.options.score ? "selected" : ""}>${n} KILLS</option>`).join("")}</select>
+                  </label>`
+                : ""}
+            </div>
 
-          <button class="primary full start-match-clean" id="start">${defusalMode ? "INICIAR PARTIDA 5v5" : "INICIAR PARTIDA"} <span>↗</span></button>
-        </aside>
+            <button type="button" class="cs2-play-cta cs2-play-cta-compact" id="start">
+              <span class="cs2-play-main">${defusalMode ? "JOGAR 5v5" : "JOGAR"}</span>
+              <span class="cs2-play-sub">${esc(selectedMap.name)}</span>
+              <span class="cs2-play-arrow">▶</span>
+            </button>
+          </aside>
+        </div>
       </section>`,
       "play",
       "no-scroll-screen",
     );
 
-    this.el.querySelectorAll("[data-map-filter]").forEach(b => b.onclick = () => {
-      this.mapFilter = b.dataset.mapFilter;
-      this.play();
+    this.el.querySelectorAll("[data-play-mode]").forEach((b) => {
+      b.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        this.options.mode = b.dataset.playMode;
+        if (this.options.mode === "surf") this.options.map = REAL_CS_SURF_IDS[0];
+        else if (this.options.mode === "bhop") this.options.map = REAL_CS_BHOP_IDS[0];
+        else if (!MAPS[this.options.map]?.defusal) this.options.map = DEFUSAL_MAP_IDS[0];
+        this.play();
+      };
     });
-    const modeSelect = this.el.querySelector("#lobby-mode");
-    if (modeSelect) modeSelect.onchange = e => {
-      const nextMode = e.target.value;
-      this.options.mode = nextMode;
-      const surfMaps = REAL_CS_SURF_IDS, bhopMaps = REAL_CS_BHOP_IDS;
-      if (nextMode === "surf") {
-        this.mapFilter = "surf_bhop";
-        if (!surfMaps.includes(this.options.map)) this.options.map = "surf_kitsune";
-      } else if (nextMode === "bhop") {
-        this.mapFilter = "surf_bhop";
-        if (!bhopMaps.includes(this.options.map)) this.options.map = "bhop_badges";
-      } else {
-        if (this.mapFilter === "surf_bhop") this.mapFilter = "defusal";
-        if (surfMaps.includes(this.options.map) || bhopMaps.includes(this.options.map)) this.options.map = "de_dust2";
-      }
-      this.play();
-    };
-    this.el.querySelectorAll("[data-select-map]").forEach(b => b.onclick = () => {
-      const nextMap = resolveMapId(b.dataset.selectMap);
-      this.options.map = nextMap;
-      if (nextMap.startsWith("surf")) this.options.mode = "surf";
-      else if (nextMap.startsWith("bhop")) this.options.mode = "bhop";
-      else if (this.options.mode === "surf" || this.options.mode === "bhop") this.options.mode = "competitive";
-      this.play();
+
+    this.el.querySelectorAll("[data-select-map]").forEach((b) => {
+      b.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        this.options.map = resolveMapId(b.dataset.selectMap);
+        this.play();
+      };
     });
-    const teamSel = this.el.querySelector("#lobby-team");
-    if (teamSel) teamSel.onchange = e => { this.options.team = e.target.value; };
+
+    this.el.querySelectorAll("[data-side]").forEach((b) => {
+      b.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        this.options.team = b.dataset.side === "ct" ? "ct" : "t";
+        this.play();
+      };
+    });
+
     for (const id of ["difficulty", "score"]) {
       const node = this.el.querySelector("#" + id);
-      if (node) node.onchange = e => { this.options[id] = Number(e.target.value); };
+      if (node) node.onchange = (e) => { this.options[id] = Number(e.target.value); };
     }
+
     this.button("start", () => {
       const options = { ...this.options, weapon: this.p.weapon };
       this.launchWithCourseCheck(options);
@@ -711,6 +523,23 @@ export class UI {
     const finishesMap = knife ? knifeFinishes : gunCfg.finishes;
     const activeFinishId = knife ? activeKnifeSkinId : activeGunSkinId;
 
+    const wFilter = this.weaponFilter || "all";
+    const renderCardsHtml = (wf) =>
+      Object.entries(catalog)
+        .filter(([, item]) => knife || wf === "all" || item.category === wf)
+        .map(([itemKey, item]) => {
+          const gInfo = !knife ? getGunConfig(itemKey) : null;
+          const title = knife ? (item.displayName || item.name) : gInfo.displayName;
+          const skinCount = knife ? Object.keys(getKnifeFinishes(itemKey)).length : Object.keys(gInfo.finishes).length;
+          const selected = itemKey === id;
+          return `<button type="button" data-equipment="${itemKey}" data-search="${esc(title.toLowerCase())}" class="arsenal-card ${selected ? "selected" : ""}">
+            <div class="acard-top"><small>${skinCount > 1 ? `${skinCount} SKINS` : "PADRÃO"}</small>${selected ? `<em class="equipped-tag">EQUIPADO</em>` : ""}</div>
+            <strong>${esc(title)}</strong>
+            <div class="acard-meta"><span><b>${item.damage}</b> DMG</span><span>${knife ? item.range + "m" : item.mag + " BALAS"}</span></div>
+          </button>`;
+        })
+        .join("");
+
     const statBars = knife
       ? [
           ["DANO", w.damage + " DMG", Math.min(100, (w.damage / 90) * 100)],
@@ -727,69 +556,88 @@ export class UI {
       `<section class="page garage-page garage-clean">
         <div class="garage-top-row">
           <div class="arsenal-tabs">
-            <button id="garage-snipers" class="arsenal-tab ${!knife ? "active" : ""}"><span>ARMAS</span><b>24 MODELOS CS2</b></button>
-            <button id="garage-knives" class="arsenal-tab ${knife ? "active" : ""}"><span>FACAS</span><b>22 MODELOS CS2</b></button>
+            <button id="garage-snipers" class="arsenal-tab ${!knife ? "active" : ""}"><span>ARMAS</span></button>
+            <button id="garage-knives" class="arsenal-tab ${knife ? "active" : ""}"><span>FACAS</span></button>
           </div>
-          ${knife ? `<input id="knife-search" class="knife-search-inline" type="search" placeholder="Buscar faca (ex: Karambit, Butterfly, Bayonet)…">` : `<span class="arsenal-hint-pill">SKINS 100% REAIS DO CS2 · ESCOLHA ARMA &amp; SKIN PADRÃO</span>`}
+          ${knife
+            ? `<input id="knife-search" class="knife-search-inline" type="search" placeholder="Buscar faca...">`
+            : `<div class="cs2-gun-cats">${[
+                ["all", "TODAS"],
+                ["pistol", "PISTOLAS"],
+                ["smg", "SMGs"],
+                ["heavy", "PESADAS"],
+                ["rifle", "RIFLES"],
+                ["sniper", "SNIPERS"],
+              ].map(([ck, cl]) => `<button type="button" data-wfilter="${ck}" class="cs2-cat-pill ${wFilter === ck ? "active" : ""}">${cl}</button>`).join("")}</div>`}
         </div>
 
         <div class="arsenal-showcase">
           <div class="garage-stage">
             <canvas id="garage-view" aria-label="Prévia 3D interativa; arraste para girar"></canvas>
             <div class="garage-name">
-              <span class="weapon-role-chip">${knife ? "FACA CS2 · SLOT [F]" : esc(gunCfg.shortModel + " · " + gunCfg.role)}</span>
+              <span class="weapon-role-chip">${knife ? "FACA" : esc(gunCfg.role)}</span>
               <h2>${esc(knife ? (w.displayName || w.name) : gunCfg.displayName)}</h2>
               <div class="active-finish-pill"><i id="active-finish-dot" style="background:${activeFinish.swatch}"></i><strong id="active-finish-label">${esc(activeFinish.name)}</strong></div>
             </div>
-            <span class="garage-drag">⟳ ARRASTE PARA GIRAR</span>
+            <span class="garage-drag">⟳ ARRASTE</span>
           </div>
 
           <aside class="arsenal-specs panel">
             <div class="gun-finishes-block">
-              <small>${knife ? `SKINS DA FACA (${Object.keys(finishesMap).length})` : `SKINS DO FUZIL (${Object.keys(finishesMap).length})`}</small>
+              <small>${knife ? `SKINS (${Object.keys(finishesMap).length})` : `SKINS · ${esc(gunCfg.shortModel)} (${Object.keys(finishesMap).length})`}</small>
               <div class="gun-finish-grid">
-                ${Object.entries(finishesMap).map(([sk, f]) => `<button type="button" data-skin="${sk}" class="gun-finish-card ${sk === activeFinishId ? "selected" : ""}"><i style="background:${f.swatch}"></i><div><strong>${esc(f.name)}</strong><small>${sk === activeFinishId ? "EQUIPADA" : "USAR SKIN"}</small></div></button>`).join("")}
+                ${Object.entries(finishesMap).map(([sk, f]) => `<button type="button" data-skin="${sk}" class="gun-finish-card ${sk === activeFinishId ? "selected" : ""}"><i style="background:${f.swatch}"></i><div><strong>${esc(f.name)}</strong><small>${sk === activeFinishId ? "EQUIPADA" : "EQUIPAR"}</small></div></button>`).join("")}
               </div>
             </div>
             <div class="stat-bars">
               ${statBars.map(([label, val, pct]) => `<div class="stat-bar-row"><div class="stat-bar-top"><small>${label}</small><b>${val}</b></div><div class="stat-bar-track"><i style="width:${pct.toFixed(0)}%"></i></div></div>`).join("")}
             </div>
-            <button class="primary full" id="arsenal-go-play">JOGAR COM ESTE EQUIPAMENTO <span>↗</span></button>
+            <button class="cs2-play-cta cs2-play-cta-compact" id="arsenal-go-play">
+              <span class="cs2-play-main">JOGAR</span>
+              <span class="cs2-play-sub">${esc(knife ? (w.displayName || w.name) : gunCfg.displayName)}</span>
+              <span class="cs2-play-arrow">▶</span>
+            </button>
           </aside>
         </div>
 
         <div class="garage-selector ${knife ? "knives-grid" : "guns-grid"}" id="arsenal-grid">
-          ${Object.entries(catalog).map(([itemKey, item]) => {
-            const gInfo = !knife ? getGunConfig(itemKey) : null;
-            const title = knife ? (item.displayName || item.name) : gInfo.displayName;
-            const skinCount = knife ? Object.keys(getKnifeFinishes(itemKey)).length : Object.keys(gInfo.finishes).length;
-            const selected = itemKey === id;
-            return `<button type="button" data-equipment="${itemKey}" data-search="${esc(title.toLowerCase())}" class="arsenal-card ${selected ? "selected" : ""}">
-              <div class="acard-top"><small>${skinCount > 1 ? `${skinCount} SKINS` : "PADRÃO CS2"}</small>${selected ? `<em class="equipped-tag">EQUIPADO</em>` : ""}</div>
-              <strong>${esc(title)}</strong>
-              <div class="acard-meta"><span><b>${item.damage}</b> DMG</span><span>${knife ? item.range + "m" : item.mag + " BALAS"}</span></div>
-            </button>`;
-          }).join("")}
+          ${renderCardsHtml(wFilter)}
         </div>
       </section>`,
       "loadout"
     );
 
+    const bindCardClicks = () => {
+      this.el.querySelectorAll("[data-equipment]").forEach((button) => {
+        button.onclick = () => {
+          if (knife) {
+            this.p.knife = button.dataset.equipment;
+          } else {
+            this.p.weapon = button.dataset.equipment;
+            this.p.skin = getActiveGunSkin(this.p, this.p.weapon);
+          }
+          this.g.profile.save();
+          this.loadout(kind);
+        };
+      });
+    };
     this.button("garage-snipers", () => this.loadout("sniper"));
     this.button("garage-knives", () => this.loadout("knife"));
     this.button("arsenal-go-play", () => this.play());
-    this.el.querySelectorAll("[data-equipment]").forEach((button) => {
-      button.onclick = () => {
-        if (knife) {
-          this.p.knife = button.dataset.equipment;
-        } else {
-          this.p.weapon = button.dataset.equipment;
-          this.p.skin = getActiveGunSkin(this.p, this.p.weapon);
+    this.el.querySelectorAll("[data-wfilter]").forEach((btn) => {
+      btn.onclick = () => {
+        this.weaponFilter = btn.dataset.wfilter;
+        this.el.querySelectorAll("[data-wfilter]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.wfilter === this.weaponFilter),
+        );
+        const grid = this.el.querySelector("#arsenal-grid");
+        if (grid) {
+          grid.innerHTML = renderCardsHtml(this.weaponFilter);
+          bindCardClicks();
         }
-        this.g.profile.save();
-        this.loadout(kind);
       };
     });
+    bindCardClicks();
     this.garage = new Garage(this.g, this.el.querySelector("#garage-view"), knife);
     this.el.querySelectorAll("[data-skin]").forEach((button) => {
       button.onclick = () => {
@@ -948,6 +796,7 @@ export class UI {
     if (tab === "GRAPHICS")
       content =
         select("preset", "Qualidade", ["LOW", "MEDIUM", "HIGH", "CUSTOM"]) +
+        `<label class="setting setting-card"><div class="setting-copy"><b>Cenário do Menu</b><small>Mapa 3D exibido atrás da tela inicial.</small></div><select id="menu-scenery-sel">${DEFUSAL_MAP_IDS.map((mid) => `<option value="${mid}" ${(this.lastHomeMap || "de_dust2") === mid ? "selected" : ""}>${esc(MAPS[mid].name)}</option>`).join("")}</select></label>` +
         `<button id="auto" class="secondary">DETECTAR NESTE COMPUTADOR</button>` +
         slider("renderScale", "Escala de renderização", 0.4, 1.5, 0.05) +
         select("shadows", "Sombras", ["off", "low", "high"]) +
@@ -1024,6 +873,13 @@ export class UI {
     this.el
       .querySelectorAll("[data-tab]")
       .forEach((b) => (b.onclick = () => this.settings(b.dataset.tab)));
+    const menuScenery = this.el.querySelector("#menu-scenery-sel");
+    if (menuScenery) {
+      menuScenery.onchange = (e) => {
+        this.lastHomeMap = e.target.value;
+        this.g.setMenuPreview(this.lastHomeMap).catch(() => {});
+      };
+    }
     this.el.querySelectorAll("[data-setting]").forEach(
       (e) =>
         (e.oninput = () => {
@@ -1280,9 +1136,16 @@ export class UI {
   closeBuyMenu() {
     this.buyMenuOpen = false;
     this.g.input.overlayOpen = false;
+    this.g._ignoreUnlockUntil = performance.now() + 350;
     if (this.buyEl) this.buyEl.hidden = true;
     if (this.g.running && !this.g.paused && !this.g.cheatMenuOpen) {
-      this.g.input.lock();
+      this.g.input.lock().then((locked) => {
+        if (!locked && this.g.running && !this.g.paused) {
+          this.g.input.activeNoLock = true;
+        }
+      }).catch(() => {
+        if (this.g.running && !this.g.paused) this.g.input.activeNoLock = true;
+      });
     }
   }
   renderBuyMenu() {
@@ -1621,7 +1484,7 @@ export class UI {
       m = g.match;
     this.h.hidden = false;
     if (!this.hudReady) {
-      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div class="cs2-team ct"><b id="cs2-ct-alive">5</b><span id="cs2-ct-score">0</span></div><div class="cs2-clock-box"><small id="cs2-round-label">R1</small><strong id="cs2-timer">01:55</strong><span id="cs2-bomb-badge"></span></div><div class="cs2-team t"><span id="cs2-t-score">0</span><b id="cs2-t-alive">5</b></div></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small>SAÚDE &amp; COLETE</small><div class="hp-armor-row"><strong id="health"></strong><span id="armor-box"></span><span id="cash-box"></span></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div id="slot-strip"></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
+      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div class="cs2-team ct"><b id="cs2-ct-alive">5</b><span id="cs2-ct-score">0</span></div><div class="cs2-clock-box"><small id="cs2-round-label">R1</small><strong id="cs2-timer">01:55</strong><span id="cs2-bomb-badge"></span></div><div class="cs2-team t"><span id="cs2-t-score">0</span><b id="cs2-t-alive">5</b></div></div><div id="cs2-round-notice"></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small id="buy-hint-mini"></small><div class="hp-armor-row"><strong id="health"></strong><span id="armor-box"></span><span id="cash-box"></span></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div id="slot-strip"></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
       this.hudReady = true;
       this.nodes = {};
       this.h.querySelectorAll("[id]").forEach((n) => (this.nodes[n.id] = n));
@@ -1656,7 +1519,7 @@ export class UI {
       n["cs2-timer"].classList.toggle("c4-armed", !!m.bombPlanted);
       text("cs2-bomb-badge", m.bombPlanted ? (p.team === "ct" ? "DESARME A C4!" : "PROTEJA A C4") : "");
 
-      // Action prompt & Plant/Defuse progress bar
+      // Contextual tactical action prompt only (C4 plant/defuse or gun pickup)
       const c4 = g.utility?.c4Planted;
       const inBuy = g.world?.inBuyZone?.(p.pos, p.team) && (m.phase === "freeze" || m.buyLeft > 0);
       const nearDrop = g.utility?.nearestPickup?.(p.pos, 2.2);
@@ -1666,14 +1529,31 @@ export class UI {
         if (p.team === "ct" && c4 && !c4.exploded && p.pos.distanceTo(c4.pos) < 2.5 && !g.weapon.isDefusing) {
           prompt = `[E] DESARMAR C4 (${p.hasDefuseKit ? "5s KIT" : "10s"})`;
         } else if (p.team === "t" && p.hasC4 && !c4 && inSite && !g.weapon.isPlanting) {
-          prompt = `[E] ou [M1 c/ C4] PLANTAR NO SITE ${inSite.name}`;
+          prompt = `[E] PLANTAR C4 (${inSite.name})`;
         } else if (nearDrop) {
           prompt = `[E] PEGAR ${WEAPONS[nearDrop.weaponId]?.name || nearDrop.weaponId.toUpperCase()}`;
-        } else if (inBuy && !this.buyMenuOpen) {
-          prompt = `[B] ABRIR LOJA ($${num(p.money || 0)}) · ${Math.ceil(m.buyLeft)}s`;
         }
       }
       text("action-prompt", prompt);
+      text("buy-hint-mini", p.alive && inBuy && !this.buyMenuOpen ? `[B] LOJA · ${Math.ceil(m.buyLeft)}s` : "");
+
+      const notice = n["cs2-round-notice"];
+      if (notice) {
+        const b = m.roundBanner;
+        if (b && (!b.until || g.time < b.until)) {
+          const teamCls = b.winnerTeam === "ct" ? "ct" : b.winnerTeam === "t" ? "t" : "neutral";
+          const html = `<strong>${esc(b.title || "")}</strong>${b.reason ? `<span>${esc(b.reason)}</span>` : ""}`;
+          if (notice.dataset.key !== html + teamCls) {
+            notice.dataset.key = html + teamCls;
+            notice.className = `on ${teamCls}`;
+            notice.innerHTML = html;
+          }
+        } else if (notice.className) {
+          notice.dataset.key = "";
+          notice.className = "";
+          notice.innerHTML = "";
+        }
+      }
       const showBar = !!(g.weapon.isPlanting || g.weapon.isDefusing);
       n["plant-bar-wrap"].style.display = showBar ? "block" : "none";
       if (showBar) {
@@ -1683,6 +1563,11 @@ export class UI {
       }
     } else {
       text("action-prompt", "");
+      text("buy-hint-mini", "");
+      if (n["cs2-round-notice"]) {
+        n["cs2-round-notice"].className = "";
+        n["cs2-round-notice"].innerHTML = "";
+      }
       n["plant-bar-wrap"].style.display = "none";
     }
 
@@ -1705,7 +1590,7 @@ export class UI {
     n["damage-number"].style.transform = `translate(-50%,${-Math.min(20, (g.time - g.hitAt) * 35)}px)`;
     text(
       "combat-status",
-      !p.alive ? "" : p.spawnProtection > 0 ? "PROTEÇÃO DE SPAWN" : "",
+      isDef || !p.alive ? "" : p.spawnProtection > 0 ? "PROTEÇÃO DE SPAWN" : "",
     );
     this.h.classList.toggle("is-dead", !p.alive);
     this.h.classList.toggle("zen-mode", m.mode === "surf" || m.mode === "bhop");
@@ -1762,12 +1647,12 @@ export class UI {
     const sec = m.phase !== "playing" ? m.phaseLeft : isCourse(m) ? m.time : Math.max(0, m.duration - m.time);
     const clock = Math.floor(sec / 60).toString().padStart(2, "0") + ":" + Math.floor(sec % 60).toString().padStart(2, "0");
     n["hud-time"].classList.toggle("urgent", m.phase === "playing" && !isCourse(m) && sec <= 60);
-    text("phase-banner", m.phase === "freeze" ? `ROUND ${m.round} · COMPRA (${Math.ceil(m.phaseLeft)}s)` : m.phase === "warmup" ? "AQUECIMENTO - " + clock : m.phase === "countdown" ? String(Math.max(1, Math.ceil(m.phaseLeft))) : "");
+    text("phase-banner", isDef ? "" : m.phase === "warmup" ? "AQUECIMENTO - " + clock : m.phase === "countdown" ? String(Math.max(1, Math.ceil(m.phaseLeft))) : "");
     n["phase-banner"].classList.toggle("countdown", m.phase === "countdown");
     text("flow-combo", "");
-    text("rival-status", m.rival ? `RIVAL: ${m.rival} · ${m.rivals.get(m.rival)} ABATES` : "");
+    text("rival-status", "");
     text("hud-time", clock);
-    text("medal", g.time - g.medalAt < 2.5 ? g.medal : "");
+    text("medal", isDef || m.mode === "deathmatch" ? "" : (g.time - g.medalAt < 2.5 ? g.medal : ""));
     if (this.lastMedal !== g.medalAt) {
       this.lastMedal = g.medalAt;
       n.medal.classList.remove("medal-pop");
@@ -1782,15 +1667,23 @@ export class UI {
       "hud-objective",
       stageInfo
         ? `FASE ${(m.currentStage || 0) + 1}/${g.world.stageZones.length} · ${stageInfo.name} · VOLTAS ${m.loops || 0}`
-        : isDef
-          ? `${p.team === "ct" ? "DEFENDA SITES A / B" : p.hasC4 ? "LEVE E PLANTE A C4 NO SITE A OU B" : "PROTEJA O PORTADOR DA C4"}`
-          : m.mode === "training"
-            ? `TIROS ${m.stats.shots} · ACERTOS ${m.stats.hits} · HS ${m.stats.headshots}`
-            : "",
+        : m.mode === "training"
+          ? `TIROS ${m.stats.shots} · ACERTOS ${m.stats.hits} · HS ${m.stats.headshots}`
+          : "",
     );
 
     if (g.time - this.lastHud > 0.15) {
-      n.feed.innerHTML = g.feed.filter((f) => g.time - f.at < 5).map((f) => `<div>${esc(f.text)}</div>`).join("");
+      n.feed.innerHTML = g.feed
+        .filter((f) => g.time - f.at < 5.5)
+        .map((f) => {
+          if (f.killer && f.victim) {
+            const kc = f.killerTeam === "ct" ? "kf-ct" : f.killerTeam === "t" ? "kf-t" : "kf-n";
+            const vc = f.victimTeam === "ct" ? "kf-ct" : f.victimTeam === "t" ? "kf-t" : "kf-n";
+            return `<div class="kf-row"><span class="${kc}">${esc(f.killer)}</span><span class="kf-wep">[${esc(f.wep)}]</span>${f.hs ? `<span class="kf-hs">⌖</span>` : ""}<span class="${vc}">${esc(f.victim)}</span></div>`;
+          }
+          return `<div class="kf-row">${esc(f.text)}</div>`;
+        })
+        .join("");
       if (g.input.held("scoreboard")) {
         if (isDef) {
           const teamTable = (tm, title) => {
@@ -1823,11 +1716,9 @@ export class UI {
       n["respawn-progress"].style.width = isDef ? "100%" : `${100 * (1 - Math.max(0, p.deathTimer) / Math.max(0.2, getModeRules(m.mode).respawn))}%`;
       text("death-tip", isDef ? "Você volta no próximo round com sua equipe." : "Reposicione e use cobertura.");
     }
-    n.tutorial.style.display = this.p.tutorial ? "none" : "block";
-    if (!this.p.tutorial) {
-      n.tutorial.innerHTML = isDef
-        ? `<b>CONTROLES CS2</b> <span><kbd>WASD</kbd> MOVER</span><span><kbd>SHIFT</kbd> ANDAR</span><span><kbd>CTRL</kbd> AGACHAR</span><span><kbd>1-5</kbd> SLOTS</span><span><kbd>B</kbd> LOJA</span><span><kbd>E</kbd> PLANTAR / DESARMAR / PORTA</span><span><kbd>G</kbd> DROPAR</span><button id="skip-tutorial">FECHAR DICA</button>`
-        : `<b>DICA</b> <span><kbd>R</kbd> REINICIAR FASE</span><span><kbd>M</kbd> CHEATS/FLY</span><button id="skip-tutorial">FECHAR</button>`;
+    n.tutorial.style.display = this.p.tutorial || isDef ? "none" : "block";
+    if (!this.p.tutorial && !isDef) {
+      n.tutorial.innerHTML = `<b>DICA</b> <span><kbd>R</kbd> REINICIAR FASE</span><span><kbd>M</kbd> CHEATS/FLY</span><button id="skip-tutorial">FECHAR</button>`;
       const skip = n.tutorial.querySelector("button");
       if (skip) skip.onclick = () => { this.p.tutorial = true; this.g.profile.save(); };
     }

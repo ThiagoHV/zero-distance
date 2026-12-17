@@ -373,8 +373,6 @@ export class MatchManager {
         a.grenades = [];
       }
       g.weapon?.reset(false);
-      g.medal = "INTERVALO · TIMES INVERTIDOS!";
-      g.medalAt = g.time;
     }
 
     this.phase = "freeze";
@@ -383,8 +381,10 @@ export class MatchManager {
     this.roundTimeLeft = rules.roundTime || 115;
     this.bombPlanted = false;
     this.roundBanner = isHalftime
-      ? { winnerTeam: "swap", reason: "2º TEMPO · LADOS INVERTIDOS" }
-      : { winnerTeam: "round", reason: `ROUND ${roundNum} · ${(g.player.team === "t" ? "TERRORISTA" : "CONTRATERRORISTA")}` };
+      ? { winnerTeam: "swap", title: "INTERVALO · LADOS INVERTIDOS", reason: "2º TEMPO INICIADO", until: g.time + 3.4 }
+      : roundNum === 1
+        ? { winnerTeam: g.player.team, title: `ROUND ${roundNum}`, reason: g.player.team === "t" ? "LEVE E PLANTE A C4 NO SITE A OU B" : "DEFENDA OS BOMBSITES A E B", until: g.time + 3.2 }
+        : null;
     this.teamSiteChoice = Math.random() < 0.5 ? 0 : 1;
 
     g.prepareDefusalRound?.(roundNum);
@@ -399,9 +399,8 @@ export class MatchManager {
       const cap = this.rules.maxMoney || 16000;
       planter.money = Math.min(cap, (planter.money || 0) + 300);
     }
-    const siteLabel = site?.name ? `SITE ${site.name}` : "BOMBSITE";
-    g.medal = `C4 PLANTADA NO ${siteLabel}!`;
-    g.medalAt = g.time;
+    const siteLabel = site?.name ? `BOMBSITE ${site.name}` : "BOMBSITE";
+    this.roundBanner = { winnerTeam: "t", title: "A BOMBA FOI PLANTADA", reason: siteLabel, until: g.time + 2.8 };
   }
 
   onC4Defused(defuser) {
@@ -441,9 +440,12 @@ export class MatchManager {
       a.money = Math.min(cap, (a.money || 0) + Math.round(gain * ecoMult));
     }
 
-    this.roundBanner = { winnerTeam, reason };
-    g.medal = `${winnerTeam === "ct" ? "CONTRATERRORISTAS" : "TERRORISTAS"} VENCERAM · ${reason}`;
-    g.medalAt = g.time;
+    this.roundBanner = {
+      winnerTeam,
+      title: winnerTeam === "ct" ? "CONTRATERRORISTAS VENCERAM" : "TERRORISTAS VENCERAM",
+      reason,
+      until: g.time + 3.6,
+    };
     g.audio.play(winnerTeam === g.player.team ? "kill" : "hurt", 0.7);
   }
 
@@ -503,10 +505,13 @@ export class MatchManager {
         medals.push("REVENGE");
         g.lastKiller = null;
       }
-      g.medal = medals.join(" / ") || "ELIMINAÇÃO";
-      g.medalAt = g.time;
+      const killLabel = medals.join(" / ") || "ELIMINAÇÃO";
+      if (!this.defusal && this.mode !== "deathmatch") {
+        g.medal = killLabel;
+        g.medalAt = g.time;
+      }
       g.audio.play("kill");
-      g.replay?.markKill(distance + (zone === "head" ? 50 : 0) + medals.length * 20, g.medal);
+      g.replay?.markKill(distance + (zone === "head" ? 50 : 0) + medals.length * 20, killLabel);
     }
   }
 

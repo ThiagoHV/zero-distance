@@ -167,13 +167,25 @@ void main(){
         this.running &&
         !this.paused &&
         !this.match.ended &&
-        !this.cheatMenuOpen
+        !this.cheatMenuOpen &&
+        !this.ui?.buyMenuOpen &&
+        performance.now() > (this._ignoreUnlockUntil || 0)
       )
         this.pause();
     });
     this.canvas.addEventListener("mousedown", () => {
       if (this.cheatMenuOpen && this.running && !this.paused && !this.match?.ended) {
         this.toggleCheatMenu(false);
+        return;
+      }
+      if (
+        this.running &&
+        !this.paused &&
+        !this.match?.ended &&
+        !this.ui?.buyMenuOpen &&
+        !document.pointerLockElement
+      ) {
+        this.input.lock();
       }
     });
     document.addEventListener("visibilitychange", () => {
@@ -194,9 +206,8 @@ void main(){
   applySettings() {
     const s = this.profile.data.settings;
     this.renderer.setPixelRatio(
-      Math.min(devicePixelRatio, 1.5, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
-        s.renderScale *
-        (s.antialias ? 1.15 : 1),
+      Math.min(devicePixelRatio, 1.25, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
+        s.renderScale,
     );
     this.renderer.shadowMap.enabled = s.shadows !== "off";
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -207,7 +218,7 @@ void main(){
         o.castShadow=!!o.isDirectionalLight&&s.shadows!=="off";
       });
     }
-    const size = s.shadows === "high" ? 2048 : 512;
+    const size = s.shadows === "high" ? 1024 : 512;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
@@ -238,16 +249,15 @@ void main(){
       "--enemy",
       s.colorblind === "none" ? "#f29a79" : "#ffbc36",
     );
-    for (const b of this.bots)
-      b.mat.color.set(
-        b.training
-          ? 0xdfff77
-          : s.colorblind === "none"
-            ? 0xe98765
-            : s.colorblind === "tritanopia"
-              ? 0xff729f
-              : 0xffbc36,
-      );
+    for (const b of this.bots) {
+      if (b.training) {
+        b.mat.color.set(0xdfff77);
+      } else if (s.colorblind !== "none") {
+        b.mat.color.set(s.colorblind === "tritanopia" ? 0xff729f : 0xffbc36);
+      } else {
+        b.applyTeamAppearance?.();
+      }
+    }
     this.resize();
   }
   applyWorldTheme() {
@@ -414,7 +424,7 @@ void main(){
     this.ui.hide();
     this.audio.environment(true);
     const locked = await this.input.lock();
-    if (!locked) this.pause("Clique em CONTINUAR para capturar o mouse.");
+    this.input.activeNoLock = !locked;
   }
   isAlly(a, b) {
     if (!a || !b) return false;
@@ -689,6 +699,12 @@ void main(){
         ? WEAPONS[weaponId || killer.weapon]?.name || "RIFLE"
         : zone === "bomb" ? "C4" : zone === "fire" ? "MOLOTOV" : "QUEDA";
     this.feed.unshift({
+      killer: killer?.name || this.world.meta.name,
+      killerTeam: killer?.team || "n",
+      victim: target.name,
+      victimTeam: target.team || "n",
+      wep: wepLabel,
+      hs: zone === "head",
       text:
         (killer?.name || this.world.meta.name) +
         "  [" + wepLabel + "]  " +
@@ -833,18 +849,20 @@ void main(){
     if (this.replay.playing) {
       this.replay.tick(dt);
     } else if (this.running && !this.paused && !this.match.ended) {
+      if (this.ui?.buyMenuOpen && (this.input.tap("pause") || this.input.tapKey("Escape"))) {
+        this.ui.closeBuyMenu();
+        this.input.end();
+        return;
+      }
       if (this.input.tap("pause")) {
-        if (this.ui?.buyMenuOpen) {
-          this.ui.closeBuyMenu();
-          this.input.end();
-          return;
-        }
         this.pause();
         this.input.end();
         return;
       }
       if (this.input.tap("buy") && this.match?.defusal) {
         this.ui?.toggleBuyMenu?.();
+        this.input.end();
+        return;
       }
       if (this.input.tap("photoMode")) {
         this.togglePhotoMode();
@@ -876,8 +894,8 @@ void main(){
             this.player.syncCamera?.(dt);
           }
         } else {
-          // Framerate-independent physics substeps (<= 1/120s) for combat/arena maps
-          const subSteps = Math.max(1, Math.min(6, Math.ceil(dt * 120)));
+          // Framerate-independent physics substeps (<= 1/90s, max 3) for combat/defusal maps
+          const subSteps = Math.max(1, Math.min(3, Math.ceil(dt * 90)));
           const subDt = dt / subSteps;
           for (let sIdx = 0; sIdx < subSteps; sIdx++) {
             this.player.update(subDt);

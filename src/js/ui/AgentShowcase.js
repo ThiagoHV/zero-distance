@@ -4,6 +4,7 @@ import { createScCsgoViewModel } from "../weapons/knives/scscgoknives/ScCsgoView
 import { getActiveGunSkin } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { resolveKnifeId, getActiveKnifeSkin } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { WEAPONS } from "../config.js";
+import { buildCsOperator } from "../ai/CsOperatorMesh.js";
 
 /**
  * Interactive CS2 Panorama-style 3D Tactical Operator showcase
@@ -19,15 +20,15 @@ export class AgentShowcase {
     this.disposed = false;
     this.dragging = false;
     this.lastX = 0;
-    this.rotY = 0.26;
+    this.rotY = 0.28;
     this.velY = 0;
     this.clock = 0;
     this.heldAsset = null;
     this._loadToken = 0;
 
     this.scene = new T.Scene();
-    this.camera = new T.PerspectiveCamera(32, 1, 0.05, 30);
-    this.camera.position.set(0, 1.02, 3.48);
+    this.camera = new T.PerspectiveCamera(31, 1, 0.05, 30);
+    this.camera.position.set(0, 0.99, 3.22);
     this.camera.lookAt(0, 0.94, 0);
 
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -99,146 +100,68 @@ export class AgentShowcase {
     requestAnimationFrame(this._tick);
   }
 
-  _mat(color, roughness = 0.72, metalness = 0.14) {
-    return new T.MeshStandardMaterial({ color, roughness, metalness });
-  }
-
   _buildOperator() {
     while (this.character.children.length) {
       this.character.remove(this.character.children[0]);
     }
-    const isCt = this.team === "ct";
+    const rig = buildCsOperator({
+      team: this.team,
+      facingNegZ: false,
+      castShadow: false,
+    });
+    this.op = rig;
+    this.hips = rig.hips;
+    this.torso = rig.torso;
+    this.head = rig.head;
+    this.legL = rig.legL;
+    this.legR = rig.legR;
+    this.armL = rig.armL;
+    this.armR = rig.armR;
+    this.elbowL = rig.elbowL;
+    this.elbowR = rig.elbowR;
+    this.weaponSocket = rig.weaponSocket;
+    this.character.add(rig.root);
 
-    this.mats = {
-      primary: this._mat(isCt ? 0x3b5875 : 0x8a7456, 0.72, 0.1),     // Uniform jacket/pants
-      secondary: this._mat(isCt ? 0x2c4259 : 0x61503c, 0.76, 0.08),  // Pants/darker trim
-      vest: this._mat(isCt ? 0x2a3542 : 0x36312b, 0.60, 0.22),       // Plate carrier / pouches
-      boots: this._mat(0x1f242b, 0.52, 0.22),
-      skin: this._mat(0xd4a482, 0.68, 0.04),
-      gearDark: this._mat(isCt ? 0x1c232b : 0x262320, 0.45, 0.35),
-      accent: this._mat(isCt ? 0x57bfff : 0xe5a246, 0.35, 0.42),
-      helmet: this._mat(isCt ? 0x45586b : 0x5c5342, 0.55, 0.2),
-      visor: new T.MeshStandardMaterial({
-        color: isCt ? 0x38bdf8 : 0xd97706,
-        roughness: 0.14,
-        metalness: 0.85,
-        emissive: isCt ? 0x0c4a6e : 0x78350f,
-        emissiveIntensity: 0.65,
-      }),
-    };
-
-    const box = (parent, x, y, z, w, h, d, mat, rx = 0, ry = 0, rz = 0) => {
-      const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, ry, rz);
-      parent.add(m);
-      return m;
-    };
-
-    this.hips = new T.Group();
-    this.hips.position.y = 0.90;
-    this.character.add(this.hips);
-
-    // Pelvis + tactical belt
-    box(this.hips, 0, 0, 0, 0.34, 0.16, 0.22, this.mats.secondary);
-    box(this.hips, 0, 0.04, 0, 0.36, 0.07, 0.24, this.mats.gearDark);
-    box(this.hips, -0.17, 0.02, 0.06, 0.06, 0.12, 0.08, this.mats.vest); // Side utility pouch
-    box(this.hips, 0.17, -0.02, 0.02, 0.06, 0.15, 0.09, this.mats.gearDark); // Holster
-
-    // Legs in balanced CS2 ready stance (left foot slightly forward, right back)
-    const buildLeg = (side, zOff, yawAng) => {
-      const leg = new T.Group();
-      leg.position.set(side * 0.125, -0.04, zOff);
-      leg.rotation.y = yawAng;
-      this.hips.add(leg);
-      // Thigh + cargo pocket + knee pad
-      box(leg, 0, -0.21, 0, 0.155, 0.38, 0.165, this.mats.secondary);
-      box(leg, side * 0.075, -0.23, 0.01, 0.035, 0.15, 0.11, this.mats.primary);
-      box(leg, 0, -0.40, 0.075, 0.13, 0.11, 0.045, this.mats.gearDark);
-      // Shin + combat boot
-      box(leg, 0, -0.60, -0.01, 0.135, 0.38, 0.145, this.mats.secondary);
-      box(leg, 0, -0.78, 0.03, 0.14, 0.13, 0.24, this.mats.boots);
-      box(leg, 0, -0.835, 0.035, 0.146, 0.035, 0.25, this.mats.gearDark);
-      return leg;
-    };
-    this.legL = buildLeg(-1, 0.05, 0.12);
-    this.legR = buildLeg(1, -0.06, -0.22);
-
-    // Upper torso + Plate Carrier Vest + Mag Pouches
-    this.torso = new T.Group();
-    this.torso.position.y = 0.08;
-    this.hips.add(this.torso);
-    box(this.torso, 0, 0.24, 0, 0.38, 0.48, 0.22, this.mats.primary);
-    box(this.torso, 0, 0.26, 0, 0.41, 0.41, 0.265, this.mats.vest);
-    // Chest magazine pouches (3 crisp tactical pouches across lower vest)
-    for (const px of [-0.10, 0, 0.10]) {
-      box(this.torso, px, 0.14, 0.145, 0.072, 0.13, 0.045, this.mats.gearDark);
-      box(this.torso, px, 0.20, 0.15, 0.065, 0.03, 0.04, this.mats.accent);
-    }
-    // Shoulder straps & radio antenna on left shoulder
-    box(this.torso, -0.14, 0.47, 0.01, 0.09, 0.04, 0.24, this.mats.gearDark);
-    box(this.torso, 0.14, 0.47, 0.01, 0.09, 0.04, 0.24, this.mats.gearDark);
-    if (isCt) {
-      box(this.torso, -0.15, 0.40, -0.14, 0.05, 0.14, 0.05, this.mats.gearDark);
-      box(this.torso, -0.15, 0.56, -0.14, 0.015, 0.22, 0.015, this.mats.gearDark);
-    } else {
-      // Tactical ammo sash / scarf detail for TR
-      box(this.torso, 0, 0.46, 0.02, 0.25, 0.09, 0.23, this.mats.accent, 0.1, 0, 0);
-    }
-
-    // Head, Helmet / Balaclava, Tactical Visor & Headset
-    this.head = new T.Group();
-    this.head.position.set(0, 0.53, 0.01);
-    this.torso.add(this.head);
-    box(this.head, 0, 0.02, 0, 0.12, 0.09, 0.12, isCt ? this.mats.secondary : this.mats.skin);
-    box(this.head, 0, 0.15, 0, 0.21, 0.22, 0.22, isCt ? this.mats.skin : this.mats.secondary);
-    if (isCt) {
-      // Tactical balaclava lower face + ballistic helmet shell + glowing goggles + comms headset
-      box(this.head, 0, 0.09, 0.015, 0.216, 0.11, 0.226, this.mats.secondary);
-      box(this.head, 0, 0.21, -0.01, 0.245, 0.14, 0.255, this.mats.helmet);
-      box(this.head, 0, 0.16, 0.115, 0.19, 0.068, 0.035, this.mats.visor);
-      box(this.head, 0, 0.23, 0.12, 0.06, 0.055, 0.03, this.mats.gearDark);
-      box(this.head, -0.125, 0.13, 0, 0.03, 0.09, 0.08, this.mats.accent);
-      box(this.head, 0.125, 0.13, 0, 0.03, 0.09, 0.08, this.mats.accent);
-    } else {
-      // Phoenix / Guerilla balaclava + tactical shades + headband
-      box(this.head, 0, 0.17, 0.112, 0.175, 0.055, 0.025, this.mats.visor);
-      box(this.head, 0, 0.235, 0, 0.22, 0.045, 0.23, this.mats.accent);
-    }
-
-    // Arms gripping held CS2 weapon/knife
-    this.armL = new T.Group();
-    this.armL.position.set(-0.24, 0.41, 0);
-    this.torso.add(this.armL);
-    box(this.armL, 0, -0.14, 0.03, 0.12, 0.28, 0.12, this.mats.primary, -0.35, 0, 0.15);
-    box(this.armL, 0.07, -0.26, 0.19, 0.105, 0.105, 0.26, this.mats.primary, 0.25, 0.55, 0);
-    box(this.armL, 0.16, -0.23, 0.29, 0.085, 0.085, 0.10, this.mats.gearDark);
-
-    this.armR = new T.Group();
-    this.armR.position.set(0.24, 0.41, 0);
-    this.torso.add(this.armR);
-    box(this.armR, 0, -0.14, 0.02, 0.12, 0.28, 0.12, this.mats.primary, -0.38, 0, -0.12);
-    box(this.armR, -0.04, -0.27, 0.15, 0.105, 0.105, 0.24, this.mats.primary, 0.2, -0.35, 0);
-    box(this.armR, -0.09, -0.25, 0.25, 0.085, 0.085, 0.10, this.mats.gearDark);
-
-    // Weapon / Knife showcase socket held cleanly in front of chest
-    this.weaponSocket = new T.Group();
-    this.torso.add(this.weaponSocket);
+    // CS2 Panorama grounded tactical stance (left leg planted forward, right braced back)
+    this.legL.position.z = 0.055;
+    this.legL.rotation.set(-0.12, 0.14, 0);
+    this.legR.position.z = -0.055;
+    this.legR.rotation.set(0.14, -0.22, 0);
     this._syncPoseArms();
+  }
+
+  _isPistolWeapon(wid) {
+    const slot = WEAPONS[wid]?.slot;
+    return slot === 2;
   }
 
   _syncPoseArms() {
     if (!this.weaponSocket) return;
+    const p = this.g.profile.data;
+    const isPistol = this.pose === "gun" && this._isPistolWeapon(p.weapon);
     if (this.pose === "knife") {
-      this.armL.rotation.set(0.18, 0.25, 0.12);
-      this.armR.rotation.set(-0.35, -0.18, -0.08);
-      this.weaponSocket.position.set(0.12, 0.18, 0.30);
-      this.weaponSocket.rotation.set(0.18, 0.45, -0.22);
+      this.armL.rotation.set(0.16, 0.15, 0.12);
+      this.elbowL.rotation.set(-0.35, 0.15, 0);
+      this.armR.rotation.set(-0.42, -0.20, -0.14);
+      this.elbowR.rotation.set(-1.05, -0.28, 0);
+      this.weaponSocket.position.set(0.14, 0.19, 0.27);
+      this.weaponSocket.rotation.set(0.15, 0.45, -0.22);
+    } else if (isPistol) {
+      // Tactical low-ready pistol grip cleanly in right glove
+      this.armL.rotation.set(-0.18, 0.22, 0.16);
+      this.elbowL.rotation.set(-0.65, 0.24, 0);
+      this.armR.rotation.set(-0.55, -0.16, -0.12);
+      this.elbowR.rotation.set(-0.98, -0.16, 0);
+      this.weaponSocket.position.set(0.15, 0.16, 0.28);
+      this.weaponSocket.rotation.set(-0.16, 0.20, 0.04);
     } else {
-      this.armL.rotation.set(0.05, 0.1, 0);
-      this.armR.rotation.set(0, 0, 0);
-      this.weaponSocket.position.set(0.03, 0.17, 0.26);
-      this.weaponSocket.rotation.set(0.12, Math.PI * 0.62, -0.06);
+      // Classic CS2 Main Menu 2-handed diagonal rifle grip (right hand holds pistol grip, left reaches forward onto handguard)
+      this.armL.rotation.set(-0.62, 0.30, 0.24);
+      this.elbowL.rotation.set(-0.84, 0.20, 0);
+      this.armR.rotation.set(-0.36, -0.24, -0.18);
+      this.elbowR.rotation.set(-1.14, -0.22, 0);
+      this.weaponSocket.position.set(0.03, 0.21, 0.23);
+      this.weaponSocket.rotation.set(0.06, 0.22, -0.20);
     }
   }
 
@@ -301,8 +224,12 @@ export class AgentShowcase {
         placement: "garage",
       });
       this.heldAsset = asset;
+      const isPistol = this._isPistolWeapon(wid);
+      const isSniper = wid === "awp" || wid === "ssg08" || wid === "g3sg1" || wid === "scar20";
+      const targetLen = isPistol ? 0.34 : isSniper ? 1.04 : 0.80;
       const mount = new T.Group();
-      mount.rotation.y = Math.PI * 0.5;
+      if (!isPistol) mount.rotation.y = Math.PI * 0.5;
+      else mount.rotation.y = Math.PI;
       this.weaponSocket.add(mount);
       mount.add(asset.root);
       asset.promise.then(() => {
@@ -314,7 +241,7 @@ export class AgentShowcase {
           const s = bounds.getSize(new T.Vector3());
           asset.root.position.sub(c);
           const max = Math.max(s.x, s.y, s.z) || 1;
-          mount.scale.setScalar(0.76 / max);
+          mount.scale.setScalar(targetLen / max);
         }
       }).catch(() => {});
     }
@@ -342,8 +269,8 @@ export class AgentShowcase {
     this.root.rotation.y = this.rotY + Math.sin(this.clock * 0.6) * 0.04;
 
     if (this.torso) {
-      this.torso.position.y = 0.08 + Math.sin(this.clock * 2.1) * 0.008;
-      this.head.rotation.y = -this.root.rotation.y * 0.25 + Math.sin(this.clock * 0.9) * 0.06;
+      this.torso.position.y = 0.04 + Math.sin(this.clock * 2.1) * 0.006;
+      this.head.rotation.y = -this.root.rotation.y * 0.25 + Math.sin(this.clock * 0.9) * 0.05;
     }
 
     if (this.heldAsset?.ready) {

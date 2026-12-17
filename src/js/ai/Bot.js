@@ -3,6 +3,7 @@ import { DIFFICULTIES, WEAPONS } from "../config.js";
 import { getModeRules } from "../systems/Rules.js";
 import { SC_GUN_CATALOG, SC_UTILITY_CATALOG } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { consumeGrenade, defaultPistolForTeam } from "../modes/Economy.js";
+import { buildCsOperator } from "./CsOperatorMesh.js";
 
 const NAMES = [
   "KITE", "VANTA", "ECHO", "FLINT", "NOVA", "ROOK", "SABLE", "AXIS", "IRIS", "GHOST",
@@ -57,65 +58,44 @@ export class Bot {
     this.group = new T.Group();
     this.meshes = [];
     this.details = [];
-    this.mat = new T.MeshStandardMaterial({
-      color: training ? 0xdfff77 : team === "ct" ? 0x3b6594 : 0xb88652,
-      roughness: 0.68,
-      metalness: 0.16,
-      emissive: team === "ct" ? 0x2e6ba8 : 0x8f4e28,
-      emissiveIntensity: 0,
+    const rig = buildCsOperator({
+      team: training ? "t" : team,
+      facingNegZ: true,
+      castShadow: true,
+      tagActor: this,
+      hitMeshesOut: this.meshes,
+      perInstanceBodyMat: true,
     });
-    this.visorMat = new T.MeshBasicMaterial({
-      color: team === "ct" ? 0x64d8ff : 0xff9a44,
-    });
+    this.op = rig;
+    this.mat = rig.uniformMat;
+    this.visorMat = rig.visorMat;
     this.dark = g.visorMaterial;
-    this.limbs = [];
-    const part = (parent, x, y, z, w, h, d, material = this.mat, zone = null) => {
+    this.torso = rig.torso;
+    this.head = rig.head;
+    this.limbs = [rig.legL, rig.armL, rig.legR, rig.armR];
+    this.group.add(rig.root);
+
+    // Pose arms holding tactical rifle in combat-ready aim forward (-Z inside root)
+    rig.armL.rotation.set(-0.62, 0.25, 0.15);
+    rig.elbowL.rotation.set(-0.65, 0.35, 0);
+    rig.armR.rotation.set(-0.55, -0.15, -0.12);
+    rig.elbowR.rotation.set(-0.78, -0.25, 0);
+
+    this.rifle = new T.Group();
+    this.rifle.position.set(0.14, 0.18, 0.24);
+    this.torso.add(this.rifle);
+    const part = (parent, x, y, z, w, h, d, material = this.dark) => {
       const m = new T.Mesh(g.botGeometry, material);
       m.position.set(x, y, z);
       m.scale.set(w, h, d);
-      m.castShadow = true;
+      m.castShadow = false;
       parent.add(m);
-      if (zone) {
-        m.userData = { actor: this, zone };
-        this.meshes.push(m);
-        g.hitMeshes.push(m);
-      } else this.details.push(m);
       return m;
     };
-    this.torso = new T.Group();
-    this.torso.position.y = 1.03;
-    this.group.add(this.torso);
-    part(this.torso, 0, 0, 0, 0.53, 0.62, 0.32, this.mat, "torso");
-    part(this.torso, 0, 0.11, -0.18, 0.43, 0.29, 0.06, this.dark);
-    part(this.torso, 0, -0.27, 0, 0.35, 0.11, 0.29, this.dark);
-    this.head = new T.Group();
-    this.head.position.y = 0.51;
-    this.torso.add(this.head);
-    part(this.head, 0, 0, 0, 0.34, 0.34, 0.34, this.mat, "head");
-    part(this.head, 0, 0.025, -0.18, 0.29, 0.075, 0.025, this.visorMat);
-    part(this.head, 0, -0.1, -0.17, 0.25, 0.05, 0.07, this.dark);
-    for (const sign of [-1, 1]) {
-      const leg = new T.Group();
-      leg.position.set(sign * 0.16, 0.73, 0);
-      this.group.add(leg);
-      part(leg, 0, -0.34, 0, 0.21, 0.68, 0.24, this.mat, "legs");
-      part(leg, 0, -0.63, -0.055, 0.23, 0.13, 0.33, this.dark);
-      part(leg, 0, -0.32, -0.13, 0.15, 0.15, 0.045, this.dark);
-      this.limbs.push(leg);
-      const arm = new T.Group();
-      arm.position.set(sign * 0.36, 0.21, 0);
-      this.torso.add(arm);
-      part(arm, 0, -0.22, 0, 0.18, 0.52, 0.22, this.mat, "arms");
-      part(arm, 0, -0.47, -0.025, 0.19, 0.13, 0.2, this.dark);
-      this.limbs.push(arm);
-    }
-    this.rifle = new T.Group();
-    this.rifle.position.set(0.31, 0.07, -0.3);
-    this.torso.add(this.rifle);
-    part(this.rifle, 0, 0, -0.12, 0.11, 0.1, 0.65, this.dark);
-    part(this.rifle, 0, 0.09, -0.1, 0.07, 0.07, 0.22, this.dark);
-    part(this.rifle, 0, 0, -0.58, 0.04, 0.04, 0.35, this.dark);
-    this.glint = part(this.rifle, 0, 0.09, -0.235, 0.07, 0.055, 0.015, g.botGlow);
+    part(this.rifle, 0, 0, 0.10, 0.065, 0.095, 0.56, this.dark);
+    part(this.rifle, 0, 0.07, 0.06, 0.045, 0.055, 0.20, this.dark);
+    part(this.rifle, 0, 0.01, 0.44, 0.032, 0.032, 0.34, this.dark);
+    this.glint = part(this.rifle, 0, 0.07, 0.17, 0.055, 0.045, 0.015, g.botGlow);
     this.glint.visible = false;
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.BufferAttribute(new Float32Array(6), 3));
@@ -131,15 +111,7 @@ export class Bot {
 
   applyTeamAppearance() {
     if (this.training) return;
-    if (this.team === "ct") {
-      this.mat.color.setHex(0x3b6594);
-      this.mat.emissive.setHex(0x1f4978);
-      this.visorMat.color.setHex(0x64d8ff);
-    } else {
-      this.mat.color.setHex(0xb88652);
-      this.mat.emissive.setHex(0x7a421f);
-      this.visorMat.color.setHex(0xff9a44);
-    }
+    this.op?.setTeamColors?.(this.team);
   }
 
   syncActiveWeapon() {
@@ -424,7 +396,7 @@ export class Bot {
     if (this.tick <= 0 || this.thinkSoon) {
       this.thinkSoon = false;
       this.think();
-      this.tick = this.pos.distanceToSquared(g.player.pos) < 1600 ? 0.14 : 0.34;
+      this.tick = (this.pos.distanceToSquared(g.player.pos) < 1600 ? 0.18 : 0.38) + (this.index % 3) * 0.05;
     }
 
     this.dir.set(0, 0, 0);
@@ -613,7 +585,7 @@ export class Bot {
       this.group.rotation.z = motion ? -t * (this.deathZone === "head" ? 1.9 : 1.45) : 0;
       this.group.rotation.x = motion ? t * 0.35 : 0;
       this.group.scale.setScalar(Math.max(0.01, 1 - Math.max(0, age - 0.3) * 1.1));
-      this.torso.position.y = 1.03 + (motion ? Math.sin(t * Math.PI) * 0.2 : 0);
+      this.torso.position.y = 0.04 + (motion ? Math.sin(t * Math.PI) * 0.14 : 0);
       this.limbs.forEach((limb, i) => { limb.rotation.z = motion ? t * (i % 2 ? 0.8 : -0.8) : 0; });
       this.group.position.copy(this.pos);
       this.group.position.y += 0.1 * t;
@@ -641,14 +613,14 @@ export class Bot {
     this.group.rotation.x = 0;
     this.limbs.forEach((limb) => { limb.rotation.z = 0; });
     this.torso.rotation.z = Math.sin(phase) * walk * 0.035;
-    this.torso.position.y = 1.03 + Math.abs(Math.sin(phase)) * walk * 0.035;
-    this.torso.rotation.x = !this.grounded ? 0.12 : 0;
+    this.torso.position.y = 0.04 + Math.abs(Math.sin(phase)) * walk * 0.025;
+    this.torso.rotation.x = !this.grounded ? 0.10 : 0;
     this.limbs[0].rotation.x = Math.sin(phase) * walk * 0.65;
     this.limbs[2].rotation.x = -Math.sin(phase) * walk * 0.65;
-    this.limbs[1].rotation.x = this.target ? -0.65 : Math.sin(phase) * walk * 0.3;
-    this.limbs[3].rotation.x = this.target ? -0.55 : -Math.sin(phase) * walk * 0.3;
-    this.rifle.position.z = -0.3 + this.shotKick * 0.12;
-    this.rifle.rotation.x = -this.shotKick * 0.12 + (this.reloadLeft > 0 ? 0.55 : 0);
+    this.limbs[1].rotation.x = -0.62 + (this.target ? -0.1 : Math.sin(phase) * walk * 0.15);
+    this.limbs[3].rotation.x = -0.55 + (this.target ? -0.1 : -Math.sin(phase) * walk * 0.15);
+    this.rifle.position.z = 0.24 - this.shotKick * 0.08;
+    this.rifle.rotation.x = this.shotKick * 0.08 + (this.reloadLeft > 0 ? -0.45 : 0);
     this.head.rotation.x = this.target
       ? Math.max(-0.5, Math.min(0.5, (this.pos.y - this.target.pos.y) / Math.max(4, this.pos.distanceTo(this.target.pos))))
       : 0;

@@ -14,6 +14,7 @@ export class Garage {
     this.camera.lookAt(0, 0.02, 0);
 
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setClearColor(0x071019, 1);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.4));
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -165,6 +166,5 @@ export class Garage {
       this.canvas.onpointermove =
         null;
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
   }
 }

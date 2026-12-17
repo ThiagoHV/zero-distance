@@ -468,6 +468,81 @@ export async function loadDefusalBundle(mapId, renderer = null, preloaded = null
   return { short, dirUrl, nav, cfg, overview, bombSrc, dustBuy, doorsJson, physicsGltf, visualGltf };
 }
 
+function optimizeDefusalVisuals(visRoot, doorsJson) {
+  const doorRenderNames = new Set();
+  for (const d of doorsJson?.doors || []) {
+    for (const rn of d.renderNames || []) doorRenderNames.add(rn);
+  }
+  visRoot.updateMatrixWorld(true);
+  const batches = new Map();
+  const toRemove = [];
+
+  visRoot.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    if (doorRenderNames.has(o.name)) {
+      o.castShadow = false;
+      o.receiveShadow = true;
+      return;
+    }
+    o.frustumCulled = true;
+    o.castShadow = false;
+    o.receiveShadow = true;
+    o.matrixAutoUpdate = false;
+
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      if ("envMapIntensity" in m) m.envMapIntensity = 0.72;
+      if (m.map) {
+        if ("anisotropy" in m.map) m.map.anisotropy = Math.min(4, m.map.anisotropy || 4);
+        if (m.isMeshStandardMaterial) {
+          m.roughness = Math.max(0.55, m.roughness ?? 0.85);
+          m.metalness = Math.min(0.45, m.metalness ?? 0.05);
+        }
+      }
+    }
+
+    if (Array.isArray(o.material) || !o.material || o.isSkinnedMesh) return;
+    const attrNames = Object.keys(o.geometry.attributes).sort().join(",");
+    const key = `${o.material.uuid}|${o.geometry.index ? 1 : 0}|${attrNames}`;
+    let list = batches.get(key);
+    if (!list) {
+      list = { mat: o.material, items: [] };
+      batches.set(key, list);
+    }
+    list.items.push(o);
+  });
+
+  const mergedGroup = new T.Group();
+  mergedGroup.name = "cs2_batched_static";
+  mergedGroup.matrixAutoUpdate = false;
+  for (const { mat, items } of batches.values()) {
+    if (items.length < 2) continue;
+    const geos = [];
+    for (const m of items) {
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    const mesh = new T.Mesh(merged, mat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = true;
+    mesh.matrixAutoUpdate = false;
+    mergedGroup.add(mesh);
+    for (const m of items) toRemove.push(m);
+  }
+
+  for (const m of toRemove) {
+    m.parent?.remove(m);
+    m.geometry?.dispose?.();
+  }
+  if (mergedGroup.children.length) visRoot.add(mergedGroup);
+}
+
 export function attachRealDefusalMap(w, mapId, options = {}) {
   const short = SHORT_ID[mapId];
   const isNode = typeof document === "undefined";
@@ -481,25 +556,11 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
     const bundle = await loadDefusalBundle(mapId, options.renderer || null, options.preloaded || null);
     const { nav, cfg, overview, bombSrc, dustBuy, doorsJson, physicsGltf, visualGltf } = bundle;
 
-    // 1. Visual CS2 map mesh
+    // 1. Visual CS2 map mesh (batched by material for 60+ FPS)
     if (visualGltf?.scene) {
       const visRoot = visualGltf.scene;
       visRoot.name = `cs2_visual_${mapId}`;
-      visRoot.traverse((o) => {
-        if (!o.isMesh) return;
-        o.frustumCulled = true;
-        o.castShadow = false;
-        o.receiveShadow = true;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) {
-          if (!m) continue;
-          if ("envMapIntensity" in m) m.envMapIntensity = 0.75;
-          if (m.map && m.isMeshStandardMaterial) {
-            m.roughness = Math.max(0.55, m.roughness ?? 0.85);
-            m.metalness = Math.min(0.45, m.metalness ?? 0.05);
-          }
-        }
-      });
+      optimizeDefusalVisuals(visRoot, doorsJson);
       w.root.add(visRoot);
       w.exactMapVisual = visRoot;
     }

@@ -305,7 +305,8 @@ export class Player {
     const isDefusal = !!(modeRules.defusal || g.world?.isRealDefusalMap);
     const isSurfNow = !!(modeRules.surfSlide || g.world?.isSurfMap);
     const isBhopNow = !!(modeRules.autoBhop || g.world?.isBhopMap || g.world?.isSurfMap);
-    const airStrafeNow = !!(modeRules.airStrafe || isRealCs || g.world?.isSurfMap || g.world?.isBhopMap);
+    const isMatchBhop = !isRealCs && (isDefusal || g.match?.mode === "deathmatch");
+    const airStrafeNow = !!(modeRules.airStrafe || isRealCs || isMatchBhop || g.world?.isSurfMap || g.world?.isBhopMap);
     this.surfSlide = isSurfNow;
 
     // CS Surf / Bhop & CS2 Defusal: Ctrl acts as authentic CS Crouch instead of Glide
@@ -348,11 +349,11 @@ export class Player {
       : normalSpeed;
 
     this.dashTime = Math.max(0, this.dashTime - dt);
-    const autoBhopNow = !!(isBhopNow && i.held("jump") && this.grounded);
+    const autoBhopNow = !!((isBhopNow || isMatchBhop) && i.held("jump") && this.grounded);
 
     // Jump input & coyote
     this.coyote = this.grounded ? C.COYOTE : Math.max(0, this.coyote - dt);
-    const jumpPressed = i.tap("jump") || (isBhopNow && i.held("jump"));
+    const jumpPressed = i.tap("jump") || ((isBhopNow || isMatchBhop) && i.held("jump"));
     this.jumpBuffer = jumpPressed ? C.JUMP_BUFFER : Math.max(0, this.jumpBuffer - dt);
     const willJump = this.jumpBuffer > 0 && this.coyote > 0;
     this._wantJump = willJump || autoBhopNow;
@@ -369,10 +370,8 @@ export class Player {
         if (hasWish) this._accelerate(this.wish, moveSpeed, keepMomentum ? 3.0 : 14.0, dt);
       }
     } else if (!this.grounded && hasWish) {
-      if (isRealCs || airStrafeNow) {
-        // Authentic 100-tick CS:S / CS:GO Surf & Auto-Bhop PM_AirAccelerate (gamemovement.cpp):
-        // Surf: sv_airaccelerate 150, m_flMaxSpeed 260u (4.95 m/s), wishCap 34u (0.65 m/s)
-        // Bhop: sv_airaccelerate 1000, m_flMaxSpeed 260u (4.95 m/s), wishCap 36u (0.69 m/s)
+      if (isRealCs || isBhopNow || isSurfNow) {
+        // Authentic 100-tick CS:S / CS:GO Surf & Auto-Bhop PM_AirAccelerate (gamemovement.cpp)
         const wishCap = isSurfNow ? 0.65 : 0.69;
         const airAccel = isSurfNow ? 150 : 1000;
         const airWishSpeed = isRealCs ? 4.95 : moveSpeed;
@@ -380,6 +379,17 @@ export class Player {
         const addSpd = wishCap - curSpd;
         if (addSpd > 0) {
           const accelSpd = Math.min(airAccel * airWishSpeed * dt, addSpd);
+          this.vel.x += accelSpd * this.wish.x;
+          this.vel.z += accelSpd * this.wish.z;
+        }
+      } else if (isMatchBhop) {
+        // Smooth CS2 match air-strafe (gentle airAccel for natural bhop curves)
+        const wishCap = 0.62;
+        const airAccel = 26;
+        const curSpd = this.vel.x * this.wish.x + this.vel.z * this.wish.z;
+        const addSpd = wishCap - curSpd;
+        if (addSpd > 0) {
+          const accelSpd = Math.min(airAccel * moveSpeed * dt, addSpd);
           this.vel.x += accelSpd * this.wish.x;
           this.vel.z += accelSpd * this.wish.z;
         }
@@ -410,15 +420,17 @@ export class Player {
 
     if (willJump) {
       this.vel.y = (isRealCs ? 5.86 : C.JUMP_FORCE) * jumpMult;
-      if (isBhopNow && hasWish) {
+      if ((isBhopNow || isMatchBhop) && hasWish) {
         const curH = Math.hypot(this.vel.x, this.vel.z);
-        const cap = isRealCs ? 24 : 18;
-        if (curH < (isRealCs ? 6.4 : 9.0)) {
-          this.vel.x += this.wish.x * (isRealCs ? 0.65 : 1.1);
-          this.vel.z += this.wish.z * (isRealCs ? 0.65 : 1.1);
+        const cap = isRealCs ? 24 : (isMatchBhop ? 7.5 : 18);
+        if (curH < (isRealCs ? 6.4 : (isMatchBhop ? 5.6 : 9.0))) {
+          const kick = isRealCs ? 0.65 : (isMatchBhop ? 0.45 : 1.1);
+          this.vel.x += this.wish.x * kick;
+          this.vel.z += this.wish.z * kick;
         } else if (curH < cap) {
-          this.vel.x *= 1.028;
-          this.vel.z *= 1.028;
+          const mul = isMatchBhop ? 1.038 : 1.028;
+          this.vel.x *= mul;
+          this.vel.z *= mul;
         }
       }
       this.coyote = 0;

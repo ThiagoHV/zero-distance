@@ -514,8 +514,56 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
       dgUv.needsUpdate = true;
       const divMesh = new T.Mesh(divGlassGeo, rookieGlassMat);
-      const divTrim = new T.Mesh(makeWorldBoxGeo(-106.7, -80.4, 67.06, 68.28, -251.38, -250.88, 1 / 0.61), rookieTrimMat);
-      divMesh.add(divTrim);
+      // Pink architectural trim borders:
+      // 1) Top divider trim (-106.7..-80.4) + center glass junction pillar (Photo 1: X=-80.10..-79.60, Z=-251.38..-250.88)
+      // 2) Overhead beam L-corners at X=-106.68 (Photo 2) & horizontal/sloped bottom edges along X=-117.04..-106.68 (Photo 3)
+      const trimUvScale = 1 / 0.61;
+      const applyBoxUv = (g) => {
+        const pos = g.getAttribute("position");
+        const norm = g.getAttribute("normal");
+        const uv = g.getAttribute("uv");
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (Math.abs(norm.getX(i)) > 0.5) uv.setXY(i, z * trimUvScale, y * trimUvScale);
+          else if (Math.abs(norm.getZ(i)) > 0.5) uv.setXY(i, x * trimUvScale, y * trimUvScale);
+          else uv.setXY(i, x * trimUvScale, z * trimUvScale);
+        }
+        uv.needsUpdate = true;
+        return g;
+      };
+      const slopeShape = new T.Shape();
+      slopeShape.moveTo(-110.95, 52.38);
+      slopeShape.lineTo(-117.04, 57.56);
+      slopeShape.lineTo(-117.04, 58.02);
+      slopeShape.lineTo(-110.95, 52.84);
+      slopeShape.closePath();
+      const makeSlopeTrim = (z0, z1) => {
+        const g = new T.ExtrudeGeometry(slopeShape, { depth: z1 - z0, bevelEnabled: false });
+        g.translate(0, 0, z0);
+        return applyBoxUv(g);
+      };
+      const trimParts = [
+        // Top divider strip
+        makeWorldBoxGeo(-106.7, -80.4, 67.06, 68.28, -251.38, -250.88, trimUvScale).toNonIndexed(),
+        // Vertical junction border pillar where center divider meets Wall 1 & Dead-end glass (Photo 1)
+        makeWorldBoxGeo(-80.10, -79.60, 34.75, 67.06, -251.38, -250.88, trimUvScale).toNonIndexed(),
+        // Overhead beam bottom corner at X=-106.68 spanning Z=-253.64..-248.36 (Photo 2 horizontal)
+        makeWorldBoxGeo(-107.12, -106.64, 52.38, 52.84, -253.64, -248.36, trimUvScale).toNonIndexed(),
+        // Overhead beam two vertical edges rising from Y=52.84 to top pink trim Y=67.06 (Photo 2 vertical)
+        makeWorldBoxGeo(-107.12, -106.64, 52.84, 67.06, -253.64, -253.18, trimUvScale).toNonIndexed(),
+        makeWorldBoxGeo(-107.12, -106.64, 52.84, 67.06, -248.82, -248.36, trimUvScale).toNonIndexed(),
+        // Overhead beam horizontal bottom rails along Z sides + center glass junction (Photo 3 flat)
+        makeWorldBoxGeo(-110.95, -107.12, 52.38, 52.84, -253.64, -253.18, trimUvScale).toNonIndexed(),
+        makeWorldBoxGeo(-110.95, -107.12, 52.38, 52.84, -248.82, -248.36, trimUvScale).toNonIndexed(),
+        makeWorldBoxGeo(-110.95, -107.12, 52.38, 52.84, -251.38, -250.88, trimUvScale).toNonIndexed(),
+        // Overhead beam sloped rails from (-110.95, 52.43) up to (-117.04, 57.61) (Photo 3 angled)
+        makeSlopeTrim(-253.64, -253.18),
+        makeSlopeTrim(-248.82, -248.36),
+        makeSlopeTrim(-251.38, -250.88),
+      ];
+      const divTrimGeo = mergeGeometries(trimParts, false);
+      trimParts.forEach((g) => g.dispose());
+      divMesh.add(new T.Mesh(divTrimGeo, rookieTrimMat));
 
       mapGroup.add(divMesh);
       w.surfaces.push(divMesh);

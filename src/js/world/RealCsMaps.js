@@ -383,22 +383,61 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
     }
 
+    const makeWorldBoxGeo = (minX, maxX, minY, maxY, minZ, maxZ, uvScale = 1 / 1.2192) => {
+      const geo = new T.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ);
+      geo.translate((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+      const pos = geo.getAttribute("position");
+      const norm = geo.getAttribute("normal");
+      const uv = geo.getAttribute("uv");
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const nx = Math.abs(norm.getX(i)), nz = Math.abs(norm.getZ(i));
+        if (nx > 0.5) uv.setXY(i, z * uvScale, y * uvScale);
+        else if (nz > 0.5) uv.setXY(i, x * uvScale, y * uvScale);
+        else uv.setXY(i, x * uvScale, z * uvScale);
+      }
+      uv.needsUpdate = true;
+      return geo;
+    };
+    const rookieWallColor = new T.Color(0.885, 0.920, 0.968);
+    const rookieWallMat =
+      id === "surf_rookie"
+        ? new T.MeshLambertMaterial({
+            color: rookieWallColor,
+            map: fallbackTex || null,
+            emissive: rookieWallColor.clone().multiplyScalar(0.18),
+            emissiveMap: fallbackTex || null,
+          })
+        : null;
+    const rookieTrimTex =
+      id === "surf_rookie" && typeof document !== "undefined"
+        ? loadCsTexture(`${ASSET_BASE}surf_rookie/textures/${encodeURIComponent("kiiru_colors_color18.png")}`, { repeat: true, srgb: true })
+        : null;
+    const rookieTrimMat =
+      id === "surf_rookie"
+        ? new T.MeshLambertMaterial({
+            color: rookieTrimTex ? new T.Color(0xffffff) : new T.Color(0xd255b8),
+            map: rookieTrimTex || null,
+            emissive: rookieTrimTex ? new T.Color(0x282828) : new T.Color(0x2a0f24),
+            emissiveMap: rookieTrimTex || null,
+          })
+        : null;
+
     if (id === "surf_rookie") {
-      // Stage 18 final ramp center divider wall: runs from the ramp start (X=-117) all the way
-      // to the glass arch (X=-79.55), sealing flush against the ramp crest and overhead ceiling (Y=34.75..66).
-      const divGeo = new T.BoxGeometry(37.45, 31.25, 0.50);
-      divGeo.translate(-98.275, 50.375, -251.13);
-      const divMesh = new T.Mesh(
-        divGeo,
-        new T.MeshLambertMaterial({
-          color: 0xb6bec7,
-          map: fallbackTex || null,
-          emissive: new T.Color(0x1f2328),
-        }),
-      );
+      // Stage 18 final ramp center divider wall:
+      // Segment 1 (X=-117..-106.7) fits neatly under the angled ceiling (Y=34.75..57.5) without poking above it.
+      // Segment 2 (X=-106.7..-79.55) rises flush to the side-wall top (Y=34.75..67.06) with matching pink trim (67.06..68.28).
+      const divSeg1 = makeWorldBoxGeo(-117.0, -106.7, 34.75, 57.5, -251.38, -250.88);
+      const divSeg2 = makeWorldBoxGeo(-106.7, -79.55, 34.75, 67.06, -251.38, -250.88);
+      const divBodyGeo = mergeGeometries([divSeg1, divSeg2], false);
+      divSeg1.dispose();
+      divSeg2.dispose();
+      const divMesh = new T.Mesh(divBodyGeo, rookieWallMat);
+      const divTrim = new T.Mesh(makeWorldBoxGeo(-106.7, -79.55, 67.06, 68.28, -251.38, -250.88, 1 / 0.61), rookieTrimMat);
+      divMesh.add(divTrim);
       mapGroup.add(divMesh);
       w.surfaces.push(divMesh);
-      const divCol = divGeo.toNonIndexed();
+      const divCol = divBodyGeo.toNonIndexed();
       const divColPos = new T.BufferGeometry();
       divColPos.setAttribute("position", divCol.getAttribute("position").clone());
       divCol.dispose();
@@ -958,18 +997,12 @@ export function attachRealCsMap(w, id, preloaded = null) {
       // Only ONE randomly selected side gets the boost portal; the wrong side is sealed by a solid blocker wall
       // (a dead-end room with no exit) and boost triggers sit >=0.47m away from the divider so they never leak through!
       const addBlockerWall = (minX, maxX, minY, maxY, minZ, maxZ) => {
-        const box = { minX, maxX, minY, maxY, minZ, maxZ, enabled: false };
+        const box = { minX, maxX, minY, maxY: 68.28, minZ, maxZ, enabled: false };
         w.physics.dynamicBoxes.push(box);
-        const geo = new T.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ);
-        const mesh = new T.Mesh(
-          geo,
-          new T.MeshLambertMaterial({
-            color: 0x9fa7b2,
-            map: fallbackTex || null,
-            emissive: new T.Color(0x1d2126),
-          }),
-        );
-        mesh.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+        const bodyGeo = makeWorldBoxGeo(minX, maxX, minY, maxY, minZ, maxZ);
+        const mesh = new T.Mesh(bodyGeo, rookieWallMat);
+        const trim = new T.Mesh(makeWorldBoxGeo(minX, maxX, maxY, 68.28, minZ, maxZ, 1 / 0.61), rookieTrimMat);
+        mesh.add(trim);
         mesh.visible = false;
         mapGroup.add(mesh);
         return { box, mesh };
@@ -984,7 +1017,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      s18Left.blocker = addBlockerWall(-80.8, -79.55, 34.75, 66.0, -263.35, -251.13);
+      s18Left.blocker = addBlockerWall(-80.8, -79.55, 34.75, 67.06, -263.35, -251.13);
       const s18Right = addBoostPortal({
         minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -250.40, maxZ: -243.7,
         push: new T.Vector3(0, 0, 0),
@@ -995,7 +1028,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      s18Right.blocker = addBlockerWall(-80.8, -79.55, 34.75, 66.0, -251.13, -238.96);
+      s18Right.blocker = addBlockerWall(-80.8, -79.55, 34.75, 67.06, -251.13, -238.96);
       w.csRandomGroups.push([s18Left, s18Right]);
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)

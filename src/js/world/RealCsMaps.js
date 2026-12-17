@@ -432,6 +432,31 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
       if (id === "bhop_crash_egypt") {
         const mn = String(surf.material || "").toLowerCase();
+        // Exclude the floating red rectangle (Foto 1) under PUSH 8 (-77.1..-74.1, -7.4..-5.8, -201.4..-196.0)
+        if (
+          mn.includes("egypt/pit1") ||
+          mn.includes("egypt/plat5") ||
+          mn.includes("egypt/plat6") ||
+          mn.includes("egypt/border2") ||
+          mn.includes("egypt/wall4") ||
+          mn.includes("egypt/wall6")
+        ) {
+          const kept = [];
+          for (let i = 0; i + 2 < activeIndexCount; i += 3) {
+            const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+            const cx = (positions[a] + positions[b] + positions[c]) / 3;
+            const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
+            const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+            if (cx >= -77.1 && cx <= -74.1 && cy >= -7.4 && cy <= -5.8 && cz >= -201.4 && cz <= -196.0) {
+              continue;
+            }
+            kept.push(indices[i], indices[i + 1], indices[i + 2]);
+          }
+          if (kept.length !== activeIndexCount) {
+            indices.set(kept);
+            activeIndexCount = kept.length;
+          }
+        }
         const isBlackPit = mn.includes("cs_italy/black");
         const isWaterPit = mn.includes("wateranalog/watertexture");
         if (isBlackPit || isWaterPit) {
@@ -505,29 +530,35 @@ export function attachRealCsMap(w, id, preloaded = null) {
         matOpts.emissive = baseColor.clone().multiplyScalar(0.18);
         if (diffMap) matOpts.emissiveMap = diffMap;
       }
-      if (id === "bhop_crash_egypt" && !hasTex) {
-        if (matName.includes("cs_italy/black") || matName.includes("overlays/black_gradient")) {
-          matOpts.map = null;
-          matOpts.color = new T.Color(0x040406);
-          matOpts.emissive = new T.Color(0x000000);
-          matOpts.emissiveMap = null;
-        } else if (matName.includes("wateranalog/watertexture")) {
-          if (egyptSandTex) {
-            matOpts.map = egyptSandTex;
-            matOpts.color = new T.Color(0xd8c39e);
-            matOpts.emissive = new T.Color(0x221c14);
-            matOpts.emissiveMap = egyptSandTex;
-          } else {
+      if (id === "bhop_crash_egypt") {
+        if (!hasTex) {
+          if (matName.includes("cs_italy/black") || matName.includes("overlays/black_gradient")) {
             matOpts.map = null;
-            matOpts.color = new T.Color(0xb8a37e);
+            matOpts.color = new T.Color(0x040406);
             matOpts.emissive = new T.Color(0x000000);
             matOpts.emissiveMap = null;
+          } else if (matName.includes("wateranalog/watertexture")) {
+            if (egyptSandTex) {
+              matOpts.map = egyptSandTex;
+              matOpts.color = new T.Color(0xd8c39e);
+              matOpts.emissive = new T.Color(0x221c14);
+              matOpts.emissiveMap = egyptSandTex;
+            } else {
+              matOpts.map = null;
+              matOpts.color = new T.Color(0xb8a37e);
+              matOpts.emissive = new T.Color(0x000000);
+              matOpts.emissiveMap = null;
+            }
+          } else if (matName.includes("cs_havana/white") && egyptSandTex) {
+            matOpts.map = egyptSandTex;
+            matOpts.color = new T.Color(0xffffff);
+            matOpts.emissive = new T.Color(0x282218);
+            matOpts.emissiveMap = egyptSandTex;
           }
-        } else if (matName.includes("cs_havana/white") && egyptSandTex) {
-          matOpts.map = egyptSandTex;
-          matOpts.color = new T.Color(0xffffff);
-          matOpts.emissive = new T.Color(0x282218);
-          matOpts.emissiveMap = egyptSandTex;
+        } else if (matName.includes("egypt/sand2") || matName.includes("egypt/sand3")) {
+          // Preserve darker canyon sand tint (Fotos 3, 4, 5) instead of bleaching to bright beige
+          matOpts.color = new T.Color(colArr[0] * 0.92, colArr[1] * 0.88, colArr[2] * 0.85);
+          matOpts.emissive = matOpts.color.clone().multiplyScalar(0.14);
         }
       }
       const isGrateSurf =
@@ -907,10 +938,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
         // [cx, cz, sx, sz, y0, y1, yaw]
         [-119.48, -44.50, 2.50, 3.72, 1.83, 9.14, 0],
         [-37.80, -125.58, 2.50, 4.94, 1.83, 9.14, 0],
-        [94.18, -78.94, 2.65, 5.20, 0.0, 7.32, Math.PI / 4],
-        [96.62, -70.41, 2.65, 5.20, 0.0, 7.32, Math.PI / 4],
+        [94.18, -78.94, 2.62, 5.32, 0.0, 7.32, -Math.PI / 4],
+        [96.62, -70.41, 2.62, 5.32, 0.0, 7.32, -Math.PI / 4],
         [134.11, -67.06, 2.50, 4.94, 1.83, 9.14, 0],
-        [279.20, -103.63, 2.65, 5.20, 3.66, 10.97, Math.PI / 4],
+        [279.20, -103.63, 2.62, 5.32, 3.66, 10.97, -Math.PI / 4],
       ];
       const trimH = 0.72;
       for (const [cx, cz, sx, sz, y0, y1, yaw] of ceilingPillars) {

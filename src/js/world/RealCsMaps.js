@@ -480,36 +480,55 @@ export function attachRealCsMap(w, id, preloaded = null) {
     if (id === "surf_rookie") {
       // Stage 18 final ramp center divider wall:
       // Full solid collision (divSeg1 + divSeg2a + divSeg2b), paired with a sleek translucent
-      // glass fin on Seg1 (X=-117.63..-106.7) and a framed recessed-glass window on Seg2 (X=-106.7..-79.55).
+      // glass fin on Seg1 (X=-117.63..-106.7) and a seamless extruded-glass window on Seg2
+      // stopping flush at X=-80.4 / -80.12 so there is ZERO overlap or internal seam!
       const divSeg1 = makeWorldBoxGeo(-117.63, -106.7, 42.70, 59.5, -251.38, -250.88);
       const divSeg2a = makeWorldBoxGeo(-106.7, -92.68, 42.70, 67.06, -251.38, -250.88);
-      const divSeg2b = makeWorldBoxGeo(-92.68, -79.55, 34.75, 67.06, -251.38, -250.88);
+      const divSeg2b = makeWorldBoxGeo(-92.68, -80.4, 34.75, 67.06, -251.38, -250.88);
       const divColGeo = mergeGeometries([divSeg1, divSeg2a, divSeg2b], false);
       divSeg1.dispose();
       divSeg2a.dispose();
       divSeg2b.dispose();
 
-      // Solid frame parts for Seg2 (transition post, ramp/floor sills, top header; glass runs clean to X=-79.55)
+      // Solid frame parts for Seg2 (stops flush at X=-80.4 against Wall 1 / Dead-end Wall)
       const divFrameParts = [
         makeWorldBoxGeo(-106.7, -105.5, 42.70, 65.84, -251.38, -250.88).toNonIndexed(),
         makeWorldBoxGeo(-105.5, -92.68, 42.70, 47.20, -251.38, -250.88).toNonIndexed(),
-        makeWorldBoxGeo(-92.68, -79.55, 34.75, 38.40, -251.38, -250.88).toNonIndexed(),
-        makeWorldBoxGeo(-106.7, -79.55, 65.84, 67.06, -251.38, -250.88).toNonIndexed(),
+        makeWorldBoxGeo(-92.68, -80.4, 34.75, 38.40, -251.38, -250.88).toNonIndexed(),
+        makeWorldBoxGeo(-106.7, -80.4, 65.84, 67.06, -251.38, -250.88).toNonIndexed(),
       ];
       const divBodyGeo = mergeGeometries(divFrameParts, false);
       divFrameParts.forEach((g) => g.dispose());
       const divMesh = new T.Mesh(divBodyGeo, rookieWallMat);
-      const divTrim = new T.Mesh(makeWorldBoxGeo(-106.7, -79.55, 67.06, 68.28, -251.38, -250.88, 1 / 0.61), rookieTrimMat);
+      const divTrim = new T.Mesh(makeWorldBoxGeo(-106.7, -80.4, 67.06, 68.28, -251.38, -250.88, 1 / 0.61), rookieTrimMat);
       divMesh.add(divTrim);
 
-      // Translucent glass fin (Seg1) + recessed glass windows (Seg2)
-      const divGlassParts = [
-        makeWorldBoxGeo(-117.63, -106.7, 42.70, 59.5, -251.24, -251.02).toNonIndexed(),
-        makeWorldBoxGeo(-105.5, -92.68, 47.20, 65.84, -251.22, -251.04).toNonIndexed(),
-        makeWorldBoxGeo(-92.68, -79.55, 38.40, 65.84, -251.22, -251.04).toNonIndexed(),
-      ];
-      const divGlassGeo = mergeGeometries(divGlassParts, false);
-      divGlassParts.forEach((g) => g.dispose());
+      // Seamless translucent glass fin (Seg1) + single L-shaped extruded glass window (Seg2, stops at X=-80.12)
+      const seg2Shape = new T.Shape();
+      seg2Shape.moveTo(-105.5, 47.20);
+      seg2Shape.lineTo(-92.68, 47.20);
+      seg2Shape.lineTo(-92.68, 38.40);
+      seg2Shape.lineTo(-80.12, 38.40);
+      seg2Shape.lineTo(-80.12, 65.84);
+      seg2Shape.lineTo(-105.5, 65.84);
+      seg2Shape.closePath();
+      const seg2GlassGeo = new T.ExtrudeGeometry(seg2Shape, { depth: 0.18, bevelEnabled: false });
+      seg2GlassGeo.translate(0, 0, -251.22);
+      const seg2Pos = seg2GlassGeo.getAttribute("position");
+      const seg2Norm = seg2GlassGeo.getAttribute("normal");
+      const seg2Uv = seg2GlassGeo.getAttribute("uv");
+      const uvScaleG = 1 / 1.2192;
+      for (let i = 0; i < seg2Pos.count; i++) {
+        const x = seg2Pos.getX(i), y = seg2Pos.getY(i), z = seg2Pos.getZ(i);
+        if (Math.abs(seg2Norm.getX(i)) > 0.5) seg2Uv.setXY(i, z * uvScaleG, y * uvScaleG);
+        else if (Math.abs(seg2Norm.getZ(i)) > 0.5) seg2Uv.setXY(i, x * uvScaleG, y * uvScaleG);
+        else seg2Uv.setXY(i, x * uvScaleG, z * uvScaleG);
+      }
+      seg2Uv.needsUpdate = true;
+      const divSeg1Glass = makeWorldBoxGeo(-117.63, -106.7, 42.70, 59.5, -251.24, -251.02).toNonIndexed();
+      const divGlassGeo = mergeGeometries([divSeg1Glass, seg2GlassGeo.toNonIndexed()], false);
+      divSeg1Glass.dispose();
+      seg2GlassGeo.dispose();
       divMesh.add(new T.Mesh(divGlassGeo, rookieGlassMat));
 
       mapGroup.add(divMesh);
@@ -1153,6 +1172,32 @@ export function attachRealCsMap(w, id, preloaded = null) {
       // Stage 18 final ramp (X=-106..-92.7, crest Z=-251.13) -> center divider separates left/right lanes.
       // Only ONE randomly selected side gets the boost portal; the wrong side is sealed by a solid blocker wall
       // (a dead-end room with no exit) and boost triggers sit >=0.47m away from the divider so they never leak through!
+      const stripGlassEndCap = (geo, skipMinZFace, skipMaxZFace, minZ, maxZ) => {
+        if (!skipMinZFace && !skipMaxZFace) return geo;
+        const g = geo.toNonIndexed();
+        geo.dispose();
+        const pos = g.getAttribute("position");
+        const norm = g.getAttribute("normal");
+        const uv = g.getAttribute("uv");
+        const kPos = [], kNorm = [], kUv = [];
+        for (let i = 0; i < pos.count; i += 3) {
+          const nz = norm.getZ(i);
+          const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+          if (skipMinZFace && nz < -0.5 && Math.abs(cz - minZ) < 0.05) continue;
+          if (skipMaxZFace && nz > 0.5 && Math.abs(cz - maxZ) < 0.05) continue;
+          for (let k = 0; k < 3; k++) {
+            kPos.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+            kNorm.push(norm.getX(i + k), norm.getY(i + k), norm.getZ(i + k));
+            kUv.push(uv.getX(i + k), uv.getY(i + k));
+          }
+        }
+        g.dispose();
+        const out = new T.BufferGeometry();
+        out.setAttribute("position", new T.Float32BufferAttribute(kPos, 3));
+        out.setAttribute("normal", new T.Float32BufferAttribute(kNorm, 3));
+        out.setAttribute("uv", new T.Float32BufferAttribute(kUv, 2));
+        return out;
+      };
       const addBlockerWall = (minX, maxX, minY, maxY, minZ, maxZ, trimTop = maxY + 1.22, { glassOnly = false, skipMinZPost = false, skipMaxZPost = false } = {}) => {
         const box = { minX, maxX, minY, maxY: trimTop, minZ, maxZ, enabled: false };
         w.physics.dynamicBoxes.push(box);
@@ -1175,7 +1220,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const frameGeo = mergeGeometries(frameParts, false);
           frameParts.forEach((g) => g.dispose());
           mesh = new T.Mesh(frameGeo, rookieWallMat);
-          const glassGeo = makeWorldBoxGeo(minX + 0.28, maxX - 0.28, sillTop, headBot, gMinZ, gMaxZ);
+          const rawGlass = makeWorldBoxGeo(minX + 0.28, maxX - 0.28, sillTop, headBot, gMinZ, gMaxZ);
+          const glassGeo = stripGlassEndCap(rawGlass, skipMinZPost, skipMaxZPost, gMinZ, gMaxZ);
           mesh.add(new T.Mesh(glassGeo, rookieGlassMat));
         }
         const trim = new T.Mesh(makeWorldBoxGeo(minX, maxX, maxY, trimTop, minZ, maxZ, 1 / 0.61), rookieTrimMat);
@@ -1200,7 +1246,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -259.15, -251.13, 68.28, { skipMaxZPost: true }),
         // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR RIGHT (-245.0..-238.96)
-        addBlockerWall(-56.0, -54.5, 34.75, 75.06, -263.35, -245.0, 76.28),
+        addBlockerWall(-56.0, -54.5, 34.75, 75.06, -263.35, -245.0, 76.28, { skipMinZPost: true }),
       ];
       const s18Right = addBoostPortal({
         minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -250.40, maxZ: -243.7,
@@ -1218,7 +1264,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -243.16, 68.28, { skipMinZPost: true }),
         // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR LEFT (-263.35..-257.25)
-        addBlockerWall(-56.0, -54.5, 34.75, 75.06, -257.25, -238.96, 76.28),
+        addBlockerWall(-56.0, -54.5, 34.75, 75.06, -257.25, -238.96, 76.28, { skipMaxZPost: true }),
       ];
       w.csRandomGroups.push([s18Left, s18Right]);
     } else if (id === "surf_beginner2") {

@@ -257,12 +257,33 @@ export function attachRealCsMap(w, id, preloaded = null) {
         indices[i + 2] = dv.getUint32(iOff + 4, true);
       }
 
+      // Remove Stage 18's original center glass arch frame & grate (X=-79.86..-78.64, Z=-257.86..-244.45)
+      // in surf_rookie so the new randomized side-slalom walls replace it cleanly without overlap.
+      let activeIndexCount = iCount;
+      if (id === "surf_rookie" && (si === 68 || si === 84 || si === 85)) {
+        const kept = [];
+        for (let i = 0; i + 2 < iCount; i += 3) {
+          const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+          const cx = (positions[a] + positions[b] + positions[c]) / 3;
+          const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
+          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          if (cx >= -80.2 && cx <= -78.3 && cy > 35.1 && cy <= 64.0 && cz >= -258.2 && cz <= -244.1) {
+            continue;
+          }
+          kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        }
+        if (kept.length !== iCount) {
+          indices.set(kept);
+          activeIndexCount = kept.length;
+        }
+      }
+
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.BufferAttribute(positions, 3));
       geo.setAttribute("normal", new T.BufferAttribute(normals, 3));
       geo.setAttribute("uv", new T.BufferAttribute(uvs, 2));
       geo.setAttribute("uv1", new T.BufferAttribute(uv1s, 2));
-      geo.setIndex(new T.BufferAttribute(indices, 1));
+      geo.setIndex(new T.BufferAttribute(activeIndexCount === iCount ? indices : indices.subarray(0, activeIndexCount), 1));
       geo.computeBoundingSphere();
 
       const colArr = Array.isArray(surf.colour) ? surf.colour : [0.75, 0.78, 0.82];
@@ -337,7 +358,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       if (!isNonSolid) {
         const isRampSurf = surf.role === "RAMP";
         const colCoords = [];
-        for (let i = 0; i + 2 < iCount; i += 3) {
+        for (let i = 0; i + 2 < activeIndexCount; i += 3) {
           const idx0 = indices[i] * 3;
           const idx1 = indices[i + 1] * 3;
           const idx2 = indices[i + 2] * 3;
@@ -1010,25 +1031,39 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const s18Left = addBoostPortal({
         minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -258.5, maxZ: -251.85,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(40, 17, -9),
+        minVel: new T.Vector3(32, 16.5, -11),
         once: false,
         ringPos: [-98.0, 46.2, -254.2],
         ringRadius: 2.5,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      s18Left.blocker = addBlockerWall(-80.8, -79.55, 34.75, 67.06, -263.35, -251.13);
+      s18Left.blockers = [
+        // Wrong-side dead-end wall (seals the right lane completely)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96),
+        // Wall 1: leaves only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -259.15, -251.13),
+        // Wall 2 (before finish climb): leaves only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
+        addBlockerWall(-66.0, -64.5, 34.75, 67.06, -263.35, -243.16),
+      ];
       const s18Right = addBoostPortal({
         minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -250.40, maxZ: -243.7,
         push: new T.Vector3(0, 0, 0),
-        minVel: new T.Vector3(40, 17, 9),
+        minVel: new T.Vector3(32, 16.5, 11),
         once: false,
         ringPos: [-98.0, 46.2, -248.0],
         ringRadius: 2.5,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
-      s18Right.blocker = addBlockerWall(-80.8, -79.55, 34.75, 67.06, -251.13, -238.96);
+      s18Right.blockers = [
+        // Wrong-side dead-end wall (seals the left lane completely)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13),
+        // Wall 1: leaves only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -243.16),
+        // Wall 2 (before finish climb): leaves only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
+        addBlockerWall(-66.0, -64.5, 34.75, 67.06, -259.15, -238.96),
+      ];
       w.csRandomGroups.push([s18Left, s18Right]);
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
@@ -1112,9 +1147,11 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const active = i === pick;
           grp[i].push.enabled = active;
           grp[i].portal.visible = active;
-          if (grp[i].blocker) {
-            grp[i].blocker.box.enabled = !active;
-            grp[i].blocker.mesh.visible = !active;
+          if (grp[i].blockers) {
+            for (const blk of grp[i].blockers) {
+              blk.box.enabled = active;
+              blk.mesh.visible = active;
+            }
           }
         }
       }

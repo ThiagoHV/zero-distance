@@ -371,11 +371,12 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         assert.equal(world.csRandomGroups[0][1 - idx].push.enabled, false);
         assert.equal(world.csRandomGroups[0][idx].portal.visible, true);
         assert.equal(world.csRandomGroups[0][1 - idx].portal.visible, false);
-        assert.equal(world.csRandomGroups[0][idx].blocker.box.enabled, false);
-        assert.equal(world.csRandomGroups[0][idx].blocker.mesh.visible, false);
-        assert.equal(world.csRandomGroups[0][1 - idx].blocker.box.enabled, true);
-        assert.equal(world.csRandomGroups[0][1 - idx].blocker.mesh.visible, true);
+        assert.equal(world.csRandomGroups[0][idx].blockers.length, 3);
+        assert.ok(world.csRandomGroups[0][idx].blockers.every((b) => b.box.enabled && b.mesh.visible));
+        assert.ok(world.csRandomGroups[0][1 - idx].blockers.every((b) => !b.box.enabled && !b.mesh.visible));
       }
+      // Original center glass arch at X=-79.55 must be removed (test away from center divider Z=-251.13)
+      assert.equal(world.physics.raycast(new Vector3(-83, 52, -253.5), new Vector3(1, 0, 0), 6), null, "Stage 18 old center glass arch must be removed");
       // Center divider wall must join flush from ramp crest to ceiling (Y=54+)
       const divHit = world.physics.raycast(new Vector3(-98, 54, -255), new Vector3(0, 0, 1), 6);
       assert.ok(divHit && Math.abs(divHit.point.z - -251.38) < 0.1, `Stage 18 center divider must block crossing above ramp, got z=${divHit?.point.z}`);

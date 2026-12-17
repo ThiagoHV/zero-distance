@@ -679,14 +679,40 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
       .filter((_, idx) => idx % 8 === 0)
       .slice(0, 120)
       .map((a) => ({ pos: new T.Vector3(...a.center), links: [] }));
-    w.preview = {
-      pos: tSpawns[0]
-        ? [tSpawns[0].pos.x, tSpawns[0].pos.y + 4.5, tSpawns[0].pos.z]
-        : [0, 12, 24],
-      look: w.bombsites[0]?.center
-        ? [w.bombsites[0].center.x, w.bombsites[0].center.y + 1.5, w.bombsites[0].center.z]
-        : [0, 2, 0],
-    };
+    // Pick an open, unobstructed nav area 10-24m from Bombsite A for the CS2 Panorama menu backdrop
+    const siteA = w.bombsites[0]?.center;
+    let menuPreviewPos = tSpawns[0]
+      ? [tSpawns[0].pos.x, tSpawns[0].pos.y + 2.4, tSpawns[0].pos.z]
+      : [0, 8, 16];
+    let menuPreviewLook = siteA
+      ? [siteA.x, siteA.y + 1.1, siteA.z]
+      : [0, 1.5, 0];
+    if (siteA && areas.length) {
+      let bestScore = -Infinity;
+      const aimPos = new T.Vector3(siteA.x, siteA.y + 1.1, siteA.z);
+      const candPos = new T.Vector3();
+      const rayDir = new T.Vector3();
+      for (let i = 0; i < areas.length; i++) {
+        const c = areas[i].center;
+        const dy = Math.abs(c[1] - siteA.y);
+        if (dy > 3.5) continue;
+        const dist = Math.hypot(c[0] - siteA.x, c[2] - siteA.z);
+        if (dist < 10 || dist > 26) continue;
+        candPos.set(c[0], c[1] + 2.1, c[2]);
+        rayDir.subVectors(aimPos, candPos);
+        const totalD = rayDir.length();
+        rayDir.multiplyScalar(1 / totalD);
+        const hit = w.physics.raycast(candPos, rayDir, totalD - 1.2);
+        if (hit) continue;
+        const score = 20 - Math.abs(dist - 15) - dy;
+        if (score > bestScore) {
+          bestScore = score;
+          menuPreviewPos = [candPos.x, candPos.y, candPos.z];
+          menuPreviewLook = [aimPos.x, aimPos.y, aimPos.z];
+        }
+      }
+    }
+    w.preview = { pos: menuPreviewPos, look: menuPreviewLook };
 
     return w;
   })();

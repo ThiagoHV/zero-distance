@@ -1,4 +1,5 @@
 import { Garage } from "./Garage.js";
+import { AgentShowcase } from "./AgentShowcase.js";
 import { getGunConfig, getGunFinish, getActiveGunSkin, SC_GUN_CATALOG, SC_UTILITY_CATALOG } from "../weapons/guns/ScCsgoGunCatalog.js";
 import { getKnifeFinishes, getKnifeFinish, getActiveKnifeSkin } from "../weapons/knives/scscgoknives/ScCsgoCatalog.js";
 import { MAP_THEMES } from "../world/MapThemes.js";
@@ -81,11 +82,12 @@ export class UI {
     this.activeScreen = active || "home";
     this.voteToken = (this.voteToken || 0) + 1;
     this.garage?.dispose(); this.garage = null;
+    this.agentShowcase?.dispose(); this.agentShowcase = null;
     this.el.hidden = false;
     this.h.hidden = true;
     this.el.className = pageClass;
     this.el.scrollTop = 0;
-    document.querySelector("#shade").className = "menu-shade";
+    document.querySelector("#shade").className = active === "" ? "menu-shade-cs2" : "menu-shade";
     const cloudCustom = this.g.profile.hasCustomUser();
     const cloudStatusText = cloudCustom
       ? (this.g.profile.cloudStatus === "offline" ? "LOCAL" : "NUVEM")
@@ -120,75 +122,277 @@ export class UI {
     );
   }
   home() {
-    const maps = Object.values(MAPS);
+    const bgId = DEFUSAL_MAP_IDS.includes(this.lastHomeMap)
+      ? this.lastHomeMap
+      : (DEFUSAL_MAP_IDS.includes(this.options.map) ? this.options.map : "de_dust2");
+    this.lastHomeMap = bgId;
+    if (!this.options.mode || this.options.mode === "surf" || this.options.mode === "bhop") {
+      this.options.mode = "competitive";
+      this.options.map = bgId;
+    } else if (isDefusal(this.options.mode) && !DEFUSAL_MAP_IDS.includes(this.options.map)) {
+      this.options.map = bgId;
+    }
+    const agentTeam = this.menuAgentTeam || (this.options.team === "ct" ? "ct" : "t");
+    this.menuAgentTeam = agentTeam;
+    const agentPose = this.menuAgentPose === "knife" ? "knife" : "gun";
+    this.menuAgentPose = agentPose;
+
+    const wepId = this.p.weapon;
+    const wepCfg = getGunConfig(wepId);
+    const gunFinish = getGunFinish(wepId, getActiveGunSkin(this.p, wepId));
+    const knifeId = this.p.knife;
+    const knifeObj = KNIVES[knifeId] || Object.values(KNIVES)[0];
+    const knifeFinish = getKnifeFinish(knifeId, getActiveKnifeSkin(this.p, knifeId));
+
+    const s = this.p.stats;
+    const kd = (s.kills / Math.max(1, s.deaths)).toFixed(2);
+    const hsPct = s.kills ? Math.round((s.headshots / s.kills) * 100) : 0;
+    const winPct = s.matches ? Math.round((s.wins / s.matches) * 100) : 0;
+    const meta = MAPS[bgId] || MAPS.de_dust2;
+    const modeNameMap = {
+      competitive: "COMPETITIVO 5v5 · MR12",
+      casual: "CASUAL 5v5 · ECONOMIA LEVE",
+      deathmatch: "DEATHMATCH · MATA-MATA",
+    };
+    const squadBots = agentTeam === "ct"
+      ? ["BOT Fall", "BOT Coldz", "BOT Fer", "BOT Kscerato"]
+      : ["BOT s1mple", "BOT ZywOo", "BOT NiKo", "BOT m0NESY"];
+
     this.shell(
-      `<section class="home-clean-wrap">
-        <div class="home-clean-left">
-          <div class="eyebrow"><span></span> CS2 PLANT BOMB 5v5 · ${maps.length} MAPAS</div>
-          <h1>${esc(CONFIG.NAME.split(" ")[0])}<br><em>${esc(CONFIG.NAME.split(" ").slice(1).join(" "))}</em></h1>
-          <p>6 mapas oficiais do CS2 (Dust II, Mirage, Inferno, Nuke, Vertigo, Cache) em 5v5 MR12 com C4 e Economia real, 24 armas + 22 facas e 16 mapas reais de Surf &amp; Bhop.</p>
-          <div class="hero-actions">
-            <button class="primary" id="deploy">JOGAR 5v5 <span>↗</span></button>
-            <button class="secondary" id="home-arsenal">ARSENAL &amp; SKINS</button>
+      `<section class="cs2-home-screen">
+        <div class="cs2-home-layout">
+          <aside class="cs2-left-col">
+            <div class="cs2-panel cs2-scenery-panel">
+              <div class="cs2-panel-head">
+                <small>CENÁRIO ATIVO · 3D</small>
+                <b id="cs2-bg-name">${esc(meta.name)}</b>
+              </div>
+              <div class="cs2-bg-pills">
+                ${DEFUSAL_MAP_IDS.map((id) => `<button type="button" data-bg-map="${id}" class="cs2-bg-pill ${id === bgId ? "active" : ""}">${esc(MAPS[id].name)}</button>`).join("")}
+              </div>
+              <small class="cs2-scenery-tag" id="cs2-bg-tag">${esc(meta.biome || "PLANT BOMB")} · ${esc(meta.tag || "Bombsites A & B")}</small>
+            </div>
+
+            <div class="cs2-panel cs2-loadout-mini">
+              <div class="cs2-panel-head">
+                <small>SEU INVENTÁRIO EQUIPADO</small>
+                <span>CS2 SKINS</span>
+              </div>
+              <div class="cs2-equipped-row">
+                <i class="cs2-swatch" style="background:${gunFinish.swatch}"></i>
+                <div><small>ARMA PRINCIPAL</small><strong>${esc(wepCfg.displayName)}</strong><span>${esc(gunFinish.name)}</span></div>
+              </div>
+              <div class="cs2-equipped-row">
+                <i class="cs2-swatch" style="background:${knifeFinish.swatch}"></i>
+                <div><small>FACA EQUIPADA</small><strong>${esc(knifeObj.displayName || knifeObj.name)}</strong><span>${esc(knifeFinish.name)}</span></div>
+              </div>
+              <button type="button" class="cs2-btn-ghost full" id="home-arsenal">ABRIR ARSENAL &amp; SKINS ↗</button>
+            </div>
+
+            <div class="cs2-panel cs2-modes-panel">
+              <div class="cs2-panel-head">
+                <small>MODO DE JOGO</small>
+                <span>SELEÇÃO RÁPIDA</span>
+              </div>
+              <div class="cs2-mode-pills">
+                ${[
+                  ["competitive", "5v5 COMP"],
+                  ["casual", "CASUAL 5v5"],
+                  ["deathmatch", "DEATHMATCH"],
+                ].map(([mId, lbl]) => `<button type="button" data-quick-mode="${mId}" class="cs2-mode-pill ${this.options.mode === mId ? "active" : ""}">${lbl}</button>`).join("")}
+              </div>
+              <div class="cs2-course-row">
+                <button type="button" class="cs2-course-btn" id="quick-surf"><small>10 MAPAS CS</small><strong>SURFING ↗</strong></button>
+                <button type="button" class="cs2-course-btn" id="quick-bhop"><small>6 MAPAS CS</small><strong>BUNNY HOP ↗</strong></button>
+              </div>
+            </div>
+          </aside>
+
+          <div class="cs2-center-stage">
+            <canvas id="cs2-agent-view" aria-label="Operador 3D do CS2 no menu; arraste para girar"></canvas>
+            <div class="cs2-agent-hud">
+              <div class="cs2-agent-toggle-group" role="group" aria-label="Lado do Operador">
+                <button type="button" data-agent-team="ct" class="cs2-agent-pill ct ${agentTeam === "ct" ? "active" : ""}">CT</button>
+                <button type="button" data-agent-team="t" class="cs2-agent-pill t ${agentTeam === "t" ? "active" : ""}">TR</button>
+              </div>
+              <div class="cs2-agent-toggle-group" role="group" aria-label="Item em mãos">
+                <button type="button" data-agent-pose="gun" class="cs2-agent-pill ${agentPose === "gun" ? "active" : ""}">ARMA</button>
+                <button type="button" data-agent-pose="knife" class="cs2-agent-pill ${agentPose === "knife" ? "active" : ""}">FACA</button>
+              </div>
+              <span class="cs2-drag-hint">⟳ ARRASTE</span>
+            </div>
           </div>
-          <div class="home-quick-row">
-            <button class="quick-pill" id="quick-surf"><small>MAPAS REAIS DO CS</small><strong>SURFING ↗</strong></button>
-            <button class="quick-pill" id="quick-bhop"><small>MAPAS REAIS DO CS</small><strong>BUNNY HOP ↗</strong></button>
-          </div>
+
+          <aside class="cs2-right-col">
+            <div class="cs2-panel cs2-rank-card">
+              <div class="cs2-rank-top">
+                <div class="cs2-rank-crest">◇</div>
+                <div>
+                  <small>PATENTE · LV ${this.g.profile.level}</small>
+                  <strong>${esc(rank(this.p.mmr))}</strong>
+                  <span>${num(this.p.mmr)} MMR</span>
+                </div>
+              </div>
+              <div class="cs2-mini-stats">
+                <div><small>K/D</small><b>${kd}</b></div>
+                <div><small>% HS</small><b>${hsPct}%</b></div>
+                <div><small>VITÓRIAS</small><b>${winPct}%</b></div>
+              </div>
+            </div>
+
+            <div class="cs2-panel cs2-squad-card">
+              <div class="cs2-panel-head">
+                <small id="cs2-squad-side">${agentTeam === "ct" ? "TIME CT · DEFESA" : "TIME TR · ATAQUE"}</small>
+                <span class="cs2-ready-pill">5 / 5 PRONTO</span>
+              </div>
+              <div class="cs2-squad-list" id="cs2-squad-list">
+                <div class="cs2-squad-member you ${agentTeam}">
+                  <span class="cs2-avatar">${esc(this.p.name.slice(0, 2).toUpperCase())}</span>
+                  <div><strong>${esc(this.p.name)}</strong><small>VOCÊ · LÍDER</small></div>
+                  <em class="cs2-status-dot"></em>
+                </div>
+                ${squadBots.map((b) => `<div class="cs2-squad-member ${agentTeam}">
+                  <span class="cs2-avatar">${b.slice(4, 6).toUpperCase()}</span>
+                  <div><strong>${b}</strong><small>ALIADO BOT</small></div>
+                  <em class="cs2-status-dot"></em>
+                </div>`).join("")}
+              </div>
+            </div>
+
+            <div class="cs2-launch-box">
+              <button type="button" class="cs2-play-cta" id="deploy">
+                <span class="cs2-play-main">JOGAR <small id="cs2-cta-map">${esc(meta.name)}</small></span>
+                <span class="cs2-play-sub" id="cs2-cta-mode">${modeNameMap[this.options.mode] || "COMPETITIVO 5v5 · MR12"}</span>
+                <span class="cs2-play-arrow">▶</span>
+              </button>
+              <button type="button" class="cs2-more-maps-btn" id="open-play-lobby">TODOS OS MAPAS &amp; CONFIGURAÇÕES DE SALA ⚙</button>
+            </div>
+          </aside>
         </div>
-        <aside class="home-clean-map" id="home-map-card">
-          <div class="home-map-banner" id="home-map-banner">
-            <img class="home-map-preview-img" id="home-map-img" src="${getMapPreviewUrl(this.lastHomeMap || "de_dust2")}" alt="Mapa em destaque">
-            <span class="biome-badge" id="home-map-biome">CS2 PLANT BOMB</span>
-            <div class="map-nav-btns"><button id="home-map-prev" aria-label="Mapa anterior">‹</button><button id="home-map-next" aria-label="Próximo mapa">›</button></div>
-          </div>
-          <div class="home-map-body">
-            <small class="home-map-idx" id="home-map-index">MAPA 01 / ${String(maps.length).padStart(2, "0")}</small>
-            <h2 id="home-map-name">CARREGANDO</h2>
-            <p id="home-map-description">Preparando mapa…</p>
-            <button class="primary full" id="play-this-map">JOGAR NESTE MAPA <span>↗</span></button>
-          </div>
-        </aside>
       </section>`,
       "",
-      "no-scroll-screen",
+      "no-scroll-screen cs2-home-page",
     );
-    this.button("deploy", () => this.play());
-    this.button("home-arsenal", () => this.loadout("sniper"));
-    this.button("quick-surf", () => { this.options.mode = "surf"; this.options.map = "surf_kitsune"; this.mapFilter = "surf_bhop"; this.play(); });
-    this.button("quick-bhop", () => { this.options.mode = "bhop"; this.options.map = "bhop_badges"; this.mapFilter = "surf_bhop"; this.play(); });
-    const token = this.voteToken, ids = maps.map(m => m.id);
-    let cursor = Math.max(0, ids.indexOf(this.lastHomeMap || "de_dust2"));
-    const showMap = (idx, resetTimer = true) => {
-      if (token !== this.voteToken || this.g.running || this.g._startingMatch) return;
-      cursor = (idx + ids.length) % ids.length;
-      const id = ids[cursor], meta = MAPS[id], th = MAP_THEMES[id] || {};
-      this.lastHomeMap = id;
-      this.g.setMenuPreview(id).catch(() => {});
-      const img = this.el.querySelector("#home-map-img");
-      if (img) { img.src = getMapPreviewUrl(id); img.alt = meta.name; }
-      const put = (sel, value) => { const n = this.el.querySelector(sel); if (n) n.textContent = value; };
-      put("#home-map-biome", th.badge || meta.biome || "");
-      put("#home-map-index", `MAPA ${String(cursor + 1).padStart(2, "0")} / ${String(maps.length).padStart(2, "0")} · ${meta.biome || ""}`);
-      put("#home-map-name", meta.name);
-      put("#home-map-description", meta.tag || "");
-      if (resetTimer) {
-        clearTimeout(this.homeMapTimer);
-        this.homeMapTimer = setTimeout(() => showMap(cursor + 1, true), 6500);
+
+    const agentCanvas = this.el.querySelector("#cs2-agent-view");
+    if (agentCanvas) {
+      this.agentShowcase = new AgentShowcase(this.g, agentCanvas, {
+        team: agentTeam,
+        pose: agentPose,
+      });
+    }
+
+    const updateSquadUi = (side) => {
+      const sideLabel = this.el.querySelector("#cs2-squad-side");
+      if (sideLabel) sideLabel.textContent = side === "ct" ? "TIME CT · DEFESA" : "TIME TR · ATAQUE";
+      const list = this.el.querySelector("#cs2-squad-list");
+      const names = side === "ct"
+        ? ["BOT Fall", "BOT Coldz", "BOT Fer", "BOT Kscerato"]
+        : ["BOT s1mple", "BOT ZywOo", "BOT NiKo", "BOT m0NESY"];
+      if (list) {
+        list.innerHTML = `<div class="cs2-squad-member you ${side}">
+          <span class="cs2-avatar">${esc(this.p.name.slice(0, 2).toUpperCase())}</span>
+          <div><strong>${esc(this.p.name)}</strong><small>VOCÊ · LÍDER</small></div>
+          <em class="cs2-status-dot"></em>
+        </div>` + names.map((b) => `<div class="cs2-squad-member ${side}">
+          <span class="cs2-avatar">${b.slice(4, 6).toUpperCase()}</span>
+          <div><strong>${b}</strong><small>ALIADO BOT</small></div>
+          <em class="cs2-status-dot"></em>
+        </div>`).join("");
       }
     };
-    this.button("home-map-prev", () => showMap(cursor - 1, true));
-    this.button("home-map-next", () => showMap(cursor + 1, true));
-    this.button("play-this-map", () => {
-      const id = this.lastHomeMap || "de_dust2";
+
+    const setBackdropMap = (id) => {
+      if (!MAPS[id]) return;
+      this.lastHomeMap = id;
       this.options.map = id;
-      if (id.startsWith("surf")) { this.options.mode = "surf"; this.mapFilter = "surf_bhop"; }
-      else if (id.startsWith("bhop")) { this.options.mode = "bhop"; this.mapFilter = "surf_bhop"; }
-      else { this.options.mode = "competitive"; this.mapFilter = "defusal"; }
+      this.g.setMenuPreview(id).catch(() => {});
+      const m = MAPS[id];
+      const n = this.el.querySelector("#cs2-bg-name");
+      const t = this.el.querySelector("#cs2-bg-tag");
+      const c = this.el.querySelector("#cs2-cta-map");
+      if (n) n.textContent = m.name;
+      if (t) t.textContent = `${m.biome || "PLANT BOMB"} · ${m.tag || "Bombsites A & B"}`;
+      if (c) c.textContent = m.name;
+      this.el.querySelectorAll("[data-bg-map]").forEach((btn) =>
+        btn.classList.toggle("active", btn.dataset.bgMap === id),
+      );
+    };
+
+    this.el.querySelectorAll("[data-bg-map]").forEach((btn) => {
+      btn.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        setBackdropMap(btn.dataset.bgMap);
+      };
+    });
+
+    this.el.querySelectorAll("[data-quick-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        this.options.mode = btn.dataset.quickMode;
+        this.el.querySelectorAll("[data-quick-mode]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.quickMode === this.options.mode),
+        );
+        const sub = this.el.querySelector("#cs2-cta-mode");
+        if (sub) sub.textContent = modeNameMap[this.options.mode] || "COMPETITIVO 5v5 · MR12";
+      };
+    });
+
+    this.el.querySelectorAll("[data-agent-team]").forEach((btn) => {
+      btn.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        const side = btn.dataset.agentTeam === "ct" ? "ct" : "t";
+        this.menuAgentTeam = side;
+        this.options.team = side;
+        this.el.querySelectorAll("[data-agent-team]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.agentTeam === side),
+        );
+        this.agentShowcase?.setTeam(side);
+        updateSquadUi(side);
+      };
+    });
+
+    this.el.querySelectorAll("[data-agent-pose]").forEach((btn) => {
+      btn.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        const p = btn.dataset.agentPose === "knife" ? "knife" : "gun";
+        this.menuAgentPose = p;
+        this.el.querySelectorAll("[data-agent-pose]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.agentPose === p),
+        );
+        this.agentShowcase?.setPose(p);
+      };
+    });
+
+    this.button("deploy", () => {
+      const options = {
+        ...this.options,
+        map: this.lastHomeMap || this.options.map || "de_dust2",
+        weapon: this.p.weapon,
+      };
+      this.launchWithCourseCheck(options);
+    });
+    this.button("open-play-lobby", () => this.play());
+    this.button("home-arsenal", () => this.loadout("sniper"));
+    this.button("quick-surf", () => {
+      this.options.mode = "surf";
+      this.options.map = "surf_kitsune";
+      this.mapFilter = "surf_bhop";
       this.play();
     });
+    this.button("quick-bhop", () => {
+      this.options.mode = "bhop";
+      this.options.map = "bhop_badges";
+      this.mapFilter = "surf_bhop";
+      this.play();
+    });
+
     clearTimeout(this.homeMapTimer);
-    showMap(cursor, true);
+    this.g.setMenuPreview(bgId).catch(() => {});
   }
   play() {
     this.options.modifier = "standard";
@@ -1185,6 +1389,8 @@ export class UI {
     clearTimeout(this.homeMapTimer);
     this.homeMapTimer = null;
     this.voteToken = (this.voteToken || 0) + 1;
+    this.garage?.dispose(); this.garage = null;
+    this.agentShowcase?.dispose(); this.agentShowcase = null;
   }
   hide() {
     this.stopHomeTimers();

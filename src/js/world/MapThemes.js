@@ -131,12 +131,6 @@ export const MAP_THEMES = Object.freeze({
     gradient: 'linear-gradient(135deg, #3b2814 0%, #8a5e2c 55%, #d6a456 100%)',
     hull: { style: 'templeMasonry', base: '#8c6940', alt: '#705230', line: '#ffd166', rough: 0.8, metal: 0.08 },
   },
-  bhop_fury_2: {
-    badge: 'CS BHOP · FURY 2',
-    accent: '#ff5ea8',
-    gradient: 'linear-gradient(135deg, #1f0a1b 0%, #5c1e42 55%, #a8396b 100%)',
-    hull: { style: 'armorPlate', base: '#3d1c30', alt: '#2c1322', line: '#ff5ea8', rough: 0.42, metal: 0.55 },
-  },
   bhop_grove: {
     badge: 'CS BHOP · 15 FASES',
     accent: '#63f5a4',

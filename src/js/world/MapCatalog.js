@@ -83,7 +83,6 @@ export const MAPS = Object.freeze({
   surf_intro: { id: "surf_intro", name: "SURF INTRO", biome: "INICIANTE", tag: "TIER 1 · REAL CS SURF", badge: "SURF_INTRO · CS", layout: "surf_intro", sky: { top: 0x1d3e5e, horizon: 0x8fc0e3, ground: 0x1d2b38, sun: 0xfff5d6, ambient: 0.86 }, fog: { color: 0x6095bf, near: 65, far: 270 } },
   bhop_eazy_v2: { id: "bhop_eazy_v2", name: "BHOP EAZY V2", biome: "TREINO AZUL V2", tag: "5 FASES · REAL CS BHOP", badge: "BHOP_EAZY_V2 · CS", layout: "bhop_eazy_v2", sky: { top: 0x0d1d33, horizon: 0x3b73b5, ground: 0x141d29, sun: 0xd0e8ff, ambient: 0.86 }, fog: { color: 0x264b78, near: 65, far: 270 } },
   bhop_crash_egypt: { id: "bhop_crash_egypt", name: "BHOP EGYPT", biome: "DESERTO EGITO", tag: "RELAX · REAL CS BHOP", badge: "BHOP_CRASH_EGYPT · CS", layout: "bhop_crash_egypt", sky: { top: 0x2b4d7d, horizon: 0xe6c896, ground: 0x5e4526, sun: 0xffe49e, ambient: 0.86 }, fog: { color: 0xc29e67, near: 65, far: 270 } },
-  bhop_fury_2: { id: "bhop_fury_2", name: "BHOP FURY 2", biome: "NEON ROSA", tag: "FLOW 2 · REAL CS BHOP", badge: "BHOP_FURY_2 · CS", layout: "bhop_fury_2", sky: { top: 0x1a0817, horizon: 0x6b224b, ground: 0x180b16, sun: 0xff78c4, ambient: 0.9 }, fog: { color: 0x42152f, near: 60, far: 270 } },
   bhop_grove: { id: "bhop_grove", name: "BHOP GROVE", biome: "ESTAÇÃO VERDE", tag: "15 FASES · REAL CS BHOP", badge: "BHOP_GROVE · CS", layout: "bhop_grove", sky: { top: 0x0e261c, horizon: 0x3e8a66, ground: 0x12261d, sun: 0xaaffc8, ambient: 0.86 }, fog: { color: 0x255941, near: 65, far: 270 } },
 });
 

@@ -44,10 +44,10 @@ test("Default mode is 5v5 Bomb Defusal MR12 on de_dust2", () => {
   assert.equal(opts.score, 13);
 });
 
-test("All 20 maps (6 CS2 Bomb Defusal + 14 Surf/Bhop) have themes and SVG previews", () => {
+test("All 19 maps (6 CS2 Bomb Defusal + 13 Surf/Bhop) have themes and SVG previews", () => {
   assert.equal(DEFUSAL_MAP_IDS.length, 6);
-  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 14);
-  assert.equal(MAP_IDS.length, 20);
+  assert.equal(SURF_MAP_IDS.length + BHOP_MAP_IDS.length, 13);
+  assert.equal(MAP_IDS.length, 19);
   for (const id of MAP_IDS) {
     assert.ok(MAP_THEMES[id], `Missing theme for map ${id}`);
     assert.ok(MAP_THEMES[id].badge && MAP_THEMES[id].accent);
@@ -254,9 +254,9 @@ test("Legacy saves migrate per-weapon and per-knife skins cleanly", () => {
   assert.equal(normalizeUserKey("Thiago HV!"), "thiago_hv");
 });
 
-test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
+test("All 13 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, teleporters, and solid spawns", async () => {
   const csBase = path.join(SRC, "assets", "cs_maps");
-  assert.equal(REAL_CS_MAP_IDS.length, 14);
+  assert.equal(REAL_CS_MAP_IDS.length, 13);
   for (const id of REAL_CS_MAP_IDS) {
     const dir = path.join(csBase, id);
     const jsonPath = path.join(dir, `${id}.json`);
@@ -512,6 +512,14 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         world.csTeleports.every((tp) => !tp.isRespawnZone || (!tp.isStageGate && tp.isRespawn)),
         "bhop_grove respawn pits must never behave as stage gates",
       );
+      for (let s = 1; s < world.csStages.length; s++) {
+        const st = world.csStages[s];
+        const midZ = (st.box.minZ + st.box.maxZ) * 0.5;
+        const doorBlock = world.physics.raycast(new Vector3(89.61, 1.5, midZ + 1.5), new Vector3(0, 0, -1), 3.0);
+        assert.ok(!doorBlock, `bhop_grove stage ${s + 1} doorway at Z=${midZ.toFixed(2)} must be open`);
+        const doorFloor = world.physics.raycast(new Vector3(89.61, 1.0, midZ), new Vector3(0, -1, 0), 2.0);
+        assert.ok(doorFloor && doorFloor.normal.y > 0.8, `bhop_grove stage ${s + 1} doorway at Z=${midZ.toFixed(2)} must have solid floor`);
+      }
     } else if (id === "bhop_crash_egypt") {
       assert.equal(world.csStages.length, 32);
       assert.ok(world.csStages.slice(1).every((st) => !!st.box), "bhop_crash_egypt stages 2..32 must have arrival boxes");
@@ -540,23 +548,6 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(pillarHit, "bhop_crash_egypt ceiling pillars must extend up to ceiling height");
       assert.ok(world.surfaces[113]?.material?.color?.r < 0.05 && !world.surfaces[113]?.material?.map, "bhop_crash_egypt black pit floor must use pure dark material without grey grid");
       assert.ok(world.csTeleports.some((tp) => tp.respawnToCurrentStage && tp.isRespawn), "bhop_crash_egypt pits and water pools must attach deadly respawn triggers");
-    } else if (id === "bhop_fury_2") {
-      assert.equal(world.csStages.length, 28);
-      assert.ok(world.csStages.slice(1).every((st) => !!st.box), "bhop_fury_2 stages 2..28 must have arrival boxes");
-      const s22St = world.csStages[8];
-      assert.ok(s22St && s22St.dest.y <= -127.0, `bhop_fury_2 S9 (old S22) must spawn near floor -127.13 for headroom, got ${s22St?.dest.y}`);
-      const fin = world.csTeleports.find((tp) => tp.isFinish);
-      assert.ok(fin, "bhop_fury_2 END trigger must exist");
-      const finCenterY = fin.minY + 0.05;
-      assert.ok(
-        !world.csTeleports.some((tp) => tp.isRespawnZone && 198.9 >= tp.minX && 198.9 <= tp.maxX && finCenterY >= tp.minY && finCenterY <= tp.maxY && -49.1 >= tp.minZ && -49.1 <= tp.maxZ),
-        "bhop_fury_2 END zone must not overlap any respawn trigger",
-      );
-      assert.ok(
-        world.csTeleports.every((tp) => !(tp.isRespawnZone && tp.minX >= -65.5 && tp.maxX <= -58.2 && tp.minZ >= 138.4 && tp.maxZ <= 139.6 && tp.maxY - tp.minY > 7.5)),
-        "bhop_fury_2 swept Z=138.6..139.4 corridor walls must be removed",
-      );
-      assert.ok(world.csPushes[2]?.minVel?.y >= 14 && world.csPushes[3]?.minVel?.y >= 13, "bhop_fury_2 PUSH 2 and PUSH 3 must use ceiling-safe minVel");
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
     assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);

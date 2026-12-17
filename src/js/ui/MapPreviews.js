@@ -149,12 +149,6 @@ const PREVIEWS = {
     <rect x="135" y="104" width="50" height="14" fill="#6b4a22" stroke="#ffd166" stroke-width="2.5"/>
     <rect x="224" y="84" width="50" height="14" fill="#6b4a22" stroke="#ffd166" stroke-width="2.5"/>
   `),
-  bhop_fury_2: () => wrapSvg("#1a0817", "#6b2349", "#ff5ea8", `
-    <rect x="24" y="134" width="58" height="14" fill="#451530" stroke="#ff5ea8" stroke-width="2.5"/>
-    <rect x="102" y="112" width="58" height="14" fill="#521933" stroke="#ff8a5e" stroke-width="2.5"/>
-    <rect x="180" y="90" width="58" height="14" fill="#3b1647" stroke="#b88cff" stroke-width="2.5"/>
-    <rect x="246" y="68" width="52" height="14" fill="#4a1d35" stroke="#dfff77" stroke-width="2.5"/>
-  `),
   bhop_grove: () => wrapSvg("#0e261c", "#4b9c74", "#63f5a4", `
     <rect x="26" y="132" width="54" height="14" fill="#1c4d38" stroke="#63f5a4" stroke-width="2.5"/>
     <rect x="98" y="112" width="54" height="14" fill="#215c42" stroke="#9cffc4" stroke-width="2.5"/>

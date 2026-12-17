@@ -20,7 +20,6 @@ export const REAL_CS_BHOP_IDS = Object.freeze([
   "bhop_fury",
   "bhop_eazy_v2",
   "bhop_crash_egypt",
-  "bhop_fury_2",
   "bhop_grove",
 ]);
 
@@ -42,7 +41,6 @@ export const REAL_CS_STAGE_COUNTS = Object.freeze({
   bhop_fury: 12,
   bhop_eazy_v2: 5,
   bhop_crash_egypt: 32,
-  bhop_fury_2: 28,
   bhop_grove: 15,
 });
 
@@ -193,6 +191,13 @@ export function attachRealCsMap(w, id, preloaded = null) {
     const egyptWallTex =
       id === "bhop_crash_egypt" && hasDoc
         ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_wall1.png")}`, { repeat: true, srgb: true })
+        : null;
+    // All 14 stage-end closed door leaves in bhop_grove sit at the midpoint Z of STAGE 2..15 boxes
+    const groveDoorZs =
+      id === "bhop_grove"
+        ? (json.zones || [])
+            .filter((z) => z.kind === "STAGE" && Number(z.number) >= 2 && z.min && z.max)
+            .map((z) => (z.min[2] + z.max[2]) * 0.5 * CS_UNIT_SCALE)
         : null;
 
     for (let si = 0; si < json.surfaces.length; si++) {
@@ -423,6 +428,24 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const isFoto15 = cx >= 278.0 && cx <= 285.2 && cz >= -92.2 && cz <= -90.0;
           const isConvertedLotus = ironPadCenters.some(([lx, lz]) => Math.abs(cx - lx) <= 1.2 && Math.abs(cz - lz) <= 1.2);
           if (isFoto11 || isFoto15 || isConvertedLotus) continue;
+          kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        }
+        if (kept.length !== activeIndexCount) {
+          indices.set(kept);
+          activeIndexCount = kept.length;
+        }
+      }
+      if (id === "bhop_grove" && si === 3 && groveDoorZs?.length) {
+        // Open all 14 stage-transition doorways (STAGE 2..15) by stripping the closed door leaf panels in tilefloor021a
+        const kept = [];
+        for (let i = 0; i + 2 < activeIndexCount; i += 3) {
+          const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+          const cx = (positions[a] + positions[b] + positions[c]) / 3;
+          const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
+          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          if (cx >= 87.7 && cx <= 91.5 && cy >= -0.05 && cy <= 3.7 && groveDoorZs.some((dz) => Math.abs(cz - dz) <= 0.25)) {
+            continue;
+          }
           kept.push(indices[i], indices[i + 1], indices[i + 2]);
         }
         if (kept.length !== activeIndexCount) {
@@ -1176,73 +1199,42 @@ export function attachRealCsMap(w, id, preloaded = null) {
             yaw: match.yaw,
           });
         }
-      } else if (id === "bhop_crash_egypt" || id === "bhop_fury_2") {
+      } else if (id === "bhop_crash_egypt") {
         // Ordered course checkpoints from START -> END so level selection, progress saving,
         // and checkpoint arrival boxes follow the real map progression (and exclude side training rooms).
-        const forwardDests =
-          id === "bhop_crash_egypt"
-            ? [
-                [0.0, -5.25, -43.89],
-                [14.63, -5.25, -58.52],
-                [36.88, -4.95, -69.34],
-                [34.75, -4.8, -96.93],
-                [26.78, -7.24, -130.45],
-                [48.77, -6.78, -160.93],
-                [19.51, -6.47, -195.07],
-                [2.44, -6.78, -226.77],
-                [-32.92, -6.47, -215.8],
-                [-85.34, -5.86, -199.95],
-                [-128.02, -2.21, -208.48],
-                [-140.21, -1.6, -160.93],
-                [-140.21, 2.06, -107.29],
-                [-138.99, 3.13, -53.64],
-                [-95.1, 2.98, -42.67],
-                [-69.49, 3.28, -81.69],
-                [-20.73, 2.82, -123.14],
-                [6.1, 2.82, -74.37],
-                [60.96, 3.28, -81.69],
-                [147.52, 4.8, -68.28],
-                [236.52, 6.94, -68.28],
-                [273.1, 9.07, -134.11],
-                [287.12, 9.07, -201.17],
-                [273.71, 6.94, -296.27],
-                [160.93, 14.02, -271.27],
-                [81.69, 10.6, -268.83],
-                [80.47, 10.9, -213.97],
-                [132.89, 7.55, -198.73],
-                [187.76, 3.59, -173.13],
-                [123.75, -0.99, -163.37],
-                [124.36, -7.08, -112.78],
-              ]
-            : [
-                [-147.1, 24.46, -247.35],
-                [-223.11, -30.38, -228.9],
-                [-209.7, -30.38, -232.56],
-                [-178.0, -30.38, -231.34],
-                [-164.29, -30.38, -163.07],
-                [-176.78, -27.96, -130.15],
-                [-176.78, -27.96, -98.45],
-                [-65.3, -127.13, -2.82],
-                [-72.54, -127.78, -3.05],
-                [-82.3, -107.62, 4.88],
-                [-99.97, -124.87, 4.19],
-                [-125.73, -94.87, 25.68],
-                [-152.4, -80.8, 16.23],
-                [-146.61, -100.18, 16.23],
-                [-190.2, -98.66, -9.98],
-                [-275.54, -172.19, 93.27],
-                [-259.69, -158.78, 105.54],
-                [-81.07, -241.68, 197.06],
-                [-67.06, -231.63, 217.02],
-                [-82.6, -246.96, 159.56],
-                [-49.99, -248.85, 188.67],
-                [-8.23, -248.85, 165.2],
-                [47.74, 77.95, 26.42],
-                [58.71, 79.9, -7.72],
-                [98.66, 99.1, 19.11],
-                [171.49, 99.1, 13.58],
-                [189.17, 105.5, -32.1],
-              ];
+        const forwardDests = [
+          [0.0, -5.25, -43.89],
+          [14.63, -5.25, -58.52],
+          [36.88, -4.95, -69.34],
+          [34.75, -4.8, -96.93],
+          [26.78, -7.24, -130.45],
+          [48.77, -6.78, -160.93],
+          [19.51, -6.47, -195.07],
+          [2.44, -6.78, -226.77],
+          [-32.92, -6.47, -215.8],
+          [-85.34, -5.86, -199.95],
+          [-128.02, -2.21, -208.48],
+          [-140.21, -1.6, -160.93],
+          [-140.21, 2.06, -107.29],
+          [-138.99, 3.13, -53.64],
+          [-95.1, 2.98, -42.67],
+          [-69.49, 3.28, -81.69],
+          [-20.73, 2.82, -123.14],
+          [6.1, 2.82, -74.37],
+          [60.96, 3.28, -81.69],
+          [147.52, 4.8, -68.28],
+          [236.52, 6.94, -68.28],
+          [273.1, 9.07, -134.11],
+          [287.12, 9.07, -201.17],
+          [273.71, 6.94, -296.27],
+          [160.93, 14.02, -271.27],
+          [81.69, 10.6, -268.83],
+          [80.47, 10.9, -213.97],
+          [132.89, 7.55, -198.73],
+          [187.76, 3.59, -173.13],
+          [123.75, -0.99, -163.37],
+          [124.36, -7.08, -112.78],
+        ];
         const tpZones = rawZones
           .filter((z) => (z.kind === "TELEPORT" || z.kind === "RESPAWN") && !z.finish && z.destination)
           .map((z) => ({
@@ -1257,9 +1249,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
             match = tpZones.find((c) => Math.hypot(c.dest.x - tv.x, c.dest.z - tv.z) < 2.2 && Math.abs(c.dest.y - tv.y) < 3.5);
           }
           const dest = match ? match.dest.clone() : tv.clone();
-          if (id === "bhop_fury_2" && Math.hypot(dest.x - -65.3, dest.z - -2.82) < 1.2) {
-            dest.y = -127.13;
-          }
           const below = w.physics?.raycast(dest.clone().add(new T.Vector3(0, 0.5, 0)), new T.Vector3(0, -1, 0), 8);
           const flY = below ? below.point.y : dest.y - 0.1;
           const num = stages.length + 1;
@@ -1492,7 +1481,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
     }
 
     // Helper for oversized fail-pit RESPAWN AABBs that bury elevated bhop pads / bridges inside
-    // [minY, maxY] on fallback maps (bhop_crash_egypt, bhop_fury_2): samples the volume downward
+    // [minY, maxY] on bhop_crash_egypt: samples the volume downward
     // and caps tp.maxY just below any elevated solid walkable surface standing inside the pit.
     const clampInflatedPitPockets = (teleports, extraOptions = {}) => {
       if (!w.physics?.triangleCollider) return;
@@ -1624,94 +1613,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
           label: "",
         });
       }
-    }
-
-    if (id === "bhop_fury_2") {
-      const twinSpawns = [];
-      w.csTeleports = w.csTeleports.filter((tp) => {
-        // Lower floating dest.y in old S22 (-125.19 -> -127.13) & side room S15 (20.90 -> 20.27) for headroom
-        if (Math.hypot(tp.dest.x - -65.3, tp.dest.z - -2.82) < 1.2 && tp.dest.y > -126.5) {
-          tp.dest = new T.Vector3(tp.dest.x, -127.13, tp.dest.z);
-        }
-        if (Math.hypot(tp.dest.x - -154.76, tp.dest.z - -234.85) < 1.2 && tp.dest.y > 20.4) {
-          tp.dest = new T.Vector3(tp.dest.x, 20.27, tp.dest.z);
-        }
-        if (tp.isRespawnZone) {
-          tp.isStageGate = false;
-          tp.isRespawn = true;
-        } else if (!tp.isFinish && tp.stageIndex < 0) {
-          // Side training rooms (LJ lanes S1..S7, under-spawn S15, post-END hub S36) teleport without gate fanfare
-          tp.isStageGate = false;
-        }
-        // Separate upper Stage 20 (old S28, Y=-231.63) & lower Stage 21 (old S16, Y=-246.96) stacked rooms (X:-88..-56, Z:124..225)
-        if (tp.isRespawnZone && tp.minX >= -65.5 && tp.maxX <= -58.2 && tp.minZ >= 138.4 && tp.maxZ <= 139.6 && tp.maxY - tp.minY > 7.5) {
-          // Strip full-height swept laser barriers in the center of the S28/S16 corridor (Z=138.6..139.4)
-          return false;
-        }
-        if (tp.isRespawnZone && tp.stageIndex === 20 && tp.minX >= -88.0 && tp.maxX <= -56.0 && tp.minZ >= 124.0 && tp.maxZ <= 225.0) {
-          tp.minStageIndex = 20;
-        }
-        if (tp.isRespawnZone && tp.stageIndex === 19 && tp.minX >= -88.0 && tp.maxX <= -56.0 && tp.minZ >= 124.0 && tp.maxZ <= 225.0) {
-          tp.maxStageIndex = 19;
-          if (tp.minY <= -248.0 && tp.maxY >= -250.2) {
-            tp.minY = Math.min(tp.minY, -252.0);
-            tp.maxY = Math.min(tp.maxY, -250.6);
-            if (w.csStages[20]) {
-              twinSpawns.push({
-                ...tp,
-                dest: w.csStages[20].dest.clone(),
-                yaw: w.csStages[20].yaw,
-                stageIndex: 20,
-                label: w.csStages[20].name,
-                minStageIndex: 20,
-                maxStageIndex: null,
-              });
-            }
-          }
-        }
-        // Protect END trigger ([196.79..201.05, 102.97..106.62, -51.30..-47.03]) from nearby RESPAWN overlaps
-        if (
-          tp.isRespawnZone &&
-          tp.maxX >= 196.6 && tp.minX <= 201.2 &&
-          tp.maxZ >= -51.5 && tp.minZ <= -46.8 &&
-          tp.maxY >= 102.6 && tp.minY <= 106.8
-        ) {
-          if (tp.minY >= 102.4) return false;
-          tp.maxY = Math.min(tp.maxY, 102.35);
-        }
-        return true;
-      });
-      if (twinSpawns.length) w.csTeleports.push(...twinSpawns);
-      // Explicit clamp for S34 final 5 circular ring collars (X:196..220, Y:104..112.5, Z:-53..-31)
-      if (w.physics?.triangleCollider) {
-        const down = new T.Vector3(0, -1, 0);
-        const o = new T.Vector3();
-        for (const tp of w.csTeleports) {
-          if (
-            tp.isRespawnZone &&
-            tp.minX >= 196.0 && tp.maxX <= 220.0 &&
-            tp.minZ >= -53.0 && tp.maxZ <= -31.0 &&
-            tp.minY >= 103.5 && tp.maxY <= 112.8
-          ) {
-            let lowTop = Infinity;
-            for (let ix = 0; ix < 4; ix++) {
-              const x = tp.minX + ((tp.maxX - tp.minX) * (ix + 0.5)) / 4;
-              for (let iz = 0; iz < 4; iz++) {
-                const z = tp.minZ + ((tp.maxZ - tp.minZ) * (iz + 0.5)) / 4;
-                o.set(x, tp.maxY + 0.1, z);
-                const h = w.physics.raycast(o, down, tp.maxY - tp.minY + 1.5);
-                if (h && h.normal.y > 0.65 && h.point.y >= tp.minY && h.point.y <= tp.maxY + 0.08) {
-                  if (h.point.y < lowTop) lowTop = h.point.y;
-                }
-              }
-            }
-            if (lowTop < Infinity) {
-              tp.maxY = Math.min(tp.maxY, Math.max(103.5, lowTop - 0.35));
-            }
-          }
-        }
-      }
-      clampInflatedPitPockets(w.csTeleports);
     }
 
     // surf_rookie Stage 11 vertical drop shaft (X:-165.81..-142.04, Z:-21.79..1.98) has 5 alternating
@@ -2283,41 +2184,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
         p.lookDir = sp.lookDir;
         p.upArrows = sp.upArrows;
         renderBoostPortal(p);
-      }
-    } else if (id === "bhop_fury_2") {
-      // Cap continuous upward catapults (PUSH 2 @ S31 shaft & PUSH 3 @ S17 corridor) via ceiling-safe
-      // minVel so players never slam into the -87.78 / 103.27 ceilings while easily clearing the jumps.
-      if (w.csPushes[2]) {
-        const p2 = w.csPushes[2];
-        p2.minX -= 0.45;
-        p2.maxX += 0.45;
-        p2.minZ -= 0.45;
-        p2.maxZ += 0.45;
-        p2.push.set(0, 0, 0);
-        p2.minVel = new T.Vector3(0, 14.5, 8.0);
-        p2.ringPos = [(p2.minX + p2.maxX) * 0.5, p2.minY + 0.12, (p2.minZ + p2.maxZ) * 0.5];
-        p2.ringRadius = 1.1;
-        p2.ringColor = 0x3bf5ff;
-        p2.accentColor = 0xff77e9;
-        p2.lookDir = [0, 0.85, 0.52];
-        p2.upArrows = false;
-        renderBoostPortal(p2);
-      }
-      if (w.csPushes[3]) {
-        const p3 = w.csPushes[3];
-        p3.minX -= 0.4;
-        p3.maxX += 0.4;
-        p3.minZ -= 0.4;
-        p3.maxZ += 0.4;
-        p3.push.set(0, 0, 0);
-        p3.minVel = new T.Vector3(-10.0, 13.5, 0);
-        p3.ringPos = [(p3.minX + p3.maxX) * 0.5, -96.2, (p3.minZ + p3.maxZ) * 0.5];
-        p3.ringRadius = 1.3;
-        p3.ringColor = 0x3bf5ff;
-        p3.accentColor = 0xff77e9;
-        p3.lookDir = [-0.6, 0.8, 0];
-        p3.upArrows = false;
-        renderBoostPortal(p3);
       }
     }
 

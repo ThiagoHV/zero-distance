@@ -228,8 +228,11 @@ export class MatchManager {
               }
               if (inside) {
                 this.lastTeleportAt = this.time;
-                resetPlayerTo(tp.dest, tp.yaw);
-                if (tp.stageIndex >= 0) {
+                const curStageObj = tp.respawnToCurrentStage ? g.world.csStages?.[this.currentStage] : null;
+                const tpDest = curStageObj?.dest || tp.dest;
+                const tpYaw = curStageObj?.yaw ?? tp.yaw;
+                resetPlayerTo(tpDest, tpYaw);
+                if (!tp.respawnToCurrentStage && tp.stageIndex >= 0) {
                   if (this.currentStage !== tp.stageIndex) this.miniCheckpoint = null;
                   this.currentStage = tp.stageIndex;
                 }

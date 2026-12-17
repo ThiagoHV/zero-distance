@@ -527,6 +527,19 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         !world.csTeleports.some((tp) => tp.isRespawnZone && 124.36 >= tp.minX && 124.36 <= tp.maxX && -7.8 >= tp.minY && -7.8 <= tp.maxY && -112.78 >= tp.minZ && -112.78 <= tp.maxZ),
         "bhop_crash_egypt S30 spawn must not be swallowed by S29 pit",
       );
+      assert.ok(!world.surfaces[34]?.visible, "bhop_crash_egypt striped gate2 walls must be hidden");
+      const gatePass = world.physics.raycast(new Vector3(-69.5, 2.0, -104.0), new Vector3(0, 0, 1), 4.0);
+      assert.ok(!gatePass, "bhop_crash_egypt gate2 must not block passage");
+      const redScarabHit = world.physics.raycast(new Vector3(259.9, 8.4, -254.4), new Vector3(0, -1, 0), 1.5);
+      assert.ok(!redScarabHit, "bhop_crash_egypt red scarabs (plat4) must be non-solid fake tiles");
+      const lotusHit = world.physics.raycast(new Vector3(-77.42, 3.0, -50.60), new Vector3(0, -1, 0), 2.0);
+      assert.ok(lotusHit && Math.abs(lotusHit.point.y - 2.13) < 0.08, "bhop_crash_egypt converted lotus pad must be solid at Y=2.13");
+      const f15Hit = world.physics.raycast(new Vector3(280.7, 5.0, -91.1), new Vector3(0, -1, 0), 2.5);
+      assert.ok(f15Hit && f15Hit.point.y < 3.8, "bhop_crash_egypt Foto 15 iron blockers must be removed");
+      const pillarHit = world.physics.raycast(new Vector3(-119.5, 8.8, -44.5), new Vector3(1, 0, 0), 2.0);
+      assert.ok(pillarHit, "bhop_crash_egypt ceiling pillars must extend up to ceiling height");
+      assert.ok(world.surfaces[113]?.material?.color?.r < 0.05 && !world.surfaces[113]?.material?.map, "bhop_crash_egypt black pit floor must use pure dark material without grey grid");
+      assert.ok(world.csTeleports.some((tp) => tp.respawnToCurrentStage && tp.isRespawn), "bhop_crash_egypt pits and water pools must attach deadly respawn triggers");
     } else if (id === "bhop_fury_2") {
       assert.equal(world.csStages.length, 28);
       assert.ok(world.csStages.slice(1).every((st) => !!st.box), "bhop_fury_2 stages 2..28 must have arrival boxes");

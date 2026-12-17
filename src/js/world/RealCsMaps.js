@@ -176,6 +176,20 @@ export function attachRealCsMap(w, id, preloaded = null) {
     mapGroup.name = `real_cs_${id}`;
     const collisionGeos = [];
     const fallbackTex = getFallbackGridTex();
+    const egyptDeathCells = [];
+    const hasDoc = typeof document !== "undefined";
+    const egyptSandTex =
+      id === "bhop_crash_egypt" && hasDoc
+        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_sand1.png")}`, { repeat: true, srgb: true })
+        : null;
+    const egyptLotusTex =
+      id === "bhop_crash_egypt" && hasDoc
+        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_bhop3.png")}`, { repeat: false, srgb: true })
+        : null;
+    const egyptWallTex =
+      id === "bhop_crash_egypt" && hasDoc
+        ? loadCsTexture(`${ASSET_BASE}${id}/textures/${encodeURIComponent("crash bandicoot 3_egypt_wall1.png")}`, { repeat: true, srgb: true })
+        : null;
 
     for (let si = 0; si < json.surfaces.length; si++) {
       const surf = json.surfaces[si];
@@ -387,6 +401,59 @@ export function attachRealCsMap(w, id, preloaded = null) {
           activeIndexCount = kept.length;
         }
       }
+      if (id === "bhop_crash_egypt" && String(surf.material || "").toLowerCase().includes("snow/box3")) {
+        // Strip iron blocker crates (Fotos 11 & 15) and standalone iron blocks replaced by octagonal lotus pads (Fotos 6, 9, 10, 14)
+        const ironPadCenters = [
+          [-95.10, -42.67],
+          [-77.42, -50.60],
+          [-20.73, -123.14],
+          [6.10, -74.37],
+          [147.52, -68.28],
+        ];
+        const kept = [];
+        for (let i = 0; i + 2 < activeIndexCount; i += 3) {
+          const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+          const cx = (positions[a] + positions[b] + positions[c]) / 3;
+          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          const isFoto11 = cx >= -6.9 && cx <= -2.9 && cz >= -83.8 && cz <= -79.7;
+          const isFoto15 = cx >= 278.0 && cx <= 285.2 && cz >= -92.2 && cz <= -90.0;
+          const isConvertedLotus = ironPadCenters.some(([lx, lz]) => Math.abs(cx - lx) <= 1.2 && Math.abs(cz - lz) <= 1.2);
+          if (isFoto11 || isFoto15 || isConvertedLotus) continue;
+          kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        }
+        if (kept.length !== activeIndexCount) {
+          indices.set(kept);
+          activeIndexCount = kept.length;
+        }
+      }
+      if (id === "bhop_crash_egypt") {
+        const mn = String(surf.material || "").toLowerCase();
+        const isBlackPit = mn.includes("cs_italy/black");
+        const isWaterPit = mn.includes("wateranalog/watertexture");
+        if (isBlackPit || isWaterPit) {
+          for (let i = 0; i + 2 < activeIndexCount; i += 3) {
+            const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+            const ax = positions[a], ay = positions[a + 1], az = positions[a + 2];
+            const bx = positions[b], by = positions[b + 1], bz = positions[b + 2];
+            const cx = positions[c], cy = positions[c + 1], cz = positions[c + 2];
+            const ux = bx - ax, uy = by - ay, uz = bz - az;
+            const vx = cx - ax, vy = cy - ay, vz = cz - az;
+            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            const len = Math.hypot(nx, ny, nz);
+            if (len < 1e-6 || ny / len < 0.85) continue;
+            const avgY = (ay + by + cy) / 3;
+            if (isBlackPit && avgY > 11.5) continue;
+            egyptDeathCells.push({
+              minX: Math.min(ax, bx, cx),
+              maxX: Math.max(ax, bx, cx),
+              minZ: Math.min(az, bz, cz),
+              maxZ: Math.max(az, bz, cz),
+              y: avgY,
+              isWater: isWaterPit,
+            });
+          }
+        }
+      }
 
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.BufferAttribute(positions, 3));
@@ -434,6 +501,24 @@ export function attachRealCsMap(w, id, preloaded = null) {
         matOpts.emissive = baseColor.clone().multiplyScalar(0.18);
         if (diffMap) matOpts.emissiveMap = diffMap;
       }
+      if (id === "bhop_crash_egypt" && !hasTex) {
+        if (matName.includes("cs_italy/black") || matName.includes("overlays/black_gradient")) {
+          matOpts.map = null;
+          matOpts.color = new T.Color(0x040406);
+          matOpts.emissive = new T.Color(0x000000);
+          matOpts.emissiveMap = null;
+        } else if (matName.includes("wateranalog/watertexture")) {
+          matOpts.map = null;
+          matOpts.color = new T.Color(0x050508);
+          matOpts.emissive = new T.Color(0x000000);
+          matOpts.emissiveMap = null;
+        } else if (matName.includes("cs_havana/white") && egyptSandTex) {
+          matOpts.map = egyptSandTex;
+          matOpts.color = new T.Color(0xffffff);
+          matOpts.emissive = new T.Color(0x282218);
+          matOpts.emissiveMap = egyptSandTex;
+        }
+      }
       const isGrateSurf =
         matName.includes("metalgrate013b") || matName.includes("nuke_metalgrate_01");
       if (surf.translucent) {
@@ -450,6 +535,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
       const mat = new T.MeshLambertMaterial(matOpts);
       const mesh = new T.Mesh(geo, mat);
+      if (id === "bhop_crash_egypt" && matName.includes("egypt/gate2") && surf.role === "FLOOR") {
+        // Open the 4 striped Egypt gates (Foto 7) so pathways are never blocked
+        mesh.visible = false;
+      }
       mesh.frustumCulled = true;
       mapGroup.add(mesh);
       w.surfaces.push(mesh);
@@ -464,6 +553,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
         matName.includes("binocoverlay") ||
         matName.includes("trigger") ||
         matName.includes("clip") ||
+        (id === "bhop_crash_egypt" && (matName.includes("egypt/plat4") || (matName.includes("egypt/gate2") && surf.role === "FLOOR"))) ||
         (surf.translucent && !matName.includes("glass"));
       if (!isNonSolid) {
         const isRampSurf = surf.role === "RAMP";
@@ -747,6 +837,67 @@ export function attachRealCsMap(w, id, preloaded = null) {
         posOnly.setAttribute("position", ringCol.getAttribute("position").clone());
         ringCol.dispose();
         collisionGeos.push(posOnly);
+      }
+    }
+
+    if (id === "bhop_crash_egypt") {
+      // 1) Replace the 5 standalone iron cubes (Fotos 6, 9, 10, 14) with octagonal lotus bhop pads matching egypt_bhop3
+      const lotusSideMat = new T.MeshLambertMaterial({ color: 0x2a6646, emissive: 0x0a1c12 });
+      const lotusTopMat = new T.MeshLambertMaterial({
+        color: 0xffffff,
+        map: egyptLotusTex || null,
+        emissive: egyptLotusTex ? new T.Color(0x282828) : new T.Color(0x5a1822),
+        emissiveMap: egyptLotusTex || null,
+      });
+      const lotusMats = [lotusSideMat, lotusTopMat, lotusSideMat];
+      const ironToLotus = [
+        [-95.10, 2.13, -42.67],
+        [-77.42, 2.13, -50.60],
+        [-20.73, 2.13, -123.14],
+        [6.10, 2.13, -74.37],
+        [147.52, 3.96, -68.28],
+      ];
+      for (const [lx, topY, lz] of ironToLotus) {
+        const padH = 0.48;
+        const padGeo = new T.CylinderGeometry(1.06, 1.06, padH, 8);
+        const padMesh = new T.Mesh(padGeo, lotusMats);
+        padMesh.position.set(lx, topY - padH * 0.5, lz);
+        mapGroup.add(padMesh);
+        w.surfaces.push(padMesh);
+
+        const colGeo = new T.CylinderGeometry(1.06, 1.06, padH, 8).toNonIndexed();
+        colGeo.translate(lx, topY - padH * 0.5, lz);
+        const posOnly = new T.BufferGeometry();
+        posOnly.setAttribute("position", colGeo.getAttribute("position").clone());
+        colGeo.dispose();
+        collisionGeos.push(posOnly);
+      }
+
+      // 2) Extend the sarcophagus / red altar pillars (Fotos 3, 5, 8, 12, 13) cleanly up to the ceiling as full barriers
+      const pillarMat = new T.MeshLambertMaterial({
+        color: egyptWallTex ? new T.Color(0xffffff) : new T.Color(0xd2be9a),
+        map: egyptWallTex || null,
+        emissive: egyptWallTex ? new T.Color(0x241f18) : new T.Color(0x1f1912),
+        emissiveMap: egyptWallTex || null,
+      });
+      const ceilingPillars = [
+        [-29.6, -23.8, -8.55, -1.22, -226.4, -220.2],
+        [-76.81, -74.37, -7.32, 0.0, -201.17, -196.29],
+        [-120.70, -118.26, 1.80, 9.14, -46.33, -42.67],
+        [-39.01, -36.58, 1.80, 9.14, -128.02, -123.14],
+        [92.4, 96.4, 0.0, 7.32, -80.5, -76.5],
+        [94.6, 98.6, 0.0, 7.32, -72.5, -68.5],
+        [132.89, 135.33, 1.80, 9.14, -69.49, -64.62],
+        [276.76, 281.94, 3.60, 10.97, -106.38, -100.89],
+      ];
+      for (const [x0, x1, y0, y1, z0, z1] of ceilingPillars) {
+        const bx = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1);
+        const bm = new T.Mesh(bx, pillarMat);
+        mapGroup.add(bm);
+        w.surfaces.push(bm);
+        const bc = new T.BufferGeometry();
+        bc.setAttribute("position", bx.getAttribute("position").clone());
+        collisionGeos.push(bc);
       }
     }
 
@@ -1291,6 +1442,60 @@ export function attachRealCsMap(w, id, preloaded = null) {
         return true;
       });
       clampInflatedPitPockets(w.csTeleports);
+      // Merge black pit bottoms (cs_italy/black) & abyssal water floors (wateranalog/watertexture) into
+      // deadly stage-preserving RESPAWN triggers so falling anywhere into holes (Foto 1) or pools kills cleanly.
+      const pitGroups = [];
+      for (const cell of egyptDeathCells) {
+        const g = pitGroups.find(
+          (p) =>
+            p.isWater === cell.isWater &&
+            Math.abs(p.y - cell.y) < 0.08 &&
+            cell.minX <= p.maxX + 0.35 &&
+            cell.maxX >= p.minX - 0.35 &&
+            cell.minZ <= p.maxZ + 0.35 &&
+            cell.maxZ >= p.minZ - 0.35,
+        );
+        if (g) {
+          g.minX = Math.min(g.minX, cell.minX);
+          g.maxX = Math.max(g.maxX, cell.maxX);
+          g.minZ = Math.min(g.minZ, cell.minZ);
+          g.maxZ = Math.max(g.maxZ, cell.maxZ);
+        } else {
+          pitGroups.push({ ...cell });
+        }
+      }
+      for (const pg of pitGroups) {
+        const minY = pg.isWater ? pg.y - 3.5 : pg.y - 1.5;
+        const maxY = pg.isWater ? pg.y + 0.45 : pg.y + 0.55;
+        const touchesSpawn = w.csStages.some(
+          (st) =>
+            st.dest.x >= pg.minX - 0.6 &&
+            st.dest.x <= pg.maxX + 0.6 &&
+            st.dest.z >= pg.minZ - 0.6 &&
+            st.dest.z <= pg.maxZ + 0.6 &&
+            st.dest.y >= minY - 0.5 &&
+            st.dest.y <= maxY + 0.5,
+        );
+        if (touchesSpawn) continue;
+        w.csTeleports.push({
+          minX: pg.minX - 0.1,
+          maxX: pg.maxX + 0.1,
+          minY,
+          maxY,
+          minZ: pg.minZ - 0.1,
+          maxZ: pg.maxZ + 0.1,
+          dest: spawnVec.clone(),
+          yaw: spawnYaw,
+          inflated: false,
+          isRespawnZone: true,
+          isRespawn: true,
+          isStageGate: false,
+          isFinish: false,
+          respawnToCurrentStage: true,
+          stageIndex: -1,
+          label: "",
+        });
+      }
     }
 
     if (id === "bhop_fury_2") {

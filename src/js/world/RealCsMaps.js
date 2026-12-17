@@ -464,26 +464,59 @@ export function attachRealCsMap(w, id, preloaded = null) {
             emissiveMap: rookieTrimTex || null,
           })
         : null;
+    const rookieGlassMat =
+      id === "surf_rookie"
+        ? new T.MeshLambertMaterial({
+            color: new T.Color(0xc8ecff),
+            map: fallbackTex || null,
+            emissive: new T.Color(0x244a5e),
+            emissiveMap: fallbackTex || null,
+            transparent: true,
+            opacity: 0.30,
+            depthWrite: false,
+          })
+        : null;
 
     if (id === "surf_rookie") {
       // Stage 18 final ramp center divider wall:
-      // Segment 1 (X=-117.63..-106.7, Y=42.70..59.5) sits inside the ramp base (no wall sticking out below)
-      // and rises into the angled ceiling slab.
-      // Segment 2a (X=-106.7..-92.68, Y=42.70..67.06) also stops cleanly at the ramp base.
-      // Segment 2b (X=-92.68..-79.55, Y=34.75..67.06) drops to the floor after the ramp ends, with matching pink trim.
+      // Full solid collision (divSeg1 + divSeg2a + divSeg2b), paired with a sleek translucent
+      // glass fin on Seg1 (X=-117.63..-106.7) and a framed recessed-glass window on Seg2 (X=-106.7..-79.55).
       const divSeg1 = makeWorldBoxGeo(-117.63, -106.7, 42.70, 59.5, -251.38, -250.88);
       const divSeg2a = makeWorldBoxGeo(-106.7, -92.68, 42.70, 67.06, -251.38, -250.88);
       const divSeg2b = makeWorldBoxGeo(-92.68, -79.55, 34.75, 67.06, -251.38, -250.88);
-      const divBodyGeo = mergeGeometries([divSeg1, divSeg2a, divSeg2b], false);
+      const divColGeo = mergeGeometries([divSeg1, divSeg2a, divSeg2b], false);
       divSeg1.dispose();
       divSeg2a.dispose();
       divSeg2b.dispose();
+
+      // Solid frame parts for Seg2 (posts, ramp/floor sills, top header)
+      const divFrameParts = [
+        makeWorldBoxGeo(-106.7, -105.5, 42.70, 65.84, -251.38, -250.88).toNonIndexed(),
+        makeWorldBoxGeo(-80.4, -79.55, 34.75, 65.84, -251.38, -250.88).toNonIndexed(),
+        makeWorldBoxGeo(-105.5, -92.68, 42.70, 47.20, -251.38, -250.88).toNonIndexed(),
+        makeWorldBoxGeo(-92.68, -80.4, 34.75, 38.40, -251.38, -250.88).toNonIndexed(),
+        makeWorldBoxGeo(-106.7, -79.55, 65.84, 67.06, -251.38, -250.88).toNonIndexed(),
+      ];
+      const divBodyGeo = mergeGeometries(divFrameParts, false);
+      divFrameParts.forEach((g) => g.dispose());
       const divMesh = new T.Mesh(divBodyGeo, rookieWallMat);
       const divTrim = new T.Mesh(makeWorldBoxGeo(-106.7, -79.55, 67.06, 68.28, -251.38, -250.88, 1 / 0.61), rookieTrimMat);
       divMesh.add(divTrim);
+
+      // Translucent glass fin (Seg1) + recessed glass windows (Seg2)
+      const divGlassParts = [
+        makeWorldBoxGeo(-117.63, -106.7, 42.70, 59.5, -251.24, -251.02).toNonIndexed(),
+        makeWorldBoxGeo(-105.5, -92.68, 47.20, 65.84, -251.22, -251.04).toNonIndexed(),
+        makeWorldBoxGeo(-92.68, -80.4, 38.40, 65.84, -251.22, -251.04).toNonIndexed(),
+      ];
+      const divGlassGeo = mergeGeometries(divGlassParts, false);
+      divGlassParts.forEach((g) => g.dispose());
+      divMesh.add(new T.Mesh(divGlassGeo, rookieGlassMat));
+
       mapGroup.add(divMesh);
       w.surfaces.push(divMesh);
-      const divCol = divBodyGeo.toNonIndexed();
+      const divCol = divColGeo.toNonIndexed();
+      divColGeo.dispose();
       const divColPos = new T.BufferGeometry();
       divColPos.setAttribute("position", divCol.getAttribute("position").clone());
       divCol.dispose();
@@ -1121,11 +1154,29 @@ export function attachRealCsMap(w, id, preloaded = null) {
       // Stage 18 final ramp (X=-106..-92.7, crest Z=-251.13) -> center divider separates left/right lanes.
       // Only ONE randomly selected side gets the boost portal; the wrong side is sealed by a solid blocker wall
       // (a dead-end room with no exit) and boost triggers sit >=0.47m away from the divider so they never leak through!
-      const addBlockerWall = (minX, maxX, minY, maxY, minZ, maxZ, trimTop = maxY + 1.22) => {
+      const addBlockerWall = (minX, maxX, minY, maxY, minZ, maxZ, trimTop = maxY + 1.22, { glassOnly = false } = {}) => {
         const box = { minX, maxX, minY, maxY: trimTop, minZ, maxZ, enabled: false };
         w.physics.dynamicBoxes.push(box);
-        const bodyGeo = makeWorldBoxGeo(minX, maxX, minY, maxY, minZ, maxZ);
-        const mesh = new T.Mesh(bodyGeo, rookieWallMat);
+        let mesh;
+        if (glassOnly) {
+          const glassGeo = makeWorldBoxGeo(minX + 0.2, maxX - 0.2, minY, maxY, minZ, maxZ);
+          mesh = new T.Mesh(glassGeo, rookieGlassMat);
+        } else {
+          const bW = 1.22; // 1 grid tile border
+          const sillTop = minY + 3.66; // 3 grid tiles solid base
+          const headBot = maxY - bW;
+          const frameParts = [
+            makeWorldBoxGeo(minX, maxX, minY, sillTop, minZ, maxZ).toNonIndexed(),
+            makeWorldBoxGeo(minX, maxX, headBot, maxY, minZ, maxZ).toNonIndexed(),
+            makeWorldBoxGeo(minX, maxX, sillTop, headBot, minZ, minZ + bW).toNonIndexed(),
+            makeWorldBoxGeo(minX, maxX, sillTop, headBot, maxZ - bW, maxZ).toNonIndexed(),
+          ];
+          const frameGeo = mergeGeometries(frameParts, false);
+          frameParts.forEach((g) => g.dispose());
+          mesh = new T.Mesh(frameGeo, rookieWallMat);
+          const glassGeo = makeWorldBoxGeo(minX + 0.28, maxX - 0.28, sillTop, headBot, minZ + bW, maxZ - bW);
+          mesh.add(new T.Mesh(glassGeo, rookieGlassMat));
+        }
         const trim = new T.Mesh(makeWorldBoxGeo(minX, maxX, maxY, trimTop, minZ, maxZ, 1 / 0.61), rookieTrimMat);
         mesh.add(trim);
         mesh.visible = false;
@@ -1143,11 +1194,11 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
       s18Left.blockers = [
-        // Wrong-side dead-end wall (seals the right lane completely)
-        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96, 68.28),
-        // Wall 1: leaves only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
+        // Wrong-side dead-end wall (pure translucent glass barrier sealing the right lane)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -238.96, 68.28, { glassOnly: true }),
+        // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR LEFT (-263.35..-259.15)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -259.15, -251.13, 68.28),
-        // Wall 2 (before elevated finish): leaves a 6.0m gap on the FAR RIGHT (-245.0..-238.96)
+        // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR RIGHT (-245.0..-238.96)
         addBlockerWall(-56.0, -54.5, 34.75, 75.06, -263.35, -245.0, 76.28),
       ];
       const s18Right = addBoostPortal({
@@ -1161,11 +1212,11 @@ export function attachRealCsMap(w, id, preloaded = null) {
         accentColor: 0xdfff77,
       });
       s18Right.blockers = [
-        // Wrong-side dead-end wall (seals the left lane completely)
-        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13, 68.28),
-        // Wall 1: leaves only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
+        // Wrong-side dead-end wall (pure translucent glass barrier sealing the left lane)
+        addBlockerWall(-80.4, -79.1, 34.75, 67.06, -263.35, -251.13, 68.28, { glassOnly: true }),
+        // Wall 1: framed glass window leaving only a narrow 4.2m gap on the FAR RIGHT (-243.16..-238.96)
         addBlockerWall(-80.4, -79.1, 34.75, 67.06, -251.13, -243.16, 68.28),
-        // Wall 2 (before elevated finish): leaves a 6.0m gap on the FAR LEFT (-263.35..-257.25)
+        // Wall 2 (before elevated finish): framed glass window leaving a 6.0m gap on the FAR LEFT (-263.35..-257.25)
         addBlockerWall(-56.0, -54.5, 34.75, 75.06, -257.25, -238.96, 76.28),
       ];
       w.csRandomGroups.push([s18Left, s18Right]);

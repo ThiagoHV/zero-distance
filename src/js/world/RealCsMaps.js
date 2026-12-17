@@ -319,12 +319,11 @@ export function attachRealCsMap(w, id, preloaded = null) {
             uvs[p2 + 1] -= 3.5;
           } else if (
             (si === 3 || si === 25) &&
-            x >= -23.52 &&
-            x <= -22.51 &&
             y >= 87.74 &&
             y <= 88.43 &&
             z >= -82.85 &&
-            z <= -80.05
+            z <= -80.05 &&
+            ((x >= -23.52 && x <= -22.51) || (x >= -13.77 && x <= -12.75))
           ) {
             positions[p3 + 2] = -82.905;
             if (si === 25) {
@@ -332,6 +331,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
             } else if (Math.abs(x + 23.47) < 0.05 && Math.abs(uvs[p2] - -65.75) < 0.1) {
               uvs[p2] -= 2.25;
             } else if (Math.abs(x + 22.56) < 0.05 && Math.abs(uvs[p2] - 65.75) < 0.1) {
+              uvs[p2] += 2.25;
+            } else if (Math.abs(x + 13.72) < 0.05 && Math.abs(uvs[p2] - -65.75) < 0.1) {
+              uvs[p2] -= 2.25;
+            } else if (Math.abs(x + 12.80) < 0.05 && Math.abs(uvs[p2] - 65.75) < 0.1) {
               uvs[p2] += 2.25;
             }
           }
@@ -421,23 +424,33 @@ export function attachRealCsMap(w, id, preloaded = null) {
           activeIndexCount = kept.length;
         }
       }
-      if (id === "bhop_badges" && (si === 3 || si === 8 || si === 19 || si === 24)) {
+      if (id === "bhop_badges" && (si === 3 || si === 8 || si === 19 || si === 24 || si === 25)) {
         // 1) Remove Stage 6 lower & upper small yellow cubes
         // 2) Remove the 2 upside-down ceiling pillars above Stage 6 Floor 2 (X:-146.3..-139.6, Y:6.1..17.1)
         // 3) Remove bottom caps of Stage 7's 3 elevated blocks now extended into floor pillars
+        // 4) Remove the lower 2 steps of the Stage 7 stepped wall (X>-17.68, Y:89.6..90.9, Z:-86.6..-85.6)
         const kept = [];
         for (let i = 0; i + 2 < activeIndexCount; i += 3) {
           const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
-          const cx = (positions[a] + positions[b] + positions[c]) / 3;
-          const cy = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
-          const cz = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+          const ax = positions[a], ay = positions[a + 1], az = positions[a + 2];
+          const bx = positions[b], by = positions[b + 1], bz = positions[b + 2];
+          const vx = positions[c], vy = positions[c + 1], vz = positions[c + 2];
+          const cx = (ax + bx + vx) / 3;
+          const cy = (ay + by + vy) / 3;
+          const cz = (az + bz + vz) / 3;
           const isS6Yellow1 = (si === 3 || si === 19) && cx >= -103.85 && cx <= -102.20 && cy >= 24.42 && cy <= 25.80 && cz >= -168.45 && cz <= -166.85;
           const isS6Yellow2 =
             ((si === 19 && cy >= -0.2 && cy <= 0.2) || (si === 3 && cy >= -1.15 && cy <= 0.1)) &&
             cx >= -195.3 && cx <= -193.6 && cz >= -177.6 && cz <= -176.0;
           const isS6CeilPillars = (si === 3 || si === 8) && cx >= -146.5 && cx <= -139.4 && cy >= 5.9 && cy <= 17.2 && cz >= -175.2 && cz <= -169.3;
           const isS7PillarBottom = (si === 8 || si === 24) && cx >= -28.1 && cx <= -24.3 && cy >= 91.95 && cy <= 92.15 && cz >= -81.8 && cz <= -70.6;
-          if (isS6Yellow1 || isS6Yellow2 || isS6CeilPillars || isS7PillarBottom) {
+          const isS7WallStepRemove =
+            cz >= -86.60 && cz <= -85.60 && (
+              (si === 25 && cy >= 90.15 && cy <= 90.90 && cx >= -17.75 && cx <= -10.80) ||
+              (si === 24 && cy >= 89.55 && cy <= 89.66 && cx >= -19.55 && cx <= -10.80 && Math.max(ax, bx, vx) > -17.65) ||
+              (si === 3 && cy >= 89.55 && cy <= 90.90 && Math.max(ax, bx, vx) > -17.65 && Math.min(ax, bx, vx) >= -19.60)
+            );
+          if (isS6Yellow1 || isS6Yellow2 || isS6CeilPillars || isS7PillarBottom || isS7WallStepRemove) {
             continue;
           }
           kept.push(indices[i], indices[i + 1], indices[i + 2]);
@@ -987,13 +1000,15 @@ export function attachRealCsMap(w, id, preloaded = null) {
     }
 
     if (id === "bhop_badges") {
-      // Stage 7 floor squares between the 3 extended pillars (using the same dev/reflectivity_70b pillar material)
+      // Stage 7 floor squares between the 3 extended pillars + lower cap closing Step 3 cleanly at X=-17.68
       const pillarMat = w.surfaces[3]?.material || new T.MeshLambertMaterial({ color: 0x9aa0a6 });
-      for (const [z0, z1] of [
-        [-75.29, -72.24],
-        [-80.16, -77.11],
-      ]) {
-        const sqGeo = makeWorldBoxGeo(-27.74, -24.69, 87.78, 87.82, z0, z1, 1 / 1.2192);
+      const badgeBoxes = [
+        [-27.74, -24.69, 87.78, 87.82, -75.29, -72.24],
+        [-27.74, -24.69, 87.78, 87.82, -80.16, -77.11],
+        [-19.51, -17.68, 89.61, 90.83, -86.56, -85.65],
+      ];
+      for (const [x0, x1, y0, y1, z0, z1] of badgeBoxes) {
+        const sqGeo = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1, 1 / 1.2192);
         const sqMesh = new T.Mesh(sqGeo, pillarMat);
         sqMesh.frustumCulled = true;
         mapGroup.add(sqMesh);

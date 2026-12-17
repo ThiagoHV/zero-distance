@@ -480,9 +480,16 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         assert.ok(sqHit && Math.abs(sqHit.point.y - 87.82) < 0.05, `bhop_badges Stage 7 floor square at Z=${sqz} must exist`);
       }
       assert.ok(
-        !world.physics.raycast(new Vector3(-23.0, 88.1, -80.8), new Vector3(0, -1, 0), 0.25),
-        "bhop_badges Stage 7 right curb arm must be shortened past Z=-82.9",
+        !world.physics.raycast(new Vector3(-23.0, 88.1, -80.8), new Vector3(0, -1, 0), 0.25) &&
+          !world.physics.raycast(new Vector3(-13.26, 88.1, -80.8), new Vector3(0, -1, 0), 0.25),
+        "bhop_badges Stage 7 both right curb arms must be shortened past Z=-82.9",
       );
+      assert.ok(
+        !world.physics.raycast(new Vector3(-13.5, 91.5, -86.1), new Vector3(0, -1, 0), 2.2),
+        "bhop_badges Stage 7 lower 2 stepped-wall tiers must be removed",
+      );
+      const s7Step3 = world.physics.raycast(new Vector3(-18.5, 92.2, -86.1), new Vector3(0, -1, 0), 1.5);
+      assert.ok(s7Step3 && Math.abs(s7Step3.point.y - 91.44) < 0.05, "bhop_badges Stage 7 Step 3 must remain solid at Y=91.44");
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

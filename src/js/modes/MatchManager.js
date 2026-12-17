@@ -202,6 +202,7 @@ export class MatchManager {
             for (let ti = 0; ti < g.world.csTeleports.length; ti++) {
               const tp = g.world.csTeleports[ti];
               if (tp.minStageIndex != null && this.currentStage < tp.minStageIndex) continue;
+              if (tp.maxStageIndex != null && this.currentStage > tp.maxStageIndex) continue;
               let inside = false;
               if (tp.inflated) {
                 const pad = tp.isRespawnZone ? 0.05 : 0;

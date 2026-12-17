@@ -42,7 +42,7 @@ export const REAL_CS_STAGE_COUNTS = Object.freeze({
   bhop_fury: 12,
   bhop_eazy_v2: 5,
   bhop_crash_egypt: 32,
-  bhop_fury_2: 37,
+  bhop_fury_2: 28,
   bhop_grove: 15,
 });
 
@@ -897,6 +897,108 @@ export function attachRealCsMap(w, id, preloaded = null) {
             yaw: match.yaw,
           });
         }
+      } else if (id === "bhop_crash_egypt" || id === "bhop_fury_2") {
+        // Ordered course checkpoints from START -> END so level selection, progress saving,
+        // and checkpoint arrival boxes follow the real map progression (and exclude side training rooms).
+        const forwardDests =
+          id === "bhop_crash_egypt"
+            ? [
+                [0.0, -5.25, -43.89],
+                [14.63, -5.25, -58.52],
+                [36.88, -4.95, -69.34],
+                [34.75, -4.8, -96.93],
+                [26.78, -7.24, -130.45],
+                [48.77, -6.78, -160.93],
+                [19.51, -6.47, -195.07],
+                [2.44, -6.78, -226.77],
+                [-32.92, -6.47, -215.8],
+                [-85.34, -5.86, -199.95],
+                [-128.02, -2.21, -208.48],
+                [-140.21, -1.6, -160.93],
+                [-140.21, 2.06, -107.29],
+                [-138.99, 3.13, -53.64],
+                [-95.1, 2.98, -42.67],
+                [-69.49, 3.28, -81.69],
+                [-20.73, 2.82, -123.14],
+                [6.1, 2.82, -74.37],
+                [60.96, 3.28, -81.69],
+                [147.52, 4.8, -68.28],
+                [236.52, 6.94, -68.28],
+                [273.1, 9.07, -134.11],
+                [287.12, 9.07, -201.17],
+                [273.71, 6.94, -296.27],
+                [160.93, 14.02, -271.27],
+                [81.69, 10.6, -268.83],
+                [80.47, 10.9, -213.97],
+                [132.89, 7.55, -198.73],
+                [187.76, 3.59, -173.13],
+                [123.75, -0.99, -163.37],
+                [124.36, -7.08, -112.78],
+              ]
+            : [
+                [-147.1, 24.46, -247.35],
+                [-223.11, -30.38, -228.9],
+                [-209.7, -30.38, -232.56],
+                [-178.0, -30.38, -231.34],
+                [-164.29, -30.38, -163.07],
+                [-176.78, -27.96, -130.15],
+                [-176.78, -27.96, -98.45],
+                [-65.3, -127.13, -2.82],
+                [-72.54, -127.78, -3.05],
+                [-82.3, -107.62, 4.88],
+                [-99.97, -124.87, 4.19],
+                [-125.73, -94.87, 25.68],
+                [-152.4, -80.8, 16.23],
+                [-146.61, -100.18, 16.23],
+                [-190.2, -98.66, -9.98],
+                [-275.54, -172.19, 93.27],
+                [-259.69, -158.78, 105.54],
+                [-81.07, -241.68, 197.06],
+                [-67.06, -231.63, 217.02],
+                [-82.6, -246.96, 159.56],
+                [-49.99, -248.85, 188.67],
+                [-8.23, -248.85, 165.2],
+                [47.74, 77.95, 26.42],
+                [58.71, 79.9, -7.72],
+                [98.66, 99.1, 19.11],
+                [171.49, 99.1, 13.58],
+                [189.17, 105.5, -32.1],
+              ];
+        const tpZones = rawZones
+          .filter((z) => (z.kind === "TELEPORT" || z.kind === "RESPAWN") && !z.finish && z.destination)
+          .map((z) => ({
+            kind: z.kind,
+            dest: verifyDest(toVec(z.destination, 0.08)),
+            yaw: yawRad(z.destination_yaw ?? json.spawn?.yaw ?? 0),
+          }));
+        for (const target of forwardDests) {
+          const tv = new T.Vector3(target[0], target[1], target[2]);
+          let match = tpZones.find((c) => c.kind === "TELEPORT" && Math.hypot(c.dest.x - tv.x, c.dest.z - tv.z) < 2.2 && Math.abs(c.dest.y - tv.y) < 3.5);
+          if (!match) {
+            match = tpZones.find((c) => Math.hypot(c.dest.x - tv.x, c.dest.z - tv.z) < 2.2 && Math.abs(c.dest.y - tv.y) < 3.5);
+          }
+          const dest = match ? match.dest.clone() : tv.clone();
+          if (id === "bhop_fury_2" && Math.hypot(dest.x - -65.3, dest.z - -2.82) < 1.2) {
+            dest.y = -127.13;
+          }
+          const below = w.physics?.raycast(dest.clone().add(new T.Vector3(0, 0.5, 0)), new T.Vector3(0, -1, 0), 8);
+          const flY = below ? below.point.y : dest.y - 0.1;
+          const num = stages.length + 1;
+          stages.push({
+            number: num,
+            name: `FASE ${num}`,
+            box: {
+              minX: dest.x - 2.0,
+              maxX: dest.x + 2.0,
+              minY: flY - 0.15,
+              maxY: Math.max(flY, dest.y) + 2.1,
+              minZ: dest.z - 2.0,
+              maxZ: dest.z + 2.0,
+            },
+            dest,
+            yaw: match ? match.yaw : spawnYaw,
+          });
+        }
       } else {
         const seenPts = [spawnVec.clone()];
         const candidates = [];
@@ -1099,6 +1201,186 @@ export function attachRealCsMap(w, id, preloaded = null) {
       });
     }
 
+    // bhop_grove: all 14 RESPAWN triggers reset back into their linear stage pit — never mark them
+    // as stage gates (which would play the stage-clear sound instead of respawn on a floor fall).
+    if (id === "bhop_grove") {
+      for (const tp of w.csTeleports) {
+        if (tp.isRespawnZone) {
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+        }
+      }
+    }
+
+    // Helper for oversized fail-pit RESPAWN AABBs that bury elevated bhop pads / bridges inside
+    // [minY, maxY] on fallback maps (bhop_crash_egypt, bhop_fury_2): samples the volume downward
+    // and caps tp.maxY just below any elevated solid walkable surface standing inside the pit.
+    const clampInflatedPitPockets = (teleports, extraOptions = {}) => {
+      if (!w.physics?.triangleCollider) return;
+      const down = new T.Vector3(0, -1, 0);
+      const origin = new T.Vector3();
+      const extraList = [];
+      for (const tp of teleports) {
+        if (!tp.isRespawnZone) continue;
+        const sx = tp.maxX - tp.minX;
+        const sy = tp.maxY - tp.minY;
+        const sz = tp.maxZ - tp.minZ;
+        if (sy < 0.85) continue;
+        // Skip small wall/doorway portals that merely teleport across rooms
+        const cx = (tp.minX + tp.maxX) * 0.5;
+        const cy = (tp.minY + tp.maxY) * 0.5;
+        const cz = (tp.minZ + tp.maxZ) * 0.5;
+        if (sx < 6 && sz < 6 && (Math.hypot(cx - tp.dest.x, cz - tp.dest.z) > 105 || Math.abs(cy - tp.dest.y) > 45)) {
+          continue;
+        }
+        if (extraOptions.skipTrigger && extraOptions.skipTrigger(tp)) continue;
+        const insetX = Math.min(0.1, sx * 0.15);
+        const insetZ = Math.min(0.1, sz * 0.15);
+        const x0 = tp.minX + insetX;
+        const x1 = tp.maxX - insetX;
+        const z0 = tp.minZ + insetZ;
+        const z1 = tp.maxZ - insetZ;
+        const nx = Math.max(3, Math.min(28, Math.ceil((x1 - x0) / 0.45) + 1));
+        const nz = Math.max(3, Math.min(28, Math.ceil((z1 - z0) / 0.45) + 1));
+        let minElevated = Infinity;
+        for (let ix = 0; ix < nx; ix++) {
+          const x = x0 + ((x1 - x0) * ix) / (nx - 1);
+          for (let iz = 0; iz < nz; iz++) {
+            const z = z0 + ((z1 - z0) * iz) / (nz - 1);
+            origin.set(x, tp.maxY + 0.05, z);
+            const h = w.physics.raycast(origin, down, sy + 0.3);
+            if (!h) continue;
+            if (h.normal.y <= 0.6) continue;
+            if (h.point.y > tp.minY + 0.85 && h.point.y <= tp.maxY + 0.05) {
+              if (h.point.y < minElevated) minElevated = h.point.y;
+            }
+          }
+        }
+        if (minElevated < Infinity) {
+          const cappedMax = Math.max(tp.minY + 0.25, minElevated - 0.16);
+          if (cappedMax < tp.maxY) tp.maxY = cappedMax;
+        }
+      }
+      return extraList;
+    };
+
+    if (id === "bhop_crash_egypt") {
+      w.csTeleports = w.csTeleports.filter((tp) => {
+        // Remove the invisible corridor seal (X:-4.9..4.9, Y:-5.5..1.2, Z:-29.3..-14.6) blocking FASE 1 exit
+        if (
+          !tp.inflated &&
+          tp.minX >= -5.3 && tp.maxX <= 5.3 &&
+          tp.minZ >= -29.8 && tp.maxZ <= -14.2 &&
+          tp.minY <= -4.5 && tp.maxY >= 0.8
+        ) {
+          return false;
+        }
+        // Clamp S29 pit trigger (X:68.3..124.3, Y:-14.02..-7.68, Z:-154.8..-88.4) so it doesn't swallow S30 spawn (-7.92)
+        if (
+          tp.isRespawnZone &&
+          tp.minX >= 67.5 && tp.maxX <= 125.0 &&
+          tp.minZ >= -155.5 && tp.maxZ <= -87.5 &&
+          tp.minY <= -13.0 && tp.maxY >= -8.5
+        ) {
+          tp.maxY = Math.min(tp.maxY, -8.8);
+        }
+        if (tp.isRespawnZone) {
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+        }
+        return true;
+      });
+      clampInflatedPitPockets(w.csTeleports);
+    }
+
+    if (id === "bhop_fury_2") {
+      const twinSpawns = [];
+      w.csTeleports = w.csTeleports.filter((tp) => {
+        // Lower floating dest.y in old S22 (-125.19 -> -127.13) & side room S15 (20.90 -> 20.27) for headroom
+        if (Math.hypot(tp.dest.x - -65.3, tp.dest.z - -2.82) < 1.2 && tp.dest.y > -126.5) {
+          tp.dest = new T.Vector3(tp.dest.x, -127.13, tp.dest.z);
+        }
+        if (Math.hypot(tp.dest.x - -154.76, tp.dest.z - -234.85) < 1.2 && tp.dest.y > 20.4) {
+          tp.dest = new T.Vector3(tp.dest.x, 20.27, tp.dest.z);
+        }
+        if (tp.isRespawnZone) {
+          tp.isStageGate = false;
+          tp.isRespawn = true;
+        } else if (!tp.isFinish && tp.stageIndex < 0) {
+          // Side training rooms (LJ lanes S1..S7, under-spawn S15, post-END hub S36) teleport without gate fanfare
+          tp.isStageGate = false;
+        }
+        // Separate upper Stage 20 (old S28, Y=-231.63) & lower Stage 21 (old S16, Y=-246.96) stacked rooms (X:-88..-56, Z:124..225)
+        if (tp.isRespawnZone && tp.minX >= -65.5 && tp.maxX <= -58.2 && tp.minZ >= 138.4 && tp.maxZ <= 139.6 && tp.maxY - tp.minY > 7.5) {
+          // Strip full-height swept laser barriers in the center of the S28/S16 corridor (Z=138.6..139.4)
+          return false;
+        }
+        if (tp.isRespawnZone && tp.stageIndex === 20 && tp.minX >= -88.0 && tp.maxX <= -56.0 && tp.minZ >= 124.0 && tp.maxZ <= 225.0) {
+          tp.minStageIndex = 20;
+        }
+        if (tp.isRespawnZone && tp.stageIndex === 19 && tp.minX >= -88.0 && tp.maxX <= -56.0 && tp.minZ >= 124.0 && tp.maxZ <= 225.0) {
+          tp.maxStageIndex = 19;
+          if (tp.minY <= -248.0 && tp.maxY >= -250.2) {
+            tp.minY = Math.min(tp.minY, -252.0);
+            tp.maxY = Math.min(tp.maxY, -250.6);
+            if (w.csStages[20]) {
+              twinSpawns.push({
+                ...tp,
+                dest: w.csStages[20].dest.clone(),
+                yaw: w.csStages[20].yaw,
+                stageIndex: 20,
+                label: w.csStages[20].name,
+                minStageIndex: 20,
+                maxStageIndex: null,
+              });
+            }
+          }
+        }
+        // Protect END trigger ([196.79..201.05, 102.97..106.62, -51.30..-47.03]) from nearby RESPAWN overlaps
+        if (
+          tp.isRespawnZone &&
+          tp.maxX >= 196.6 && tp.minX <= 201.2 &&
+          tp.maxZ >= -51.5 && tp.minZ <= -46.8 &&
+          tp.maxY >= 102.6 && tp.minY <= 106.8
+        ) {
+          if (tp.minY >= 102.4) return false;
+          tp.maxY = Math.min(tp.maxY, 102.35);
+        }
+        return true;
+      });
+      if (twinSpawns.length) w.csTeleports.push(...twinSpawns);
+      // Explicit clamp for S34 final 5 circular ring collars (X:196..220, Y:104..112.5, Z:-53..-31)
+      if (w.physics?.triangleCollider) {
+        const down = new T.Vector3(0, -1, 0);
+        const o = new T.Vector3();
+        for (const tp of w.csTeleports) {
+          if (
+            tp.isRespawnZone &&
+            tp.minX >= 196.0 && tp.maxX <= 220.0 &&
+            tp.minZ >= -53.0 && tp.maxZ <= -31.0 &&
+            tp.minY >= 103.5 && tp.maxY <= 112.8
+          ) {
+            let lowTop = Infinity;
+            for (let ix = 0; ix < 4; ix++) {
+              const x = tp.minX + ((tp.maxX - tp.minX) * (ix + 0.5)) / 4;
+              for (let iz = 0; iz < 4; iz++) {
+                const z = tp.minZ + ((tp.maxZ - tp.minZ) * (iz + 0.5)) / 4;
+                o.set(x, tp.maxY + 0.1, z);
+                const h = w.physics.raycast(o, down, tp.maxY - tp.minY + 1.5);
+                if (h && h.normal.y > 0.65 && h.point.y >= tp.minY && h.point.y <= tp.maxY + 0.08) {
+                  if (h.point.y < lowTop) lowTop = h.point.y;
+                }
+              }
+            }
+            if (lowTop < Infinity) {
+              tp.maxY = Math.min(tp.maxY, Math.max(103.5, lowTop - 0.35));
+            }
+          }
+        }
+      }
+      clampInflatedPitPockets(w.csTeleports);
+    }
+
     // surf_rookie Stage 11 vertical drop shaft (X:-165.81..-142.04, Z:-21.79..1.98) has 5 alternating
     // triangular fail platforms whose Source brush triggers were exported as full-shaft square AABBs.
     // Clip each trigger back to its exact solid triangle half + slab thickness so players can drop
@@ -1237,8 +1519,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     // Helper: unmistakably readable futuristic 3D Boost Portal (outer ring + counter-rotating
     // turbine ring + outer halo + glowing vortex disc + directional speed chevrons)
-    const addBoostPortal = (tb) => {
-      w.csPushes.push(tb);
+    const renderBoostPortal = (tb) => {
       const r = tb.ringRadius || 3.2;
       const portal = new T.Group();
       portal.position.set(tb.ringPos[0], tb.ringPos[1], tb.ringPos[2]);
@@ -1318,6 +1599,12 @@ export function attachRealCsMap(w, id, preloaded = null) {
         upArrows: !!tb.upArrows,
         phase: tb.ringPos[0] + tb.ringPos[2],
       });
+      return portal;
+    };
+
+    const addBoostPortal = (tb) => {
+      w.csPushes.push(tb);
+      const portal = renderBoostPortal(tb);
       return { push: tb, portal };
     };
 
@@ -1628,6 +1915,77 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
       });
+    } else if (id === "bhop_crash_egypt") {
+      // Raw Source trigger_push pads had 0.08m height and push.y * 1.8 <= gravity (giving 0 lift),
+      // and pool pads 1..4 sat 2.13m above non-solid water bottoms. Convert all 9 pads to working
+      // bounce pads touching the pool floors and launch across gaps 7 & 8 cleanly.
+      const padSpecs = [
+        { minY: -7.5, maxY: -5.2, minVel: [0, 11.0, 0], ringY: -7.2, lookDir: [0, 1, 0], upArrows: true },
+        { minY: -1.95, maxY: 1.5, minVel: [0, 9.8, 0], ringY: -1.72, lookDir: [0, 1, 0], upArrows: true },
+        { minY: -0.1, maxY: 3.3, minVel: [0, 9.8, 0], ringY: 0.12, lookDir: [0, 1, 0], upArrows: true },
+        { minY: 1.72, maxY: 5.1, minVel: [0, 9.8, 0], ringY: 1.94, lookDir: [0, 1, 0], upArrows: true },
+        { minY: 3.55, maxY: 6.9, minVel: [0, 9.8, 0], ringY: 3.78, lookDir: [0, 1, 0], upArrows: true },
+        { minY: 4.78, maxY: 6.6, minVel: [0, 11.8, 0], ringY: 4.98, lookDir: [0, 1, 0], upArrows: true },
+        { minY: 8.43, maxY: 10.3, minVel: [0, 11.6, 0], ringY: 8.64, lookDir: [0, 1, 0], upArrows: true },
+        { padXZ: 0.9, minY: -4.8, maxY: 0.5, minVel: [0, 11.2, 10.5], ringY: -2.1, lookDir: [0, 0.72, 0.69], upArrows: false },
+        { padXZ: 0.9, minY: -7.5, maxY: -4.4, minVel: [-11.5, 9.8, 0], ringY: -6.2, lookDir: [-0.76, 0.65, 0], upArrows: false },
+      ];
+      for (let pi = 0; pi < w.csPushes.length && pi < padSpecs.length; pi++) {
+        const p = w.csPushes[pi];
+        const sp = padSpecs[pi];
+        const padXZ = sp.padXZ ?? 0.55;
+        p.minX -= padXZ;
+        p.maxX += padXZ;
+        p.minZ -= padXZ;
+        p.maxZ += padXZ;
+        p.minY = sp.minY;
+        p.maxY = sp.maxY;
+        p.push.set(0, 0, 0);
+        p.minVel = new T.Vector3(sp.minVel[0], sp.minVel[1], sp.minVel[2]);
+        p.once = false;
+        p.ringPos = [(p.minX + p.maxX) * 0.5, sp.ringY, (p.minZ + p.maxZ) * 0.5];
+        p.ringRadius = sp.padXZ ? 1.5 : 1.05;
+        p.ringColor = 0xffcc44;
+        p.accentColor = 0x3bf5ff;
+        p.lookDir = sp.lookDir;
+        p.upArrows = sp.upArrows;
+        renderBoostPortal(p);
+      }
+    } else if (id === "bhop_fury_2") {
+      // Cap continuous upward catapults (PUSH 2 @ S31 shaft & PUSH 3 @ S17 corridor) via ceiling-safe
+      // minVel so players never slam into the -87.78 / 103.27 ceilings while easily clearing the jumps.
+      if (w.csPushes[2]) {
+        const p2 = w.csPushes[2];
+        p2.minX -= 0.45;
+        p2.maxX += 0.45;
+        p2.minZ -= 0.45;
+        p2.maxZ += 0.45;
+        p2.push.set(0, 0, 0);
+        p2.minVel = new T.Vector3(0, 14.5, 8.0);
+        p2.ringPos = [(p2.minX + p2.maxX) * 0.5, p2.minY + 0.12, (p2.minZ + p2.maxZ) * 0.5];
+        p2.ringRadius = 1.1;
+        p2.ringColor = 0x3bf5ff;
+        p2.accentColor = 0xff77e9;
+        p2.lookDir = [0, 0.85, 0.52];
+        p2.upArrows = false;
+        renderBoostPortal(p2);
+      }
+      if (w.csPushes[3]) {
+        const p3 = w.csPushes[3];
+        p3.minX -= 0.4;
+        p3.maxX += 0.4;
+        p3.minZ -= 0.4;
+        p3.maxZ += 0.4;
+        p3.push.set(0, 0, 0);
+        p3.minVel = new T.Vector3(-10.0, 13.5, 0);
+        p3.ringPos = [(p3.minX + p3.maxX) * 0.5, -96.2, (p3.minZ + p3.maxZ) * 0.5];
+        p3.ringRadius = 1.3;
+        p3.ringColor = 0x3bf5ff;
+        p3.accentColor = 0xff77e9;
+        p3.lookDir = [-0.6, 0.8, 0];
+        p3.upArrows = false;
+        renderBoostPortal(p3);
+      }
     }
 
     w.rerollCourseRandoms = (forceIdx = -1) => {

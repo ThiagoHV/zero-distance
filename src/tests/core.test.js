@@ -356,8 +356,8 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       );
       assert.equal(
         world.surfaces.length,
-        json.surfaces.filter((s) => (s.vertex_count | 0) > 0 && (s.index_count | 0) >= 3 && !String(s.material || "").toLowerCase().includes("creepyface")).length,
-        "surf_rookie must strip kiiru/creepyface easter egg from Stage 18",
+        json.surfaces.filter((s) => (s.vertex_count | 0) > 0 && (s.index_count | 0) >= 3 && !String(s.material || "").toLowerCase().includes("creepyface")).length + 1,
+        "surf_rookie must strip kiiru/creepyface easter egg from Stage 18 (+1 center divider mesh)",
       );
       // Stage 18 final ramp randomized two-side boost portals: strictly one active at a time,
       // active side reaches finish, inactive side cannot cross the gap!
@@ -371,7 +371,16 @@ test("All 16 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         assert.equal(world.csRandomGroups[0][1 - idx].push.enabled, false);
         assert.equal(world.csRandomGroups[0][idx].portal.visible, true);
         assert.equal(world.csRandomGroups[0][1 - idx].portal.visible, false);
+        assert.equal(world.csRandomGroups[0][idx].blocker.box.enabled, false);
+        assert.equal(world.csRandomGroups[0][idx].blocker.mesh.visible, false);
+        assert.equal(world.csRandomGroups[0][1 - idx].blocker.box.enabled, true);
+        assert.equal(world.csRandomGroups[0][1 - idx].blocker.mesh.visible, true);
       }
+      // Center divider wall must join flush from ramp crest to ceiling (Y=54+)
+      const divHit = world.physics.raycast(new Vector3(-98, 54, -255), new Vector3(0, 0, 1), 6);
+      assert.ok(divHit && Math.abs(divHit.point.z - -251.38) < 0.1, `Stage 18 center divider must block crossing above ramp, got z=${divHit?.point.z}`);
+      // Boost triggers must have >0.35m clearance from divider so players on the wrong side cannot trigger through the wall
+      assert.ok(s18L.push.maxZ <= -251.80 && s18R.push.minZ >= -250.40);
     } else if (id === "surf_beginner2") {
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.z >= 20 && p.ringPos?.[2] < -140 && p.ringPos?.[2] > -154), "surf_beginner2 Stage 3 must include gap boost portal");
       assert.ok(world.csPushes.some((p) => p.minVel && p.minVel.x === 0 && p.minVel.y <= -15 && p.minVel.z === 0 && p.ringPos?.[0] < -25 && p.ringPos?.[0] > -36), "surf_beginner2 Stage 4 must include straight-down drop boost portal");

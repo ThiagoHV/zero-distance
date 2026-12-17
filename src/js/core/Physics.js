@@ -472,6 +472,7 @@ export class Physics {
     this.detailCollider = null;
     this.slopes = [];
     this.liftSlopes = [];
+    this.dynamicBoxes = [];
     this._tmpOrigin = new T.Vector3();
     this._downDir = new T.Vector3(0, -1, 0);
     this._stepSavedPos = new T.Vector3();
@@ -602,6 +603,42 @@ export class Physics {
         a.vel,
         !!a.surfSlide,
       );
+
+      if (this.dynamicBoxes.length) {
+        for (let di = 0; di < this.dynamicBoxes.length; di++) {
+          const b = this.dynamicBoxes[di];
+          if (b.enabled === false) continue;
+          const pMinX = a.pos.x - r, pMaxX = a.pos.x + r;
+          const pMinY = a.pos.y, pMaxY = a.pos.y + height;
+          const pMinZ = a.pos.z - r, pMaxZ = a.pos.z + r;
+          if (
+            pMaxX <= b.minX || pMinX >= b.maxX ||
+            pMaxY <= b.minY || pMinY >= b.maxY ||
+            pMaxZ <= b.minZ || pMinZ >= b.maxZ
+          ) continue;
+          const penNegX = pMaxX - b.minX;
+          const penPosX = b.maxX - pMinX;
+          const penNegZ = pMaxZ - b.minZ;
+          const penPosZ = b.maxZ - pMinZ;
+          const penNegY = pMaxY - b.minY;
+          const penPosY = b.maxY - pMinY;
+          const minXPen = Math.min(penNegX, penPosX);
+          const minZPen = Math.min(penNegZ, penPosZ);
+          const minYPen = Math.min(penNegY, penPosY);
+          if (minXPen <= minZPen && minXPen <= minYPen) {
+            if (penNegX < penPosX) { a.pos.x -= penNegX; if (a.vel.x > 0) a.vel.x = 0; }
+            else { a.pos.x += penPosX; if (a.vel.x < 0) a.vel.x = 0; }
+            hit.wallBlocked = true;
+          } else if (minZPen <= minYPen) {
+            if (penNegZ < penPosZ) { a.pos.z -= penNegZ; if (a.vel.z > 0) a.vel.z = 0; }
+            else { a.pos.z += penPosZ; if (a.vel.z < 0) a.vel.z = 0; }
+            hit.wallBlocked = true;
+          } else {
+            if (penNegY < penPosY) { a.pos.y -= penNegY; if (a.vel.y > 0) a.vel.y = 0; hit.ceiling = true; }
+            else { a.pos.y += penPosY; if (a.vel.y < 0) a.vel.y = 0; hit.grounded = true; }
+          }
+        }
+      }
 
       // Source-style smooth stair/curb step-up when grounded and blocked horizontally
       if (

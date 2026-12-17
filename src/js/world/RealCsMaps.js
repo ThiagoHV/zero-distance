@@ -383,6 +383,28 @@ export function attachRealCsMap(w, id, preloaded = null) {
       }
     }
 
+    if (id === "surf_rookie") {
+      // Stage 18 final ramp center divider wall: runs from the ramp start (X=-117) all the way
+      // to the glass arch (X=-79.55), sealing flush against the ramp crest and overhead ceiling (Y=34.75..66).
+      const divGeo = new T.BoxGeometry(37.45, 31.25, 0.50);
+      divGeo.translate(-98.275, 50.375, -251.13);
+      const divMesh = new T.Mesh(
+        divGeo,
+        new T.MeshLambertMaterial({
+          color: 0xb6bec7,
+          map: fallbackTex || null,
+          emissive: new T.Color(0x1f2328),
+        }),
+      );
+      mapGroup.add(divMesh);
+      w.surfaces.push(divMesh);
+      const divCol = divGeo.toNonIndexed();
+      const divColPos = new T.BufferGeometry();
+      divColPos.setAttribute("position", divCol.getAttribute("position").clone());
+      divCol.dispose();
+      collisionGeos.push(divColPos);
+    }
+
     w.root.add(mapGroup);
     w.realCsGroup = mapGroup;
 
@@ -932,28 +954,48 @@ export function attachRealCsMap(w, id, preloaded = null) {
         ringColor: 0xdfff77,
         accentColor: 0x46f5ff,
       });
-      // Stage 18 final ramp (X=-106..-92.7, crest Z=-251.1) -> two-sided boost portals where ONLY ONE
-      // randomly selected side (left OR right) spawns per stage attempt/reset, curving around the glass arch to the finish!
+      // Stage 18 final ramp (X=-106..-92.7, crest Z=-251.13) -> center divider separates left/right lanes.
+      // Only ONE randomly selected side gets the boost portal; the wrong side is sealed by a solid blocker wall
+      // (a dead-end room with no exit) and boost triggers sit >=0.47m away from the divider so they never leak through!
+      const addBlockerWall = (minX, maxX, minY, maxY, minZ, maxZ) => {
+        const box = { minX, maxX, minY, maxY, minZ, maxZ, enabled: false };
+        w.physics.dynamicBoxes.push(box);
+        const geo = new T.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ);
+        const mesh = new T.Mesh(
+          geo,
+          new T.MeshLambertMaterial({
+            color: 0x9fa7b2,
+            map: fallbackTex || null,
+            emissive: new T.Color(0x1d2126),
+          }),
+        );
+        mesh.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+        mesh.visible = false;
+        mapGroup.add(mesh);
+        return { box, mesh };
+      };
       const s18Left = addBoostPortal({
-        minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -258.5, maxZ: -251.3,
+        minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -258.5, maxZ: -251.85,
         push: new T.Vector3(0, 0, 0),
         minVel: new T.Vector3(40, 17, -9),
         once: false,
-        ringPos: [-98.0, 46.2, -254.0],
+        ringPos: [-98.0, 46.2, -254.2],
         ringRadius: 2.5,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
+      s18Left.blocker = addBlockerWall(-80.8, -79.55, 34.75, 66.0, -263.35, -251.13);
       const s18Right = addBoostPortal({
-        minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -250.9, maxZ: -243.7,
+        minX: -100.5, maxX: -95.2, minY: 42.0, maxY: 50.5, minZ: -250.40, maxZ: -243.7,
         push: new T.Vector3(0, 0, 0),
         minVel: new T.Vector3(40, 17, 9),
         once: false,
-        ringPos: [-98.0, 46.2, -248.2],
+        ringPos: [-98.0, 46.2, -248.0],
         ringRadius: 2.5,
         ringColor: 0x46f5ff,
         accentColor: 0xdfff77,
       });
+      s18Right.blocker = addBlockerWall(-80.8, -79.55, 34.75, 66.0, -251.13, -238.96);
       w.csRandomGroups.push([s18Left, s18Right]);
     } else if (id === "surf_beginner2") {
       // Stage 3 gap between ramp end (Z=-154.3) and high exit ledge (Z=-137.77, Y=181.66) + portal (X=12.8, Y=183.9, Z=-134.3)
@@ -1037,6 +1079,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
           const active = i === pick;
           grp[i].push.enabled = active;
           grp[i].portal.visible = active;
+          if (grp[i].blocker) {
+            grp[i].blocker.box.enabled = !active;
+            grp[i].blocker.mesh.visible = !active;
+          }
         }
       }
     };

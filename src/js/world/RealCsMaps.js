@@ -1066,38 +1066,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
         }
         return true;
       });
-      if (w.csStages[4]) {
-        w.csTeleports.push({
-          minX: -61.4,
-          maxX: -58.8,
-          minY: 20.8,
-          maxY: 23.6,
-          minZ: -98.8,
-          maxZ: -96.8,
-          dest: w.csStages[4].dest.clone(),
-          yaw: w.csStages[4].yaw,
-          inflated: false,
-          isRespawnZone: false,
-          isRespawn: false,
-          isStageGate: true,
-          isFinish: false,
-          stageIndex: 4,
-          minStageIndex: 3,
-          label: "FASE 5",
-        });
-        const gate = new T.Group();
-        gate.position.set(-60.0, 22.2, -97.6);
-        const gRing = new T.Mesh(
-          new T.TorusGeometry(1.05, 0.11, 10, 32),
-          new T.MeshBasicMaterial({ color: 0x46f5ff, transparent: true, opacity: 0.9 }),
-        );
-        const gInner = new T.Mesh(
-          new T.CircleGeometry(0.9, 24),
-          new T.MeshBasicMaterial({ color: 0xdfff77, transparent: true, opacity: 0.22, side: T.DoubleSide, depthWrite: false }),
-        );
-        gate.add(gRing, gInner);
-        mapGroup.add(gate);
-      }
     }
 
     // surf_rookie Stage 11 vertical drop shaft (X:-165.81..-142.04, Z:-21.79..1.98) has 5 alternating

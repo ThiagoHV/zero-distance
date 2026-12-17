@@ -487,8 +487,6 @@ test("All 14 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         -88.0 >= tp.minZ && -88.0 <= tp.maxZ,
       );
       assert.ok(!s4PlatBug, "bhop_fury Stage 4 upper bhop platforms must not overlap clamped fail triggers");
-      const s4To5Gate = world.csTeleports.find((tp) => tp.isStageGate && tp.stageIndex === 4 && tp.minStageIndex === 3);
-      assert.ok(s4To5Gate, "bhop_fury must expose Stage 4 -> Stage 5 doorway teleport gate");
     }
     assert.ok(world.csStages.length >= 3, `${id} must expose multiple checkpoint stages for Level Saver, got ${world.csStages.length}`);
     assert.equal(world.csStages.length, REAL_CS_STAGE_COUNTS[id], `${id} REAL_CS_STAGE_COUNTS must match world.csStages.length`);

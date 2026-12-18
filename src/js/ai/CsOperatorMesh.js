@@ -1,4 +1,124 @@
 import * as T from "../../vendor/three.module.js";
+import { GLTFLoader } from "../../vendor/GLTFLoader.js";
+
+const OPERATOR_GLB_URLS = {
+  ct: new URL("../../assets/operators/ct_sas.glb", import.meta.url).href,
+  t: new URL("../../assets/operators/tr_phoenix.glb", import.meta.url).href,
+};
+
+const GLB_CACHE = new Map();
+const GLB_PROMISES = new Map();
+let _loader = null;
+
+function getGltfLoader() {
+  if (!_loader) _loader = new GLTFLoader();
+  return _loader;
+}
+
+export function loadOperatorGlb(team = "t") {
+  const key = team === "ct" ? "ct" : "t";
+  if (GLB_CACHE.has(key)) return Promise.resolve(GLB_CACHE.get(key));
+  if (typeof document === "undefined") return Promise.resolve(null);
+  if (GLB_PROMISES.has(key)) return GLB_PROMISES.get(key);
+  const url = OPERATOR_GLB_URLS[key];
+  const p = new Promise((resolve) => {
+    getGltfLoader().load(
+      url,
+      (gltf) => {
+        const scene = gltf.scene;
+        scene.updateMatrixWorld(true);
+        const box = new T.Box3().setFromObject(scene);
+        const size = new T.Vector3();
+        const center = new T.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const scale = size.y > 0.01 ? 1.75 / size.y : 1;
+        const entry = {
+          scene,
+          scale,
+          offsetX: -center.x * scale,
+          offsetY: -box.min.y * scale,
+          offsetZ: -center.z * scale,
+        };
+        GLB_CACHE.set(key, entry);
+        resolve(entry);
+      },
+      undefined,
+      () => resolve(null),
+    );
+  });
+  GLB_PROMISES.set(key, p);
+  return p;
+}
+
+export function preloadCsOperators() {
+  if (typeof document === "undefined") return;
+  loadOperatorGlb("ct");
+  loadOperatorGlb("t");
+}
+
+function zoneForGlbMesh(name = "") {
+  const n = name.toLowerCase();
+  if (n.includes("head") || n.includes("lenses") || n.includes("balaclava")) return "head";
+  if (n.includes("glove") || n.includes("arm")) return "arms";
+  if (n.includes("leg")) return "legs";
+  return "torso";
+}
+
+function cloneSkinnedOperator(entry) {
+  const clone = entry.scene.clone(true);
+  const boneByName = new Map();
+  clone.traverse((obj) => {
+    if (obj.name) boneByName.set(obj.name, obj);
+  });
+  const origSkinned = [];
+  entry.scene.traverse((obj) => {
+    if (obj.isSkinnedMesh) origSkinned.push(obj);
+  });
+  const clonedSkinned = [];
+  clone.traverse((obj) => {
+    if (obj.isSkinnedMesh) clonedSkinned.push(obj);
+  });
+  for (let i = 0; i < clonedSkinned.length; i++) {
+    const cm = clonedSkinned[i];
+    const om = origSkinned[i];
+    if (om?.skeleton) {
+      const bones = om.skeleton.bones.map((b) => boneByName.get(b.name) || b);
+      const inverses = om.skeleton.boneInverses.map((inv) => inv.clone());
+      cm.bind(new T.Skeleton(bones, inverses), om.bindMatrix.clone());
+    }
+    cm.frustumCulled = false;
+  }
+  clone.scale.setScalar(entry.scale);
+  clone.position.set(entry.offsetX, entry.offsetY, entry.offsetZ);
+
+  const findBone = (prefix) => {
+    for (const [name, obj] of boneByName) {
+      if (name.startsWith(prefix)) return obj;
+    }
+    return null;
+  };
+  const bones = {
+    pelvis: findBone("pelvis_"),
+    spine1: findBone("spine_1_"),
+    spine2: findBone("spine_2_"),
+    head: findBone("head_0_"),
+    legUL: findBone("leg_upper_L_0"),
+    legUR: findBone("leg_upper_R_0"),
+    legLL: findBone("leg_lower_L_"),
+    legLR: findBone("leg_lower_R_"),
+    armUL: findBone("arm_upper_L_0"),
+    armUR: findBone("arm_upper_R_0"),
+    armLL: findBone("arm_lower_L_0"),
+    armLR: findBone("arm_lower_R_0"),
+    handR: findBone("hand_R_0"),
+  };
+  const restQuats = {};
+  for (const [k, b] of Object.entries(bones)) {
+    if (b) restQuats[k] = b.quaternion.clone();
+  }
+  return { clone, bones, restQuats, skinnedMeshes: clonedSkinned };
+}
 
 const GEO = {
   sphere: null,
@@ -127,6 +247,7 @@ export function buildCsOperator({
   const bootMat = stdMat("bot", pal.boot, 0.55, 0.2);
   const balaMat = stdMat("bal", pal.balaclava, 0.84, 0.05);
 
+  const fallbackMeshes = [];
   const addPart = (parent, geometry, material, x, y, z, sx = 1, sy = 1, sz = 1, zone = null, shadow = false) => {
     const m = new T.Mesh(geometry, material);
     m.position.set(x, y, z);
@@ -137,6 +258,7 @@ export function buildCsOperator({
       m.userData = { actor: tagActor, zone };
       if (hitMeshesOut) hitMeshesOut.push(m);
     }
+    fallbackMeshes.push(m);
     parent.add(m);
     return m;
   };
@@ -238,12 +360,116 @@ export function buildCsOperator({
   const weaponSocket = new T.Group();
   torso.add(weaponSocket);
 
+  const glbHolder = new T.Group();
+  body.add(glbHolder);
+  let glbData = null;
+  let glbMaterials = [];
+  const _tmpQuat = new T.Quaternion();
+  const _tmpParentQ = new T.Quaternion();
+  const _tmpRestWorldQ = new T.Quaternion();
+  const _tmpEuler = new T.Euler(0, 0, 0, "YXZ");
+
+  const setGlbBoneDelta = (key, rx = 0, ry = 0, rz = 0) => {
+    const bone = glbData?.bones[key];
+    const restLocal = glbData?.restQuats[key];
+    if (!bone || !restLocal || !bone.parent) return;
+    bone.parent.updateMatrixWorld(true);
+    bone.parent.getWorldQuaternion(_tmpParentQ);
+    _tmpEuler.set(rx, ry, rz, "YXZ");
+    _tmpQuat.setFromEuler(_tmpEuler);
+    _tmpRestWorldQ.copy(_tmpParentQ).multiply(restLocal);
+    _tmpQuat.multiply(_tmpRestWorldQ);
+    bone.quaternion.copy(_tmpParentQ.invert().multiply(_tmpQuat));
+  };
+
+  const applyGlbVisualState = ({ emissiveIntensity = 0, opacity = 1 } = {}) => {
+    for (const m of glbMaterials) {
+      if (m.emissive) {
+        m.emissive.setHex(0xffffff);
+        m.emissiveIntensity = emissiveIntensity * 0.35;
+      }
+      if (opacity < 0.999) {
+        m.transparent = true;
+        m.opacity = opacity;
+        m.depthWrite = opacity > 0.8;
+      } else if (m.transparent) {
+        m.opacity = 1;
+        m.transparent = false;
+        m.depthWrite = true;
+      }
+    }
+  };
+
+  const attachGlb = (entry) => {
+    if (!entry || glbData) return;
+    const inst = cloneSkinnedOperator(entry);
+    glbData = inst;
+    glbMaterials = [];
+    const seenMat = new Set();
+    for (const m of inst.skinnedMeshes) {
+      m.castShadow = castShadow;
+      m.receiveShadow = false;
+      if (m.material) {
+        const clonedMat = m.material.clone();
+        m.material = clonedMat;
+        if (!seenMat.has(clonedMat)) {
+          seenMat.add(clonedMat);
+          glbMaterials.push(clonedMat);
+        }
+      }
+      if (tagActor) {
+        m.userData = { actor: tagActor, zone: zoneForGlbMesh(m.name) };
+        if (hitMeshesOut && !hitMeshesOut.includes(m)) hitMeshesOut.push(m);
+        if (tagActor.g?.hitMeshes && !tagActor.g.hitMeshes.includes(m)) {
+          tagActor.g.hitMeshes.push(m);
+        }
+      }
+    }
+    for (const fm of fallbackMeshes) {
+      fm.visible = false;
+      if (hitMeshesOut) {
+        const idx = hitMeshesOut.indexOf(fm);
+        if (idx >= 0) hitMeshesOut.splice(idx, 1);
+      }
+      if (tagActor?.g?.hitMeshes) {
+        const gi = tagActor.g.hitMeshes.indexOf(fm);
+        if (gi >= 0) tagActor.g.hitMeshes.splice(gi, 1);
+      }
+    }
+    glbHolder.add(inst.clone);
+    // Natural tactical rifle-ready pose in character space (both hands in front of chest)
+    setGlbBoneDelta("armUR", -0.35, 0.35, 0.50);
+    setGlbBoneDelta("armLR", -0.55, 0.55, 0.15);
+    setGlbBoneDelta("armUL", -0.40, -0.25, -0.55);
+    setGlbBoneDelta("armLL", -0.45, -0.45, -0.15);
+  };
+
+  let activeTeam = team === "ct" ? "ct" : "t";
+  if (typeof document !== "undefined") {
+    const cached = GLB_CACHE.get(activeTeam);
+    if (cached) attachGlb(cached);
+    else {
+      loadOperatorGlb(activeTeam).then((entry) => {
+        if (entry && activeTeam === (team === "ct" ? "ct" : "t")) attachGlb(entry);
+      });
+    }
+  }
+
   const setTeamColors = (nextTeam) => {
+    activeTeam = nextTeam === "ct" ? "ct" : "t";
     const p = getOperatorPalette(nextTeam);
     uniformMat.color.setHex(p.uniform);
     pantsMat.color.setHex(p.pants);
     visorMat.color.setHex(p.visor);
     visorMat.emissive.setHex(p.visorEmissive);
+    if (typeof document !== "undefined") {
+      while (glbHolder.children.length) glbHolder.remove(glbHolder.children[0]);
+      glbData = null;
+      glbMaterials = [];
+      loadOperatorGlb(activeTeam).then((entry) => {
+        if (entry && activeTeam === (nextTeam === "ct" ? "ct" : "t")) attachGlb(entry);
+      });
+    }
   };
 
   return {
@@ -262,5 +488,10 @@ export function buildCsOperator({
     uniformMat,
     visorMat,
     setTeamColors,
+    get hasGlb() {
+      return !!glbData;
+    },
+    setGlbBoneDelta,
+    applyGlbVisualState,
   };
 }

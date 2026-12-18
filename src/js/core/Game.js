@@ -10,12 +10,14 @@ import { Player } from "../player/Player.js";
 import { Sniper } from "../weapons/Sniper.js";
 import { UtilityManager } from "../weapons/UtilityManager.js";
 import { Bot } from "../ai/Bot.js";
+import { preloadCsOperators } from "../ai/CsOperatorMesh.js";
 import { Effects } from "../effects/Effects.js";
 import { MatchManager } from "../modes/MatchManager.js";
 import { buyForBot, defaultPistolForTeam } from "../modes/Economy.js";
 export class Game {
   constructor(profile) {
     this.profile = profile;
+    preloadCsOperators();
     this.random = Math.random;
     this.canvas = document.querySelector("#view");
     this.scene = new T.Scene();

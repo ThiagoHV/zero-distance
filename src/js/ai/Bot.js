@@ -82,7 +82,7 @@ export class Bot {
     rig.elbowR.rotation.set(-0.78, -0.25, 0);
 
     this.rifle = new T.Group();
-    this.rifle.position.set(0.14, 0.18, 0.24);
+    this.rifle.position.set(0.05, 0.21, 0.25);
     this.torso.add(this.rifle);
     const part = (parent, x, y, z, w, h, d, material = this.dark) => {
       const m = new T.Mesh(g.botGeometry, material);
@@ -576,6 +576,12 @@ export class Bot {
     this.hitPulse = Math.max(0, this.hitPulse - dt * 5);
     this.shotKick *= Math.exp(-dt * 15);
     this.mat.emissiveIntensity = g.profile.data.settings.reduceFlashes ? 0 : this.hitPulse * 0.8;
+    if (this.op?.hasGlb) {
+      this.op.applyGlbVisualState({
+        emissiveIntensity: g.profile.data.settings.reduceFlashes ? 0 : this.hitPulse,
+        opacity: this.alive ? 1 : Math.max(0, 1 - (g.time - this.deathAt - 0.7) / 0.65),
+      });
+    }
     this.laser.visible = false;
     if (!this.alive) {
       const age = g.time - this.deathAt,
@@ -624,6 +630,15 @@ export class Bot {
     this.head.rotation.x = this.target
       ? Math.max(-0.5, Math.min(0.5, (this.pos.y - this.target.pos.y) / Math.max(4, this.pos.distanceTo(this.target.pos))))
       : 0;
+    if (this.op?.hasGlb) {
+      const stride = Math.sin(phase) * walk * 0.52;
+      this.op.setGlbBoneDelta("legUL", stride, 0, 0);
+      this.op.setGlbBoneDelta("legUR", -stride, 0, 0);
+      this.op.setGlbBoneDelta("legLL", Math.max(0, -stride) * 0.7, 0, 0);
+      this.op.setGlbBoneDelta("legLR", Math.max(0, stride) * 0.7, 0, 0);
+      this.op.setGlbBoneDelta("spine1", 0, 0, Math.sin(phase) * walk * 0.03);
+      this.op.setGlbBoneDelta("head", this.head.rotation.x * 0.75, 0, 0);
+    }
     this.glint.visible = false;
   }
 

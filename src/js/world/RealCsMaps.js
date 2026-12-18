@@ -1064,6 +1064,54 @@ export function attachRealCsMap(w, id, preloaded = null) {
         sqNonIdx.dispose();
         collisionGeos.push(sqCol);
       }
+      // Walkable ramp + flat upper ledge following the base of the Stage 7 upper pink strip (X=-12.32..-10.97)
+      // Start pad (Z=-66.45..-65.23, Y=96.01) -> Ramp (Z=-66.45..-85.18, Y=96.01->100.89) -> Upper flat ledge (X=-15.24..-10.97, Z=-86.53..-85.18, Y=100.89)
+      for (const [x0, x1, y0, y1, z0, z1, mat, uvScale] of [
+        [-12.32, -10.97, 95.69, 95.95, -66.45, -65.23, pillarMat, 1 / 1.2192],
+        [-12.32, -10.97, 95.95, 96.01, -66.45, -65.23, topBlackMat, 1 / 1.2192],
+        [-15.24, -10.97, 100.57, 100.83, -86.53, -85.18, pillarMat, 1 / 1.2192],
+        [-15.24, -10.97, 100.83, 100.89, -86.53, -85.18, topBlackMat, 1 / 1.2192],
+      ]) {
+        const gBox = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1, uvScale);
+        const mBox = new T.Mesh(gBox, mat);
+        mBox.frustumCulled = true;
+        mapGroup.add(mBox);
+        w.surfaces.push(mBox);
+        const nonIdx = gBox.toNonIndexed();
+        const col = new T.BufferGeometry();
+        col.setAttribute("position", nonIdx.getAttribute("position").clone());
+        nonIdx.dispose();
+        collisionGeos.push(col);
+      }
+      // Sloped ramp segment: Z=-66.45 (Y=95.69..96.01) -> Z=-85.18 (Y=100.57..100.89), X=-12.32..-10.97
+      const rampShape = new T.Shape();
+      rampShape.moveTo(-66.45, 95.69);
+      rampShape.lineTo(-85.18, 100.57);
+      rampShape.lineTo(-85.18, 100.89);
+      rampShape.lineTo(-66.45, 96.01);
+      rampShape.closePath();
+      const rampGeo = new T.ExtrudeGeometry(rampShape, { depth: 1.35, bevelEnabled: false });
+      rampGeo.rotateY(-Math.PI / 2);
+      rampGeo.translate(-10.97, 0, 0);
+      const rPos = rampGeo.getAttribute("position");
+      const rNorm = rampGeo.getAttribute("normal");
+      const rUv = rampGeo.getAttribute("uv");
+      const rScale = 1 / 1.2192;
+      for (let i = 0; i < rPos.count; i++) {
+        const x = rPos.getX(i), y = rPos.getY(i), z = rPos.getZ(i);
+        const nx = Math.abs(rNorm.getX(i)), ny = Math.abs(rNorm.getY(i));
+        if (nx > 0.5) rUv.setXY(i, z * rScale, y * rScale);
+        else if (ny > 0.5) rUv.setXY(i, x * rScale, z * rScale);
+        else rUv.setXY(i, x * rScale, y * rScale);
+      }
+      rUv.needsUpdate = true;
+      const rampMesh = new T.Mesh(rampGeo, pillarMat);
+      rampMesh.frustumCulled = true;
+      mapGroup.add(rampMesh);
+      w.surfaces.push(rampMesh);
+      const rampCol = new T.BufferGeometry();
+      rampCol.setAttribute("position", rPos.clone());
+      collisionGeos.push(rampCol);
     }
 
     if (id === "bhop_fury") {

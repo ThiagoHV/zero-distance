@@ -490,6 +490,24 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       );
       const s7Step3 = world.physics.raycast(new Vector3(-18.5, 92.2, -86.1), new Vector3(0, -1, 0), 1.5);
       assert.ok(s7Step3 && Math.abs(s7Step3.point.y - 91.44) < 0.05, "bhop_badges Stage 7 Step 3 must remain solid at Y=91.44");
+      const s7BackWall = world.physics.raycast(new Vector3(-14.0, 90.5, -85.0), new Vector3(0, 0, -1), 2.5);
+      assert.ok(s7BackWall && Math.abs(s7BackWall.point.z - -86.56) < 0.05, "bhop_badges Stage 7 back wall behind removed steps must be sealed at Z=-86.56");
+      assert.ok(
+        !world.physics.raycast(new Vector3(-12.8, 89.0, -76.2), new Vector3(0, -1, 0), 0.9),
+        "bhop_badges Stage 7 small green floor block must be removed",
+      );
+      for (const bz of [-68.28, -73.15]) {
+        assert.ok(
+          !world.physics.raycast(new Vector3(-12.8, 93.2, bz), new Vector3(0, -1, 0), 1.5),
+          `bhop_badges Stage 7 floating horizontal block at Z=${bz} must be removed`,
+        );
+      }
+      assert.ok(
+        !world.physics.raycast(new Vector3(-12.8, 94.8, -70.7), new Vector3(0, -1, 0), 2.3),
+        "bhop_badges Stage 7 center vertical block must be removed",
+      );
+      const s7RightRect = world.physics.raycast(new Vector3(-13.4, 91.5, -67.0), new Vector3(0, 0, 1), 2.0);
+      assert.ok(s7RightRect && Math.abs(s7RightRect.point.z - -65.84) < 0.05, "bhop_badges Stage 7 right grey rectangle behind removed pink banner must remain solid");
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

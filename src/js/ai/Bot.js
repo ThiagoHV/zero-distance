@@ -268,6 +268,8 @@ export class Bot {
       _recoverGoal: null,
       _recoverUntil: 0,
       _duelPhase: "STOP_BURST",
+      _cover: null,
+      _coverCD: 0,
       _duelTimer: 0,
       _crouchCommitUntil: 0,
     });
@@ -285,6 +287,70 @@ export class Bot {
     this.mat.depthWrite = true;
     this.laser.visible = false;
     this.glint.visible = false;
+  }
+
+  _findDuelCover() {
+    const g = this.g, t = this.target;
+    if (!t?.alive || !g.world?.visible) return null;
+    const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const fx = dx / len, fz = dz / len, sx = -fz, sz = fx;
+    const tEye = new T.Vector3(t.pos.x, t.pos.y + 1.55, t.pos.z);
+    const cands = [[1, 0], [-1, 0], [1, -0.8], [-1, -0.8], [0, -1], [1.7, -0.3], [-1.7, -0.3]];
+    const start = Math.floor(g.random() * cands.length);
+    const R = 2.3;
+    const p = new T.Vector3(), a = new T.Vector3();
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[(start + i) % cands.length];
+      p.set(this.pos.x + sx * c[0] * R + fx * c[1] * R, this.pos.y, this.pos.z + sz * c[0] * R + fz * c[1] * R);
+      a.set(p.x, p.y + 1.6, p.z);
+      if (g.world.visible(tEye, a)) continue;
+      a.y = p.y + 0.9;
+      if (g.world.visible(tEye, a)) continue;
+      if (!this._canWalkDirect(this.pos, p)) continue;
+      return p.clone();
+    }
+    return null;
+  }
+
+  _duelFlash() {
+    const g = this.g;
+    if (this.grenadeCD > 0 || !this.grenades?.length || !g.utility || !this.target?.alive) return false;
+    if (!this.grenades.find((gr) => gr.id === "flashbang")) return false;
+    if (!consumeGrenade(this.grenades, "flashbang")) return false;
+    this.grenadeCD = 5 + g.random() * 3;
+    this.throwAnimLeft = 0.48;
+    this.eye.copy(this.pos);
+    this.eye.y += 1.38;
+    const tDir = this.target.pos.clone().sub(this.eye).normalize();
+    tDir.y += 0.24;
+    g.utility.throwGrenade(this, "flashbang", this.eye.clone().addScaledVector(tDir, 0.5), tDir.normalize(), 19.5);
+    return true;
+  }
+
+  // Step behind a wall/corner, optionally pop-flash, then shoulder-peek 2-3 times (real player duel behavior)
+  _beginCover(dist, pro) {
+    const g = this.g;
+    const pos = this._findDuelCover();
+    if (!pos) {
+      this._coverCD = g.time + 1.5;
+      return false;
+    }
+    const flashed = dist > 5 && dist < 30 && g.random() < 0.55 + pro * 0.3 && this._duelFlash();
+    const hold = flashed ? 1.05 : 0.8 + g.random() * 0.55 - pro * 0.15;
+    this._cover = {
+      pos,
+      peekPos: this.pos.clone(),
+      phase: "HIDE",
+      until: g.time + hold,
+      expire: g.time + 9,
+      peeks: 0,
+      maxPeeks: 2 + (g.random() < 0.4 + pro * 0.3 ? 1 : 0),
+      flashed,
+      rethink: 0,
+    };
+    this._coverCD = g.time + 7;
+    return true;
   }
 
   _canWalkDirect(fromPos, toPos) {
@@ -837,7 +903,12 @@ export class Bot {
 
       this._duelTimer -= dt;
       if (this._duelTimer <= 0) {
-        if (isSniper) {
+        const coverP = 0.22 + proFactor * 0.25 + (this.hp < 60 ? 0.15 : 0);
+        if (!this._cover && g.time > (this._coverCD || 0) && dist > 4.5 && dist < 34 &&
+            (this.reloadLeft > 0 || g.random() < coverP) && this._beginCover(dist, proFactor)) {
+          this._duelPhase = "FALLBACK";
+          this._duelTimer = 0.5;
+        } else if (isSniper) {
           if (this.shootCD > 0.28) {
             this._duelPhase = "FALLBACK";
             this._duelTimer = 0.45 + this.g.random() * 0.45;
@@ -858,14 +929,15 @@ export class Bot {
           this._crouchCommitUntil = 0;
         } else if (this._duelPhase === "STOP_BURST") {
           // Reposition step to reset recoil & shift head angle (no robotic A-D-A-D spam)
-          this._duelPhase = this.g.random() < 0.25 && dist > 11 ? "WIDE_PEEK" : "REPOSITION";
-          this._duelTimer = 0.20 + this.g.random() * 0.22;
+          const r = this.g.random();
+          this._duelPhase = (proFactor > 0.25 && r < 0.22) ? "JIGGLE" : (r < 0.5 && dist > 11) ? "WIDE_PEEK" : "REPOSITION";
+          this._duelTimer = this._duelPhase === "JIGGLE" ? 0.35 + this.g.random() * 0.2 : 0.36 + this.g.random() * 0.34;
           this.strafe = this.g.random() < 0.65 ? -this.strafe : this.strafe;
           this._crouchCommitUntil = 0;
         } else {
           // Counter-strafe to a full stop before firing a crisp burst
           this._duelPhase = "STOP_BURST";
-          this._duelTimer = (0.42 + this.g.random() * 0.36) * (0.9 + proFactor * 0.15);
+          this._duelTimer = (0.26 + this.g.random() * 0.26) * (0.9 + proFactor * 0.15);
           if (dist < 22 && this.hp > 35 && this.g.random() < (0.30 + proFactor * 0.20)) {
             this._crouchCommitUntil = g.time + 0.38 + this.g.random() * 0.35;
           }
@@ -882,6 +954,52 @@ export class Bot {
         this.dir.set(sx * 0.85 + tx * 0.45, 0, sz * 0.85 + tz * 0.45).normalize();
       } else if (this._duelPhase === "FALLBACK") {
         this.dir.set(sx * 0.65 - tx * 0.72, 0, sz * 0.65 - tz * 0.72).normalize();
+      } else if (this._duelPhase === "JIGGLE") {
+        const jig = Math.sin(g.time * 14) > 0 ? 1 : -1;
+        this.dir.set(sx * jig, 0, sz * jig);
+      }
+    }
+
+    // Cover-peek cycle: hide behind geometry, wait/flash, then shoulder peek again (overrides movement)
+    const cv = this._cover;
+    if (cv) {
+      if (g.time > cv.expire || this.defuseClock > 0 || this.plantClock > 0 || this.blindLeft > 0) {
+        this._cover = null;
+      } else if (cv.phase === "HIDE") {
+        const cdx = cv.pos.x - this.pos.x, cdz = cv.pos.z - this.pos.z;
+        const cdd = Math.hypot(cdx, cdz);
+        if (cdd > 0.45) this.dir.set(cdx / cdd, 0, cdz / cdd);
+        else this.dir.set(0, 0, 0);
+        this._duelPhase = "FALLBACK";
+        if (g.time >= cv.until) {
+          cv.phase = "PEEK";
+          cv.until = g.time + (cv.flashed && cv.peeks === 0 ? 1.1 : 0.55 + g.random() * 0.55);
+          cv.rethink = g.time + 0.2;
+          this.thinkSoon = true;
+          this._duelPhase = "WIDE_PEEK";
+          this._duelTimer = 0.5;
+        }
+      } else {
+        if (cv.rethink > 0 && g.time >= cv.rethink) {
+          cv.rethink = 0;
+          this.thinkSoon = true;
+        }
+        if (g.time >= cv.until) {
+          cv.peeks++;
+          if (cv.peeks >= cv.maxPeeks) {
+            this._cover = null;
+            this._coverCD = g.time + 5;
+          } else {
+            cv.phase = "HIDE";
+            cv.until = g.time + 0.35 + g.random() * 0.6;
+            cv.flashed = false;
+          }
+        } else if (!this.target?.alive) {
+          const pdx = cv.peekPos.x - this.pos.x, pdz = cv.peekPos.z - this.pos.z;
+          const pdd = Math.hypot(pdx, pdz);
+          if (pdd > 0.4) this.dir.set(pdx / pdd, 0, pdz / pdd);
+          else this.dir.set(0, 0, 0);
+        }
       }
     }
 
@@ -1194,7 +1312,9 @@ export class Bot {
     const lookNode = this.path?.[0]?.pos || this.node?.pos;
     const yaw = this.target
       ? Math.atan2(this.pos.x - this.target.pos.x, this.pos.z - this.target.pos.z)
-      : this.holdingAngle && this._pixelYaw !== null
+      : (this._cover && this.lastSeen)
+        ? Math.atan2(this.pos.x - this.lastSeen.x, this.pos.z - this.lastSeen.z)
+        : this.holdingAngle && this._pixelYaw !== null
         ? this._pixelYaw
         : lookNode && this.dir.lengthSq() > 0.05
           ? Math.atan2(this.pos.x - lookNode.x, this.pos.z - lookNode.z)

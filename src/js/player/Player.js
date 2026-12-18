@@ -234,6 +234,7 @@ export class Player {
       const isDef = getModeRules(g.match?.mode).defusal;
       const allies = isDef ? g.actors.filter((a) => a.alive && a !== this && a.team === this.team) : [];
       if (isDef && age >= 1.5 && allies.length) {
+        g.spectatingC4 = null;
         if (i.tap("fire") || i.tap("jump") || i.tap("quickSwap")) {
           g.spectateIdx = ((g.spectateIdx || 0) + 1) % allies.length;
         }
@@ -255,7 +256,23 @@ export class Player {
         g.camera.updateProjectionMatrix();
         return;
       }
+      const c4 = g.utility?.c4Planted;
+      if (isDef && age >= 1.5 && this.team === "t" && c4 && !c4.exploded) {
+        g.spectating = null;
+        g.spectatingC4 = c4;
+        const ang = g.time * 0.28;
+        const c4Origin = new T.Vector3(c4.pos.x, c4.pos.y + 0.65, c4.pos.z);
+        const camDir = new T.Vector3(Math.cos(ang), 0.52, Math.sin(ang)).normalize();
+        const wall = g.world?.cast?.(c4Origin, camDir, 3.8);
+        const camDist = wall ? Math.max(0.8, wall.distance - 0.4) : 3.4;
+        g.camera.position.copy(c4Origin).addScaledVector(camDir, camDist);
+        g.camera.lookAt(c4.pos.x, c4.pos.y + 0.15, c4.pos.z);
+        g.camera.fov += (s.fov - g.camera.fov) * Math.min(1, dt * 10);
+        g.camera.updateProjectionMatrix();
+        return;
+      }
       g.spectating = null;
+      g.spectatingC4 = null;
       if (this.deathFrom && !s.reduceMotion) {
         const t = Math.min(1, age / 0.65);
         g.camera.position.copy(this.deathFrom);

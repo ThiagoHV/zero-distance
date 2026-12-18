@@ -493,13 +493,14 @@ export class Bot {
     const g = this.g;
     if (this.grenadeCD > 0 || !this.grenades?.length || !g.utility || this.blindLeft > 0) return;
 
-    // 1. Reactive utility when enemy is sighted at medium range
+    // 1. Reactive utility when enemy is sighted at medium range (avoid friendly fire with molotov/HE)
     if (this.target?.alive) {
       const dist = this.pos.distanceTo(this.target.pos);
+      const allyNearTarget = g.actors.some((a) => a.alive && a !== this && g.isAlly?.(this, a) && a.pos.distanceTo(this.target.pos) < 5.0);
       if (dist > 9 && dist < 36) {
         const prefOrder = dist < 20
-          ? ["flashbang", "hegrenade", "molotov", "incendiary", "smokegrenade"]
-          : ["smokegrenade", "molotov", "incendiary", "flashbang", "hegrenade"];
+          ? (allyNearTarget ? ["flashbang", "smokegrenade"] : ["flashbang", "hegrenade", "molotov", "incendiary", "smokegrenade"])
+          : (allyNearTarget ? ["smokegrenade", "flashbang"] : ["smokegrenade", "molotov", "incendiary", "flashbang", "hegrenade"]);
         const pref = prefOrder.map((id) => this.grenades.find((gr) => gr.id === id)).find(Boolean);
         if (pref && consumeGrenade(this.grenades, pref.id)) {
           this.grenadeCD = 7.5 + g.random() * 4;
@@ -1059,15 +1060,18 @@ export class Bot {
     const speed = Math.hypot(this.vel.x, this.vel.z),
       phase = g.time * (speed > 7 ? 14 : 10) + this.index;
     const walk = Math.min(1, speed / 6) * (this.grounded ? 1 : 0.2);
+    const lookNode = this.path?.[0]?.pos || this.node?.pos;
     const yaw = this.target
       ? Math.atan2(this.pos.x - this.target.pos.x, this.pos.z - this.target.pos.z)
       : this.holdingAngle && this._pixelYaw !== null
         ? this._pixelYaw
-        : this.dir.lengthSq()
-          ? Math.atan2(-this.dir.x, -this.dir.z)
-          : this.group.rotation.y;
+        : lookNode && this.dir.lengthSq() > 0.05
+          ? Math.atan2(this.pos.x - lookNode.x, this.pos.z - lookNode.z)
+          : this.dir.lengthSq()
+            ? Math.atan2(-this.dir.x, -this.dir.z)
+            : this.group.rotation.y;
     const difference = Math.atan2(Math.sin(yaw - this.group.rotation.y), Math.cos(yaw - this.group.rotation.y));
-    this.group.rotation.y += difference * (1 - Math.exp(-dt * 10));
+    this.group.rotation.y += difference * (1 - Math.exp(-dt * 12));
     this.group.rotation.z = 0;
     this.group.rotation.x = 0;
     this.limbs.forEach((limb) => { limb.rotation.z = 0; });

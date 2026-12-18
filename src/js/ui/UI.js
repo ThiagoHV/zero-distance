@@ -201,12 +201,29 @@ export class UI {
     this.shell(
       `<section class="cs2-home-screen">
         <div class="cs2-home-layout cs2-home-pure">
+          <div class="cs2-news-card">
+            <div class="cs2-news-head">
+              <span class="cs2-news-tag">COUNTER-STRIKE 2</span>
+              <h2>ZERO DISTANCE</h2>
+            </div>
+            <p class="cs2-news-copy">5v5 Competitivo Plant Bomb com bots táticos, utilitários completos e mapas originais ou refeitos em low-poly.</p>
+            <div class="cs2-news-map">
+              <img src="${getMapPreviewUrl(bgId)}" alt="${esc(meta.name)}">
+              <div>
+                <small>MAPA ATUAL</small>
+                <strong>${esc(meta.name)}</strong>
+                <span>${this.options.mapStyle === "remake" ? "VERSÃO REFEITA" : "VERSÃO ORIGINAL"}</span>
+              </div>
+            </div>
+            <button type="button" class="cs2-news-btn" id="home-open-play">SELECIONAR MAPA &amp; MODO</button>
+          </div>
+
           <div class="cs2-center-stage"></div>
 
           <aside class="cs2-right-col cs2-right-clean">
             <div class="cs2-panel cs2-rank-card">
               <div class="cs2-rank-top">
-                <div class="cs2-rank-crest">◇</div>
+                <div class="cs2-rank-crest">★</div>
                 <div>
                   <small>PATENTE · LV ${this.g.profile.level}</small>
                   <strong>${esc(rank(this.p.mmr))}</strong>
@@ -223,7 +240,7 @@ export class UI {
             <div class="cs2-launch-box">
               <button type="button" class="cs2-play-cta" id="deploy">
                 <span class="cs2-play-main">JOGAR <small id="cs2-cta-map">${esc(meta.name)}</small></span>
-                <span class="cs2-play-sub" id="cs2-cta-mode">${modeNameMap[this.options.mode] || "COMPETITIVO 5v5 · MR12"}</span>
+                <span class="cs2-play-sub" id="cs2-cta-mode">${modeNameMap[this.options.mode] || "COMPETITIVO 5v5 · MR12"} · ${this.options.mapStyle === "remake" ? "REFEITO" : "ORIGINAL"}</span>
                 <span class="cs2-play-arrow">▶</span>
               </button>
             </div>
@@ -234,6 +251,7 @@ export class UI {
       "no-scroll-screen cs2-home-page",
     );
 
+    this.button("home-open-play", () => this.play());
     this.button("deploy", () => {
       const options = {
         ...this.options,
@@ -244,7 +262,7 @@ export class UI {
     });
 
     clearTimeout(this.homeMapTimer);
-    this.g.setMenuPreview(bgId).catch(() => {});
+    this.g.setMenuPreview(bgId, this.options.mapStyle || "original").catch(() => {});
   }
   play() {
     this.options.modifier = "standard";
@@ -1946,13 +1964,20 @@ export class UI {
     }
     n.scoreboard.style.display = g.input.held("scoreboard") ? "grid" : "none";
     const spectating = !p.alive && isDef && g.spectating;
-    n["death-screen"].style.display = p.alive || spectating ? "none" : "grid";
+    const spectatingC4 = !p.alive && isDef && !spectating && g.spectatingC4;
+    n["death-screen"].style.display = p.alive || spectating || spectatingC4 ? "none" : "grid";
     if (n["cs2-spectate-bar"]) {
-      n["cs2-spectate-bar"].style.display = spectating ? "flex" : "none";
+      n["cs2-spectate-bar"].style.display = spectating || spectatingC4 ? "flex" : "none";
       if (spectating) {
         const sp = g.spectating;
         const wName = WEAPONS[sp.weapon]?.name || sp.weapon || "";
         const html = `<span class="sp-tag">ESPECTANDO</span><strong>${esc(sp.name)}</strong><span class="sp-hp">${Math.ceil(sp.hp)} HP</span><span class="sp-wep">${esc(wName)}</span><small>[CLIQUE / ESPAÇO] TROCAR ALIADO</small>`;
+        if (n["cs2-spectate-bar"].innerHTML !== html) n["cs2-spectate-bar"].innerHTML = html;
+      } else if (spectatingC4) {
+        const c4 = g.spectatingC4;
+        const rem = Math.max(0, c4.timer || 0).toFixed(1);
+        const siteLabel = c4.site?.name || "BOMBSITE";
+        const html = `<span class="sp-tag c4">C4 PLANTADA</span><strong>${esc(siteLabel)}</strong><span class="sp-c4-timer">${rem}s</span><small>PROTEJA A BOMBA</small>`;
         if (n["cs2-spectate-bar"].innerHTML !== html) n["cs2-spectate-bar"].innerHTML = html;
       }
     }

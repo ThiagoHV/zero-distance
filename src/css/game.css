@@ -4106,6 +4106,104 @@ footer.zd-footer {
   color: #f3bd75;
   border-radius: 0 2px 2px 0;
 }
+.cs2-news-card {
+  width: 310px;
+  align-self: flex-start;
+  margin-top: 12px;
+  padding: 18px 20px;
+  border-radius: 4px;
+  background: linear-gradient(155deg, rgba(20, 26, 34, 0.88), rgba(12, 16, 22, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 4px solid #e48a28;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  backdrop-filter: blur(8px);
+}
+.cs2-news-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cs2-news-tag {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  color: #f09e38;
+}
+.cs2-news-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #ffffff;
+}
+.cs2-news-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(226, 234, 242, 0.78);
+}
+.cs2-news-map {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cs2-news-map img {
+  width: 64px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.cs2-news-map div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cs2-news-map small {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  color: rgba(215, 226, 236, 0.55);
+}
+.cs2-news-map strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.cs2-news-map span {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6bc4ff;
+}
+.cs2-news-btn {
+  padding: 9px 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.cs2-news-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+#cs2-spectate-bar .sp-tag.c4 {
+  color: #ff6b52;
+}
+#cs2-spectate-bar .sp-c4-timer {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ff6b52;
+  font-variant-numeric: tabular-nums;
+}
 .cs2-map-style-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;

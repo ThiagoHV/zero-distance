@@ -149,9 +149,7 @@ export class UI {
     this.shell(
       `<section class="cs2-home-screen">
         <div class="cs2-home-layout cs2-home-pure">
-          <div class="cs2-center-stage">
-            <canvas id="cs2-agent-view" aria-label="Operador 3D do CS2; arraste para girar"></canvas>
-          </div>
+          <div class="cs2-center-stage"></div>
 
           <aside class="cs2-right-col cs2-right-clean">
             <div class="cs2-panel cs2-rank-card">
@@ -183,14 +181,6 @@ export class UI {
       "",
       "no-scroll-screen cs2-home-page",
     );
-
-    const agentCanvas = this.el.querySelector("#cs2-agent-view");
-    if (agentCanvas) {
-      this.agentShowcase = new AgentShowcase(this.g, agentCanvas, {
-        team: agentTeam,
-        pose: "gun",
-      });
-    }
 
     this.button("deploy", () => {
       const options = {

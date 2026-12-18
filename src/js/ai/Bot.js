@@ -67,6 +67,9 @@ export class Bot {
     this._recoverUntil = 0;
     this._steerDir = new T.Vector3();
     this._steerOrigin = new T.Vector3();
+    this._lastGoal = new T.Vector3();
+    this._pixelYaw = null;
+    this._holdUntil = 0;
     const rig = buildCsOperator({
       team: training ? "t" : team,
       facingNegZ: true,
@@ -191,6 +194,7 @@ export class Bot {
 
   chooseRoute(goal) {
     if (!goal) return;
+    this._lastGoal.copy(goal);
     if (this.g.world?.findNavPath) {
       const pts = this.g.world.findNavPath(this.pos, goal);
       this.path = pts.map((p) => ({ pos: p }));
@@ -198,7 +202,35 @@ export class Bot {
       this.path = this.g.world.route(this.pos, goal);
     }
     this.node = this.path.shift() || null;
-    this.routeTime = this.g.time + 2.2 + this.g.random() * 0.9;
+    this.routeTime = this.g.time + 5.2 + this.g.random() * 1.8;
+  }
+
+  _pickOpenPixelYaw() {
+    const g = this.g;
+    if (!g.world?.cast) return this.group.rotation.y;
+    const eye = this.eye;
+    let bestYaw = this.group.rotation.y;
+    let bestScore = -1;
+    const prioTarget = g.utility?.c4Planted?.pos || g.aiAdaptive?.lastContact?.pos || null;
+    const dir = new T.Vector3();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      dir.set(-Math.sin(a), 0, -Math.cos(a));
+      const hit = g.world.cast(eye, dir, 24);
+      const openDist = hit ? hit.distance : 24;
+      if (openDist < 4.0) continue; // Never stare at a nearby wall or crate
+      let score = openDist;
+      if (prioTarget) {
+        const toPrio = Math.atan2(this.pos.x - prioTarget.x, this.pos.z - prioTarget.z);
+        const align = Math.cos(a - toPrio);
+        score += align * 10;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestYaw = a;
+      }
+    }
+    return bestYaw;
   }
 
   _snapToNav(pos) {
@@ -345,11 +377,11 @@ export class Bot {
       assign = slot < 2 ? 0 : 1;
     }
     const anchorSite = sites[assign % sites.length] || siteA;
-    const ang = (this.index * 1.9) % (Math.PI * 2);
+    const ang = ((this.index % 5) * 1.45) + Math.floor(g.time / 14) * 0.9;
     return this._snapToNav(new T.Vector3(
-      anchorSite.center.x + Math.cos(ang) * 4.2,
+      anchorSite.center.x + Math.cos(ang) * 6.5,
       anchorSite.center.y,
-      anchorSite.center.z + Math.sin(ang) * 4.2,
+      anchorSite.center.z + Math.sin(ang) * 6.5,
     ));
   }
 
@@ -479,21 +511,23 @@ export class Bot {
 
     this._tryTacticalUtility(goal);
 
-    // Smart angle holding: only hold when on-site/post-plant WITH clear sightline and not recovering
+    // Smart angle holding: only hold briefly on-site with a verified open sightline (never stare at crates/walls)
     const c4Planted = g.utility?.c4Planted;
-    const hasSight = c4Planted
-      ? g.world.visible(this.eye, c4Planted.pos.clone().setY(c4Planted.pos.y + 0.8))
-      : true;
-    const shouldHold =
+    const wantHold =
       !best &&
       !(this._recoverGoal && g.time < this._recoverUntil) &&
       g.match?.defusal &&
       goal &&
-      this.pos.distanceTo(goal) < 2.8 &&
-      ((this.team === "ct" && !c4Planted) || (this.team === "t" && c4Planted && hasSight && (g.time % 6.0) < 3.6));
-    this.holdingAngle = shouldHold;
+      this.pos.distanceTo(goal) < 2.5 &&
+      ((this.team === "ct" && !c4Planted) || (this.team === "t" && c4Planted)) &&
+      (g.time % 8.5) < 4.5;
+    if (wantHold && !this.holdingAngle) {
+      this._pixelYaw = this._pickOpenPixelYaw();
+    }
+    this.holdingAngle = wantHold;
 
-    if (!shouldHold && (g.time > this.routeTime || (!this.node && this.path.length))) {
+    const goalChanged = goal && goal.distanceTo(this._lastGoal) > 5.5;
+    if (!this.holdingAngle && (goalChanged || g.time > this.routeTime || (!this.node && !this.path.length))) {
       if (goal) this.chooseRoute(goal);
     }
 
@@ -595,7 +629,7 @@ export class Bot {
 
     const following = !this.holdingAngle && this.node && (!this.target || this.state === "TAKE_COVER");
     if (following) {
-      if (Math.hypot(this.node.pos.x - this.pos.x, this.node.pos.z - this.pos.z) < 1.35) {
+      if (Math.hypot(this.node.pos.x - this.pos.x, this.node.pos.z - this.pos.z) < 1.05) {
         this.node = this.path.shift() || null;
       }
       if (this.node) {
@@ -876,13 +910,11 @@ export class Bot {
     const walk = Math.min(1, speed / 6) * (this.grounded ? 1 : 0.2);
     const yaw = this.target
       ? Math.atan2(this.pos.x - this.target.pos.x, this.pos.z - this.target.pos.z)
-      : this.holdingAngle && g.utility?.c4Planted
-        ? Math.atan2(this.pos.x - g.utility.c4Planted.pos.x, this.pos.z - g.utility.c4Planted.pos.z)
-        : this.holdingAngle && g.aiAdaptive?.lastContact
-          ? Math.atan2(this.pos.x - g.aiAdaptive.lastContact.pos.x, this.pos.z - g.aiAdaptive.lastContact.pos.z)
-          : this.dir.lengthSq()
-            ? Math.atan2(-this.dir.x, -this.dir.z)
-            : this.group.rotation.y;
+      : this.holdingAngle && this._pixelYaw !== null
+        ? this._pixelYaw
+        : this.dir.lengthSq()
+          ? Math.atan2(-this.dir.x, -this.dir.z)
+          : this.group.rotation.y;
     const difference = Math.atan2(Math.sin(yaw - this.group.rotation.y), Math.cos(yaw - this.group.rotation.y));
     this.group.rotation.y += difference * (1 - Math.exp(-dt * 10));
     this.group.rotation.z = 0;

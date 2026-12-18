@@ -253,7 +253,7 @@ function findNearestNavIdx(areas, navMeta, pos) {
   return best;
 }
 
-function aStarNavPath(areas, navMeta, fromPos, toPos, maxNodes = 450) {
+function aStarNavPath(areas, navMeta, fromPos, toPos, maxNodes = 2400) {
   if (!areas?.length) return [];
   const startIdx = findNearestNavIdx(areas, navMeta, fromPos);
   const goalIdx = findNearestNavIdx(areas, navMeta, toPos);
@@ -311,11 +311,14 @@ function aStarNavPath(areas, navMeta, fromPos, toPos, maxNodes = 450) {
       const nbIdx = byId.get(links[i]);
       if (nbIdx === undefined || closed[nbIdx]) continue;
       const nb = areas[nbIdx];
+      const dy = nb.center[1] - curArea.center[1];
+      if (dy > 1.45) continue; // Cannot jump up steep walls/ledges without ladder
+      const jumpPenalty = dy > 0.55 ? dy * 10 : 0;
       const step = Math.hypot(
         nb.center[0] - curArea.center[0],
-        (nb.center[1] - curArea.center[1]) * 1.4,
+        dy * 1.6,
         nb.center[2] - curArea.center[2],
-      );
+      ) + jumpPenalty;
       const tentG = gScore[cur] + step;
       if (tentG < gScore[nbIdx]) {
         cameFrom[nbIdx] = cur;

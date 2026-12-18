@@ -1607,7 +1607,7 @@ export class UI {
       m = g.match;
     this.h.hidden = false;
     if (!this.hudReady) {
-      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div id="cs2-avatars-ct" class="cs2-avatar-row ct"></div><div class="cs2-center-block"><strong id="cs2-timer">01:55</strong><div class="cs2-score-row"><span id="cs2-ct-score" class="ct">0</span><span id="cs2-t-score" class="t">0</span></div><small id="cs2-alive-vs">5 vs 5</small><span id="cs2-bomb-badge"></span></div><div id="cs2-avatars-t" class="cs2-avatar-row t"></div></div><div id="cs2-round-notice"></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div id="cs2-cash-corner"><small id="buy-hint-mini"></small><strong id="cs2-cash">$800</strong></div><div id="cs2-bottom-center"><div class="cs2-bc-left"><span id="cs2-armor-wrap"><i id="cs2-armor-icon"></i><b id="cs2-armor-val">0</b></span><div class="cs2-hp-block"><strong id="cs2-hp-val">100</strong><div class="cs2-hp-track"><i id="cs2-hp-bar"></i></div></div></div><div class="cs2-bc-mid"><span id="cs2-team-emblem"></span><div id="cs2-round-kills"></div></div><div class="cs2-bc-right"><div class="cs2-ammo-block"><strong id="cs2-ammo-val">30</strong><span id="cs2-reserve-val">90</span><i id="cs2-bullet-icon"></i></div><span id="cs2-kit-icon"></span><small id="cs2-reload-msg"></small></div></div><div id="cs2-loadout-stack"></div><div class="hud-bottom"><div class="health"><div class="hp-armor-row"><strong id="health"></strong></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
+      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div id="cs2-avatars-ct" class="cs2-avatar-row ct"></div><div class="cs2-center-block"><strong id="cs2-timer">01:55</strong><div class="cs2-score-row"><span id="cs2-ct-score" class="ct">0</span><span id="cs2-t-score" class="t">0</span></div><span id="cs2-bomb-badge"></span></div><div id="cs2-avatars-t" class="cs2-avatar-row t"></div></div><span id="cs2-fps-mini"></span><div id="cs2-round-notice"></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div id="cs2-cash-corner"><small id="buy-hint-mini"></small><strong id="cs2-cash">$800</strong></div><div id="cs2-bottom-center"><div class="cs2-bc-left"><span id="cs2-armor-wrap"><i id="cs2-armor-icon"></i><b id="cs2-armor-val">0</b></span><div class="cs2-hp-block"><strong id="cs2-hp-val">100</strong><div class="cs2-hp-track"><i id="cs2-hp-bar"></i></div></div></div><div class="cs2-bc-mid"><span id="cs2-team-emblem"></span><div id="cs2-round-kills"></div></div><div class="cs2-bc-right"><div class="cs2-ammo-block"><strong id="cs2-ammo-val">30</strong><span id="cs2-reserve-val">90</span><i id="cs2-bullet-icon"></i></div><span id="cs2-kit-icon"></span><small id="cs2-reload-msg"></small></div></div><div id="cs2-loadout-stack"></div><div id="cs2-spectate-bar"></div><div class="hud-bottom"><div class="health"><div class="hp-armor-row"><strong id="health"></strong></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
       this.hudReady = true;
       this.nodes = {};
       this.h.querySelectorAll("[id]").forEach((n) => (this.nodes[n.id] = n));
@@ -1654,7 +1654,6 @@ export class UI {
 
       text("cs2-ct-score", m.teamScore?.ct ?? 0);
       text("cs2-t-score", m.teamScore?.t ?? 0);
-      text("cs2-alive-vs", `${aliveCT} vs ${aliveT}`);
       const tSec = m.phase === "freeze" ? m.phaseLeft : m.bombPlanted ? (g.utility?.c4Planted?.timer ?? 0) : m.roundTimeLeft;
       const mm = Math.floor(Math.max(0, tSec) / 60);
       const ss = Math.floor(Math.max(0, tSec) % 60).toString().padStart(2, "0");
@@ -1697,11 +1696,33 @@ export class UI {
           notice.innerHTML = "";
         }
       }
-      const showBar = !!(g.weapon.isPlanting || g.weapon.isDefusing);
+      const allyDefuser = g.actors.find((a) => a.alive && a.isBot && a.team === p.team && a.defuseClock > 0);
+      const allyPlanter = g.actors.find((a) => a.alive && a.isBot && a.team === p.team && a.plantClock > 0);
+      const showBar = !!(g.weapon.isPlanting || g.weapon.isDefusing || allyDefuser || allyPlanter);
       n["plant-bar-wrap"].style.display = showBar ? "block" : "none";
       if (showBar) {
-        const pct = Math.round((g.weapon.isPlanting ? g.weapon.plantProgress : g.weapon.defuseProgress) * 100);
-        text("plant-label", g.weapon.isPlanting ? "PLANTANDO C4…" : "DESARMANDO C4…");
+        let pct = 0;
+        let lbl = "";
+        if (g.weapon.isPlanting) {
+          pct = Math.round((g.weapon.plantProgress || 0) * 100);
+          const rem = Math.max(0, 3.2 * (1 - (g.weapon.plantProgress || 0))).toFixed(1);
+          lbl = `PLANTANDO C4… ${rem}s`;
+        } else if (g.weapon.isDefusing) {
+          pct = Math.round((g.weapon.defuseProgress || 0) * 100);
+          const tot = p.hasDefuseKit ? 5.0 : 10.0;
+          const rem = Math.max(0, tot * (1 - (g.weapon.defuseProgress || 0))).toFixed(1);
+          lbl = `DESARMANDO C4… ${rem}s`;
+        } else if (allyDefuser) {
+          const tot = allyDefuser.hasDefuseKit ? 5.0 : 10.0;
+          pct = Math.min(100, Math.round((allyDefuser.defuseClock / tot) * 100));
+          const rem = Math.max(0, tot - allyDefuser.defuseClock).toFixed(1);
+          lbl = `${allyDefuser.name} DESARMANDO C4… ${rem}s`;
+        } else if (allyPlanter) {
+          pct = Math.min(100, Math.round((allyPlanter.plantClock / 3.2) * 100));
+          const rem = Math.max(0, 3.2 - allyPlanter.plantClock).toFixed(1);
+          lbl = `${allyPlanter.name} PLANTANDO C4… ${rem}s`;
+        }
+        text("plant-label", lbl);
         n["plant-bar"].style.width = `${pct}%`;
       }
     } else {
@@ -1860,6 +1881,7 @@ export class UI {
       }
     }
     text("perf", s.showFPS ? `${g.fps.toFixed(0)} FPS / ${g.frameMs.toFixed(1)} ms` : "");
+    text("cs2-fps-mini", `${Math.round(g.fps || 60)} FPS`);
     const stageInfo = g.world.stageZones?.[m.currentStage || 0];
     text(
       "hud-objective",
@@ -1901,7 +1923,17 @@ export class UI {
       this.lastHud = g.time;
     }
     n.scoreboard.style.display = g.input.held("scoreboard") ? "grid" : "none";
-    n["death-screen"].style.display = p.alive ? "none" : "grid";
+    const spectating = !p.alive && isDef && g.spectating;
+    n["death-screen"].style.display = p.alive || spectating ? "none" : "grid";
+    if (n["cs2-spectate-bar"]) {
+      n["cs2-spectate-bar"].style.display = spectating ? "flex" : "none";
+      if (spectating) {
+        const sp = g.spectating;
+        const wName = WEAPONS[sp.weapon]?.name || sp.weapon || "";
+        const html = `<span class="sp-tag">ESPECTANDO</span><strong>${esc(sp.name)}</strong><span class="sp-hp">${Math.ceil(sp.hp)} HP</span><span class="sp-wep">${esc(wName)}</span><small>[CLIQUE / ESPAÇO] TROCAR ALIADO</small>`;
+        if (n["cs2-spectate-bar"].innerHTML !== html) n["cs2-spectate-bar"].innerHTML = html;
+      }
+    }
     if (!p.alive) {
       const d = g.deathInfo || { killer: g.world.meta.name, weapon: "—", distance: 0, zone: "torso" };
       text("death-map", g.world.meta.name);

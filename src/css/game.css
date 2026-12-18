@@ -4106,12 +4106,58 @@ footer.zd-footer {
   color: #f3bd75;
   border-radius: 0 2px 2px 0;
 }
-#cs2-alive-vs {
-  font-size: 10.5px;
+#cs2-fps-mini {
+  position: fixed;
+  top: 8px;
+  right: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: rgba(225, 236, 245, 0.48);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 6;
+  font-variant-numeric: tabular-nums;
+}
+#cs2-spectate-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 22px;
+  border-radius: 4px;
+  background: rgba(10, 15, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  pointer-events: none;
+  z-index: 8;
+}
+#cs2-spectate-bar .sp-tag {
+  font-size: 10px;
   font-weight: 800;
-  color: #eef3f8;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
-  letter-spacing: 0.3px;
+  letter-spacing: 1px;
+  color: #8cc4ff;
+}
+#cs2-spectate-bar strong {
+  font-size: 15px;
+  font-weight: 900;
+}
+#cs2-spectate-bar .sp-hp {
+  font-size: 13px;
+  font-weight: 800;
+  color: #7bff9c;
+}
+#cs2-spectate-bar .sp-wep {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+}
+#cs2-spectate-bar small {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-left: 6px;
 }
 #cs2-bomb-badge {
   font-size: 9.5px;

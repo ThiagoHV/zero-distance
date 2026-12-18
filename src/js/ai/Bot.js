@@ -85,7 +85,8 @@ export class Bot {
     rig.elbowR.rotation.set(-0.78, -0.25, 0);
 
     this.rifle = new T.Group();
-    this.rifle.position.set(0.05, 0.21, 0.25);
+    this.rifle.position.set(0.06, 0.30, 0.26);
+    this.rifle.rotation.y = 0.08;
     this.torso.add(this.rifle);
     const part = (parent, x, y, z, w, h, d, material = this.dark) => {
       const m = new T.Mesh(g.botGeometry, material);
@@ -798,19 +799,21 @@ export class Bot {
         this.throwAnimLeft = Math.max(0, this.throwAnimLeft - dt);
         const tp = 1 - this.throwAnimLeft / 0.48;
         const swing = tp < 0.35 ? -0.9 * (tp / 0.35) : -0.9 + 1.65 * ((tp - 0.35) / 0.65);
-        this.op.setGlbBoneDelta("armUR", -0.55 + swing, -0.05, 0.45);
-        this.op.setGlbBoneDelta("armLR", -0.75 + swing * 0.4, 0.15, 0.05);
+        this.op.setGlbBoneDelta("armUR", -0.95 + swing, -0.25, 0.35);
+        this.op.setGlbBoneDelta("armLR", -0.55 + swing * 0.4, 0.45, 0.05);
+        this.op.setGlbBoneDelta("armUL", -0.85, 0.35, -0.32);
+        this.op.setGlbBoneDelta("armLL", -0.50, -0.40, -0.05);
       } else if (this.reloadLeft > 0) {
         const rp = Math.sin(g.time * 9) * 0.16;
-        this.op.setGlbBoneDelta("armUR", 0.12, -0.08, 0.42);
-        this.op.setGlbBoneDelta("armLR", -0.68, 0.28, 0.08);
-        this.op.setGlbBoneDelta("armUL", -0.20 + rp, 0.12, -0.58);
-        this.op.setGlbBoneDelta("armLL", -0.65 + rp, -0.35, 0.0);
+        this.op.setGlbBoneDelta("armUR", -0.82, -0.28, 0.35);
+        this.op.setGlbBoneDelta("armLR", -0.68, 0.55, 0.08);
+        this.op.setGlbBoneDelta("armUL", -0.75 + rp, 0.38, -0.32);
+        this.op.setGlbBoneDelta("armLL", -0.70 + rp, -0.42, 0.0);
       } else {
-        this.op.setGlbBoneDelta("armUR", -0.15 - kick - ab * 0.18, -0.10, 0.40);
-        this.op.setGlbBoneDelta("armLR", -0.92 - kick * 0.5, 0.20, 0.05);
-        this.op.setGlbBoneDelta("armUL", -0.32 - kick * 0.8 - ab * 0.18, 0.05, -0.62);
-        this.op.setGlbBoneDelta("armLL", -0.78 - kick * 0.4, -0.25, 0.0);
+        this.op.setGlbBoneDelta("armUR", -0.95 - kick * 0.8 - ab * 0.14, -0.32, 0.35);
+        this.op.setGlbBoneDelta("armLR", -0.48 - kick * 0.4, 0.55, 0.05);
+        this.op.setGlbBoneDelta("armUL", -0.90 - kick * 0.7 - ab * 0.14, 0.42, -0.32);
+        this.op.setGlbBoneDelta("armLL", -0.55 - kick * 0.3, -0.45, -0.05);
       }
     }
     this.glint.visible = false;

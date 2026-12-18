@@ -211,12 +211,12 @@ void main(){
   }
   applySettings() {
     const s = this.profile.data.settings;
+    const isDefMap = !!this.world?.isRealDefusalMap;
     this.basePixelRatio =
-      Math.min(devicePixelRatio, 1.15, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
+      Math.min(devicePixelRatio, isDefMap ? 1.0 : 1.15, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
       s.renderScale;
-    this.renderer.setPixelRatio(this.basePixelRatio * (this.dynScale || 1));
-    const isHeavyDefusal = !!this.world?.isRealDefusalMap && this.world?.mapId !== "de_dust2";
-    this.renderer.shadowMap.enabled = s.shadows !== "off" && !isHeavyDefusal;
+    this.renderer.setPixelRatio(this.basePixelRatio);
+    this.renderer.shadowMap.enabled = s.shadows !== "off" && !isDefMap;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.sun.castShadow = this.renderer.shadowMap.enabled;
     if(this.world?.exactMapVisual){
@@ -1012,28 +1012,6 @@ void main(){
       this.lastRender = now;
       if (this.renderSamples.length < 120)
         this.renderSamples.push(this.frameMs);
-
-      // Dynamic resolution & shadow guard to keep >= 50 FPS on every map/situation
-      if (this.running && !this.paused && now - (this._dynAdjustAt || 0) > 250) {
-        this._dynAdjustAt = now;
-        if (this.avgFrameMs > 18.0) {
-          if (this.renderer.shadowMap.enabled && this.avgFrameMs > 19.2) {
-            this.renderer.shadowMap.enabled = false;
-            this.sun.castShadow = false;
-          }
-          const next = Math.max(0.55, +(this.dynScale - 0.07).toFixed(2));
-          if (next !== this.dynScale) {
-            this.dynScale = next;
-            this.renderer.setPixelRatio((this.basePixelRatio || 1) * this.dynScale);
-          }
-        } else if (this.avgFrameMs < 12.5 && this.dynScale < 1.0) {
-          const next = Math.min(1.0, +(this.dynScale + 0.03).toFixed(2));
-          if (next !== this.dynScale) {
-            this.dynScale = next;
-            this.renderer.setPixelRatio((this.basePixelRatio || 1) * this.dynScale);
-          }
-        }
-      }
     }
   }
   benchmark() {

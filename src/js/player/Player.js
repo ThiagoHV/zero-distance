@@ -230,9 +230,34 @@ export class Player {
     this.spawnProtection -= dt;
     if (!this.alive) {
       this.deathTimer -= dt;
+      const age = g.time - this.deathAt;
+      const isDef = getModeRules(g.match?.mode).defusal;
+      const allies = isDef ? g.actors.filter((a) => a.alive && a !== this && a.team === this.team) : [];
+      if (isDef && age >= 1.5 && allies.length) {
+        if (i.tap("fire") || i.tap("jump") || i.tap("quickSwap")) {
+          g.spectateIdx = ((g.spectateIdx || 0) + 1) % allies.length;
+        }
+        const ally = allies[(g.spectateIdx || 0) % allies.length];
+        g.spectating = ally;
+        const yaw = ally.group?.rotation?.y || 0;
+        const fwdX = -Math.sin(yaw);
+        const fwdZ = -Math.cos(yaw);
+        const headOrigin = new T.Vector3(ally.pos.x, ally.pos.y + 1.58, ally.pos.z);
+        const backDir = new T.Vector3(-fwdX, 0.28, -fwdZ).normalize();
+        const wall = g.world?.cast?.(headOrigin, backDir, 2.8);
+        const camDist = wall ? Math.max(0.4, wall.distance - 0.35) : 2.6;
+        g.camera.position.copy(headOrigin).addScaledVector(backDir, camDist);
+        const lookAt = ally.target?.alive
+          ? new T.Vector3(ally.target.pos.x, ally.target.pos.y + 1.25, ally.target.pos.z)
+          : new T.Vector3(ally.pos.x + fwdX * 14, ally.pos.y + 1.4, ally.pos.z + fwdZ * 14);
+        g.camera.lookAt(lookAt);
+        g.camera.fov += (s.fov - g.camera.fov) * Math.min(1, dt * 10);
+        g.camera.updateProjectionMatrix();
+        return;
+      }
+      g.spectating = null;
       if (this.deathFrom && !s.reduceMotion) {
-        const age = g.time - this.deathAt,
-          t = Math.min(1, age / 0.65);
+        const t = Math.min(1, age / 0.65);
         g.camera.position.copy(this.deathFrom);
         g.camera.position.y -= t * 0.85;
         g.camera.lookAt(this.deathLook);
@@ -240,9 +265,10 @@ export class Player {
         g.camera.fov += (72 - g.camera.fov) * (1 - Math.exp(-dt * 3));
         g.camera.updateProjectionMatrix();
       }
-      if (this.deathTimer <= 0 && !getModeRules(g.match?.mode).defusal && (g.match.phase === "warmup" || !["duel", "survival"].includes(g.match.mode))) g.respawn(this);
+      if (this.deathTimer <= 0 && !isDef && (g.match.phase === "warmup" || !["duel", "survival"].includes(g.match.mode))) g.respawn(this);
       return;
     }
+    g.spectating = null;
     this.applyLook();
     if (this.freeFly || g.ui?.buyMenuOpen || g.cheatMenuOpen) {
       if (g.ui?.buyMenuOpen || g.cheatMenuOpen) {

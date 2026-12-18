@@ -406,6 +406,8 @@ export function buildCsOperator({
   let glbData = null;
   let glbMaterials = [];
   const _tmpQuat = new T.Quaternion();
+  const _tmpBodyQ = new T.Quaternion();
+  const _tmpBodyInvQ = new T.Quaternion();
   const _tmpParentQ = new T.Quaternion();
   const _tmpRestWorldQ = new T.Quaternion();
   const _tmpEuler = new T.Euler(0, 0, 0, "YXZ");
@@ -414,10 +416,14 @@ export function buildCsOperator({
     const bone = glbData?.bones[key];
     const restLocal = glbData?.restQuats[key];
     if (!bone || !restLocal || !bone.parent) return;
-    bone.parent.updateMatrixWorld(true);
+    body.updateMatrixWorld(true);
+    body.getWorldQuaternion(_tmpBodyQ);
+    _tmpBodyInvQ.copy(_tmpBodyQ).invert();
     bone.parent.getWorldQuaternion(_tmpParentQ);
     _tmpEuler.set(rx, ry, rz, "YXZ");
     _tmpQuat.setFromEuler(_tmpEuler);
+    // Apply delta in character body-local space so rotations never depend on bot world yaw
+    _tmpQuat.premultiply(_tmpBodyQ).multiply(_tmpBodyInvQ);
     _tmpRestWorldQ.copy(_tmpParentQ).multiply(restLocal);
     _tmpQuat.multiply(_tmpRestWorldQ);
     bone.quaternion.copy(_tmpParentQ.invert().multiply(_tmpQuat));
@@ -473,10 +479,10 @@ export function buildCsOperator({
     }
     glbHolder.add(inst.clone);
     // Natural tactical rifle-ready pose in character space (right hand on grip, left hand on handguard)
-    setGlbBoneDelta("armUR", -0.15, -0.10, 0.40);
-    setGlbBoneDelta("armLR", -0.92, 0.20, 0.05);
-    setGlbBoneDelta("armUL", -0.25, 0.05, -0.62);
-    setGlbBoneDelta("armLL", -0.45, -0.25, 0.0);
+    setGlbBoneDelta("armUR", -0.95, -0.32, 0.35);
+    setGlbBoneDelta("armLR", -0.48, 0.55, 0.05);
+    setGlbBoneDelta("armUL", -0.90, 0.42, -0.32);
+    setGlbBoneDelta("armLL", -0.55, -0.45, -0.05);
     setGlbGrip(0.55);
     if (onGlbAttached) onGlbAttached();
   };

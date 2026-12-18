@@ -448,6 +448,11 @@ export class Bot {
       const mainSite = sites[g.match?.teamSiteChoice ?? 0] || siteA;
       const altSite = mainSite === siteA ? siteB : siteA;
 
+      const isSniperWeapon = this.primary === "awp" || this.primary === "ssg08" || this.primary === "g3sg1" || this.primary === "scar20";
+      if (isSniperWeapon && !this.hasC4 && roundAge < 24 && roundLeft > 42 && !recentContact) {
+        return midPos;
+      }
+
       // Individualistic human-like solo plays (lurker flanks, roamer off-angles, solo mid picks)
       if (!this.hasC4 && roundLeft > 42 && this._soloGoal && g.time < this._soloUntil) {
         return this._soloGoal;
@@ -501,6 +506,11 @@ export class Bot {
     }
     // Late round with no contact at weak site: weak anchor rotates toward mid to support
     if (roundLeft < 35 && aliveCT <= 3 && slot === 2) {
+      return midPos;
+    }
+
+    const isSniperWeapon = this.primary === "awp" || this.primary === "ssg08" || this.primary === "g3sg1" || this.primary === "scar20";
+    if (isSniperWeapon && !recentContact && roundAge < 22 && (this.index % 2 === 0 || strat === "STD_212")) {
       return midPos;
     }
 
@@ -822,8 +832,8 @@ export class Bot {
       if (dist > 1e-4) this.dir.multiplyScalar(1 / dist);
       const tx = this.dir.x, tz = this.dir.z;
       const sx = tz * this.strafe, sz = -tx * this.strafe;
-      const isSniper = this.weapon === "awp" || this.weapon === "ssg08";
-      const isCqb = this.weapon === "mp9" || this.weapon === "mac10" || this.weapon === "p90" || this.weapon === "ump45" || this.weapon === "nova" || this.weapon === "xm1014";
+      const isSniper = this.weapon === "awp" || this.weapon === "ssg08" || this.weapon === "g3sg1" || this.weapon === "scar20";
+      const isCqb = this.weapon === "mp9" || this.weapon === "mac10" || this.weapon === "mp5sd" || this.weapon === "p90" || this.weapon === "ump45" || this.weapon === "nova" || this.weapon === "xm1014";
 
       this._duelTimer -= dt;
       if (this._duelTimer <= 0) {
@@ -877,7 +887,7 @@ export class Bot {
 
     const effReaction = Math.max(0.14, d.reaction * (1.15 - proFactor * 0.45) - Math.min(0.08, (this.skill?.reactGain || 0) + (g.aiAdaptive?.[this.team]?.react || 0)));
     const curSpeed = Math.hypot(this.vel.x, this.vel.z);
-    const isCqbGun = this.weapon === "mp9" || this.weapon === "mac10" || this.weapon === "p90" || this.weapon === "ump45" || this.weapon === "nova" || this.weapon === "xm1014";
+    const isCqbGun = this.weapon === "mp9" || this.weapon === "mac10" || this.weapon === "mp5sd" || this.weapon === "p90" || this.weapon === "ump45" || this.weapon === "nova" || this.weapon === "xm1014";
     const settledToShoot = this._duelPhase === "STOP_BURST" || curSpeed < 2.2 || isCqbGun;
     if (this.target?.alive && this.blindLeft <= 0) {
       this._aimTrackPos.lerp(this.target.pos, Math.min(1, dt * (6.0 + proFactor * 8.5)));

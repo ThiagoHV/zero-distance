@@ -513,7 +513,8 @@ void main(){
         }
         this.weapon.reset(roundNum > 1);
       } else {
-        buyForBot(a, a.team, roundNum, m.rules);
+        const teammates = this.actors.filter((x) => !x.isPlayer && x.team === a.team);
+        buyForBot(a, a.team, roundNum, m.rules, teammates);
         a.reset(spawnPos, spawnYaw);
       }
     }

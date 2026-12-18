@@ -510,13 +510,14 @@ function toFastMapMaterial(m, cache) {
   return lam;
 }
 
-function optimizeDefusalVisuals(visRoot, doorsJson, mapId) {
+function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
   const doorRenderNames = new Set();
   for (const d of doorsJson?.doors || []) {
     for (const rn of d.renderNames || []) doorRenderNames.add(rn);
   }
   visRoot.updateMatrixWorld(true);
   const isHeavyMap = mapId !== "de_dust2";
+  const bnd = Array.isArray(nav?.bounds) && nav.bounds.length >= 4 ? nav.bounds : null;
   const matCache = new Map();
   const batches = new Map();
   const toRemove = [];
@@ -545,13 +546,18 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId) {
       _box.getSize(_size);
       _box.getCenter(_center);
       diag = _size.length();
-      if (diag < 0.30) {
+      // Remove decorative small clutter props & far out-of-bounds skybox props for a clean, low-poly-fast CS2 look
+      const outOfBounds = bnd && (
+        _center.x < bnd[0] - 24 || _center.x > bnd[2] + 24 ||
+        _center.z < bnd[1] - 24 || _center.z > bnd[3] + 24
+      );
+      if (diag < 0.85 || outOfBounds) {
         o.visible = false;
         toRemove.push(o);
         return;
       }
     }
-    o.receiveShadow = !isHeavyMap || diag >= 2.5;
+    o.receiveShadow = !isHeavyMap || diag >= 2.8;
 
     if (Array.isArray(o.material)) {
       o.material = o.material.map((m) => toFastMapMaterial(m, matCache));
@@ -624,7 +630,7 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
     if (visualGltf?.scene) {
       const visRoot = visualGltf.scene;
       visRoot.name = `cs2_visual_${mapId}`;
-      optimizeDefusalVisuals(visRoot, doorsJson, mapId);
+      optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav);
       w.root.add(visRoot);
       w.exactMapVisual = visRoot;
     }

@@ -17,7 +17,7 @@ import { MAP_THEMES } from "../js/world/MapThemes.js";
 import { getMapPreviewUrl } from "../js/ui/MapPreviews.js";
 import { attachRealCsMap, REAL_CS_MAP_IDS, REAL_CS_STAGE_COUNTS, getRealCsStageLabel } from "../js/world/RealCsMaps.js";
 import { Physics } from "../js/core/Physics.js";
-import { BufferAttribute, BufferGeometry, Group, Vector3 } from "../vendor/three.module.js";
+import { BufferAttribute, BufferGeometry, Group, Raycaster, Vector3 } from "../vendor/three.module.js";
 import { canTeamBuy, getItemPrice, getLossBonusAmount, addGrenade, consumeGrenade } from "../js/modes/Economy.js";
 import { buildCsOperator } from "../js/ai/CsOperatorMesh.js";
 
@@ -740,15 +740,16 @@ test("CT and TR operator models have full hitbox coverage and solid actor capsul
   for (const team of ["ct", "t"]) {
     const hits = [];
     const op = buildCsOperator({ team, tagActor: { team }, hitMeshesOut: hits, castShadow: false });
-    let totalMeshes = 0;
-    op.root.traverse((obj) => {
-      if (obj.isMesh) totalMeshes++;
-    });
-    assert.ok(totalMeshes >= 30, `${team} operator should have full articulated mesh parts`);
-    assert.equal(hits.length, totalMeshes, `Every visible mesh on ${team} operator must have a hit zone`);
-    for (const m of hits) {
-      assert.ok(["head", "torso", "arms", "legs"].includes(m.userData.zone), `Invalid hit zone ${m.userData.zone}`);
+    assert.equal(hits.length, 5, `${team} operator should expose 5 exact hitbox zones (head, torso, 2 arms, legs)`);
+    const zones = new Set(hits.map((m) => m.userData.zone));
+    for (const z of ["head", "torso", "arms", "legs"]) {
+      assert.ok(zones.has(z), `${team} operator must cover ${z} hitbox zone`);
     }
+    op.root.updateMatrixWorld(true);
+    const headHit = new Raycaster(new Vector3(0, 1.60, 2), new Vector3(0, 0, -1), 0, 5).intersectObjects(hits, false);
+    assert.equal(headHit[0]?.object?.userData?.zone, "head", `${team} head shot at Y=1.60 must register head zone (4.0x)`);
+    const legHit = new Raycaster(new Vector3(0, 0.40, 2), new Vector3(0, 0, -1), 0, 5).intersectObjects(hits, false);
+    assert.equal(legHit[0]?.object?.userData?.zone, "legs", `${team} leg shot at Y=0.40 must register legs zone (0.75x)`);
   }
 
   const phys = new Physics();

@@ -594,6 +594,14 @@ export class Bot {
       this.group.scale.setScalar(Math.max(0.01, 1 - Math.max(0, age - 0.3) * 1.1));
       this.torso.position.y = 0.04 + (motion ? Math.sin(t * Math.PI) * 0.14 : 0);
       this.limbs.forEach((limb, i) => { limb.rotation.z = motion ? t * (i % 2 ? 0.8 : -0.8) : 0; });
+      if (this.op?.hasGlb && motion) {
+        this.op.setGlbBoneDelta("spine1", t * 0.45, 0, 0);
+        this.op.setGlbBoneDelta("legUL", -t * 0.65, 0, 0);
+        this.op.setGlbBoneDelta("legLL", t * 1.1, 0, 0);
+        this.op.setGlbBoneDelta("legUR", -t * 0.35, 0, 0);
+        this.op.setGlbBoneDelta("armUR", 0.25 * t, -0.2 * t, 0.25);
+        this.op.setGlbBoneDelta("armUL", 0.25 * t, 0.2 * t, -0.25);
+      }
       this.group.position.copy(this.pos);
       this.group.position.y += 0.1 * t;
       this.group.position.addScaledVector(this.deathDirection || this.dir, t * 0.35);
@@ -632,22 +640,41 @@ export class Bot {
       ? Math.max(-0.5, Math.min(0.5, (this.pos.y - this.target.pos.y) / Math.max(4, this.pos.distanceTo(this.target.pos))))
       : 0;
     if (this.op?.hasGlb) {
-      const stride = Math.sin(phase) * walk * 0.52;
-      this.op.setGlbBoneDelta("legUL", stride, 0, 0);
-      this.op.setGlbBoneDelta("legUR", -stride, 0, 0);
-      this.op.setGlbBoneDelta("legLL", Math.max(0, -stride) * 0.7, 0, 0);
-      this.op.setGlbBoneDelta("legLR", Math.max(0, stride) * 0.7, 0, 0);
-      this.op.setGlbBoneDelta("spine1", 0, 0, Math.sin(phase) * walk * 0.03);
-      this.op.setGlbBoneDelta("head", this.head.rotation.x * 0.75, 0, 0);
+      const wantCrouch = !!(this.grounded && this.state === "AIM" && (this.index % 2 === 0 || this.hp < 55));
+      this.crouched = wantCrouch;
+      this.crouchBlend = (this.crouchBlend || 0) + ((wantCrouch ? 1 : 0) - (this.crouchBlend || 0)) * Math.min(1, dt * 12);
+      this.airBlend = (this.airBlend || 0) + ((!this.grounded ? 1 : 0) - (this.airBlend || 0)) * Math.min(1, dt * 14);
+      const cb = this.crouchBlend;
+      const ab = this.airBlend;
+      if (this.op.hips) this.op.hips.position.y = 0.89 - cb * 0.34;
+      if (this.op.glbHolder) this.op.glbHolder.position.y = -cb * 0.36;
+
+      const stride = Math.sin(phase) * walk * 0.52 * (1 - cb * 0.45);
+      const kick = this.shotKick * 0.24;
+      this.op.setGlbBoneDelta("legUL", stride - cb * 0.82 - ab * 0.55, 0, 0);
+      this.op.setGlbBoneDelta("legUR", -stride - cb * 0.72 - ab * 0.35, 0, 0);
+      this.op.setGlbBoneDelta("legLL", Math.max(0, -stride) * 0.7 + cb * 1.35 + ab * 0.95, 0, 0);
+      this.op.setGlbBoneDelta("legLR", Math.max(0, stride) * 0.7 + cb * 1.20 + ab * 0.65, 0, 0);
+      this.op.setGlbBoneDelta("spine1", cb * 0.14 - kick * 0.45, 0, Math.sin(phase) * walk * 0.03);
+      this.op.setGlbBoneDelta("head", this.head.rotation.x * 0.75 - cb * 0.08, 0, 0);
+
       if (this.throwAnimLeft > 0) {
         this.throwAnimLeft = Math.max(0, this.throwAnimLeft - dt);
         const tp = 1 - this.throwAnimLeft / 0.48;
         const swing = tp < 0.35 ? -0.9 * (tp / 0.35) : -0.9 + 1.65 * ((tp - 0.35) / 0.65);
         this.op.setGlbBoneDelta("armUR", -0.55 + swing, -0.05, 0.45);
         this.op.setGlbBoneDelta("armLR", -0.75 + swing * 0.4, 0.15, 0.05);
+      } else if (this.reloadLeft > 0) {
+        const rp = Math.sin(g.time * 9) * 0.16;
+        this.op.setGlbBoneDelta("armUR", 0.12, -0.08, 0.42);
+        this.op.setGlbBoneDelta("armLR", -0.68, 0.28, 0.08);
+        this.op.setGlbBoneDelta("armUL", -0.20 + rp, 0.12, -0.58);
+        this.op.setGlbBoneDelta("armLL", -0.65 + rp, -0.35, 0.0);
       } else {
-        this.op.setGlbBoneDelta("armUR", -0.15, -0.10, 0.40);
-        this.op.setGlbBoneDelta("armLR", -0.92, 0.20, 0.05);
+        this.op.setGlbBoneDelta("armUR", -0.15 - kick - ab * 0.18, -0.10, 0.40);
+        this.op.setGlbBoneDelta("armLR", -0.92 - kick * 0.5, 0.20, 0.05);
+        this.op.setGlbBoneDelta("armUL", -0.32 - kick * 0.8 - ab * 0.18, 0.05, -0.62);
+        this.op.setGlbBoneDelta("armLL", -0.78 - kick * 0.4, -0.25, 0.0);
       }
     }
     this.glint.visible = false;

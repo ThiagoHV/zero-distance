@@ -148,11 +148,31 @@ const GEO = {
   kneePad: null,
   handPalm: null,
   shoulderJoint: null,
+  hitHead: null,
+  hitTorso: null,
+  hitArm: null,
+  hitLegs: null,
 };
+
+let HITBOX_MAT = null;
+function getHitboxMat() {
+  if (HITBOX_MAT) return HITBOX_MAT;
+  HITBOX_MAT = new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    colorWrite: false,
+  });
+  return HITBOX_MAT;
+}
 
 function getGeo() {
   if (GEO.sphere) return GEO;
   GEO.sphere = new T.SphereGeometry(0.106, 18, 14);
+  GEO.hitHead = new T.SphereGeometry(0.155, 10, 8);
+  GEO.hitTorso = new T.BoxGeometry(0.38, 0.62, 0.26);
+  GEO.hitArm = new T.BoxGeometry(0.14, 0.50, 0.14);
+  GEO.hitLegs = new T.BoxGeometry(0.36, 0.80, 0.28);
   // Natural sloped shoulder torso taper without sharp pipe rim
   GEO.cylTorso = new T.CylinderGeometry(0.162, 0.140, 0.48, 14);
   GEO.cylPelvis = new T.CylinderGeometry(0.148, 0.140, 0.18, 12);
@@ -261,10 +281,6 @@ export function buildCsOperator({
     if (sx !== 1 || sy !== 1 || sz !== 1) m.scale.set(sx, sy, sz);
     m.castShadow = castShadow && shadow;
     m.receiveShadow = false;
-    if (tagActor && zone) {
-      m.userData = { actor: tagActor, zone };
-      if (hitMeshesOut) hitMeshesOut.push(m);
-    }
     fallbackMeshes.push(m);
     parent.add(m);
     return m;
@@ -367,6 +383,24 @@ export function buildCsOperator({
   const weaponSocket = new T.Group();
   torso.add(weaponSocket);
 
+  // Dedicated CS2 hitbox primitives (fast, exact head 4.0x / torso 1.0x / arms 0.75x / legs 0.75x)
+  if (tagActor) {
+    const hbMat = getHitboxMat();
+    const addHitbox = (parent, geometry, x, y, z, zone) => {
+      const hm = new T.Mesh(geometry, hbMat);
+      hm.position.set(x, y, z);
+      hm.userData = { actor: tagActor, zone };
+      if (hitMeshesOut) hitMeshesOut.push(hm);
+      parent.add(hm);
+      return hm;
+    };
+    addHitbox(head, geo.hitHead, 0, 0.11, 0, "head");
+    addHitbox(torso, geo.hitTorso, 0, 0.26, 0, "torso");
+    addHitbox(arms[0], geo.hitArm, 0, -0.22, 0, "arms");
+    addHitbox(arms[1], geo.hitArm, 0, -0.22, 0, "arms");
+    addHitbox(hips, geo.hitLegs, 0, -0.44, 0, "legs");
+  }
+
   const glbHolder = new T.Group();
   body.add(glbHolder);
   let glbData = null;
@@ -433,24 +467,9 @@ export function buildCsOperator({
           glbMaterials.push(clonedMat);
         }
       }
-      if (tagActor) {
-        m.userData = { actor: tagActor, zone: zoneForGlbMesh(m.name) };
-        if (hitMeshesOut && !hitMeshesOut.includes(m)) hitMeshesOut.push(m);
-        if (tagActor.g?.hitMeshes && !tagActor.g.hitMeshes.includes(m)) {
-          tagActor.g.hitMeshes.push(m);
-        }
-      }
     }
     for (const fm of fallbackMeshes) {
       fm.visible = false;
-      if (hitMeshesOut) {
-        const idx = hitMeshesOut.indexOf(fm);
-        if (idx >= 0) hitMeshesOut.splice(idx, 1);
-      }
-      if (tagActor?.g?.hitMeshes) {
-        const gi = tagActor.g.hitMeshes.indexOf(fm);
-        if (gi >= 0) tagActor.g.hitMeshes.splice(gi, 1);
-      }
     }
     glbHolder.add(inst.clone);
     // Natural tactical rifle-ready pose in character space (right hand on grip, left hand on handguard)
@@ -512,5 +531,6 @@ export function buildCsOperator({
     setGlbBoneDelta,
     setGlbGrip,
     applyGlbVisualState,
+    glbHolder,
   };
 }

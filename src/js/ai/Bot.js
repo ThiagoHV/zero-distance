@@ -192,6 +192,24 @@ export class Bot {
     this.glint.visible = false;
   }
 
+  _canWalkDirect(fromPos, toPos) {
+    const g = this.g;
+    if (!g.world?.visible || !g.world?.cast) return false;
+    if (Math.abs(toPos.y - fromPos.y) > 0.85) return false;
+    const d = fromPos.distanceTo(toPos);
+    if (d > 20 || d < 0.5) return d < 0.5;
+    const a = new T.Vector3(fromPos.x, fromPos.y + 0.95, fromPos.z);
+    const b = new T.Vector3(toPos.x, toPos.y + 0.95, toPos.z);
+    if (!g.world.visible(a, b)) return false;
+    a.y = fromPos.y + 0.45;
+    b.y = toPos.y + 0.45;
+    if (!g.world.visible(a, b)) return false;
+    // Also verify solid floor at midpoint so we never shortcut over a gap/pit
+    const mid = new T.Vector3((fromPos.x + toPos.x) * 0.5, Math.max(fromPos.y, toPos.y) + 0.8, (fromPos.z + toPos.z) * 0.5);
+    const floor = g.world.cast(mid, new T.Vector3(0, -1, 0), 2.4);
+    return !!(floor && floor.normal?.y > 0.55);
+  }
+
   chooseRoute(goal) {
     if (!goal) return;
     this._lastGoal.copy(goal);
@@ -200,6 +218,10 @@ export class Bot {
       this.path = pts.map((p) => ({ pos: p }));
     } else {
       this.path = this.g.world.route(this.pos, goal);
+    }
+    // Verified string-pulling: only skip intermediate nodes if a straight walkable line is 100% clear
+    while (this.path.length > 1 && this._canWalkDirect(this.pos, this.path[1].pos)) {
+      this.path.shift();
     }
     this.node = this.path.shift() || null;
     this.routeTime = this.g.time + 5.2 + this.g.random() * 1.8;

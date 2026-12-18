@@ -200,7 +200,7 @@ void main(){
     this.basePixelRatio =
       Math.min(devicePixelRatio, isDefMap ? 0.92 : 1.1, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
       s.renderScale;
-    this.renderer.setPixelRatio(this.basePixelRatio);
+    this.renderer.setPixelRatio(this.basePixelRatio * (this.dynScale ?? 1));
     this.renderer.shadowMap.enabled = s.shadows !== "off" && !isDefMap;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.sun.castShadow = this.renderer.shadowMap.enabled;
@@ -965,7 +965,14 @@ void main(){
       this.input.end();
     }
     const cap = this.profile.data.settings.fpsCap;
-    if (now - this.lastRender >= 1000 / cap - 1) {
+    const interval = 1000 / cap;
+    if (!this.nextRender || now - this.nextRender > interval * 4) this.nextRender = now;
+    if (now >= this.nextRender - 1.5) {
+      // Accumulator pacing: keeps an exact average (e.g. 60fps) even on 120/144/240Hz displays, no 72/48fps judder
+      this.nextRender = Math.max(this.nextRender + interval, now + interval * 0.25);
+      const frameGap = now - this.lastRender;
+      this._dynEma = (this._dynEma || interval) * 0.92 + Math.min(100, frameGap) * 0.08;
+      this.updateDynamicResolution(now, Math.min(cap, 60));
       const start = performance.now();
       this.renderer.render(this.scene, this.camera);
       this.frameMs = performance.now() - start;
@@ -976,6 +983,41 @@ void main(){
       this.lastRender = now;
       if (this.renderSamples.length < 120)
         this.renderSamples.push(this.frameMs);
+    }
+  }
+  updateDynamicResolution(now, target) {
+    if (!this.running || this.paused || this.replay?.playing) {
+      this._dynCheck = now;
+      return;
+    }
+    if (!this._dynCheck) this._dynCheck = now;
+    if (now - this._dynCheck < 1000) return;
+    this._dynCheck = now;
+    if (this.dynScale == null) this.dynScale = 1;
+    const fpsNow = 1000 / Math.max(1, this._dynEma);
+    const ceil = now < (this._dynCeilUntil || 0) ? this._dynCeil : 1;
+    let next = this.dynScale;
+    if (fpsNow < target * 0.94 && this.dynScale > 0.55) {
+      // Dropping below target: shed resolution fast; remember the ceiling that failed
+      if (now - (this._dynLastUp || -1e9) < 9000) {
+        this._dynCeil = Math.max(0.55, this.dynScale - 0.04);
+        this._dynCeilUntil = now + 45000;
+      }
+      next = Math.max(0.55, this.dynScale - (fpsNow < target * 0.75 ? 0.14 : 0.07));
+      this._dynStable = 0;
+    } else if (fpsNow >= target * 0.985) {
+      this._dynStable = (this._dynStable || 0) + 1;
+      if (this._dynStable >= 6 && this.dynScale < ceil) {
+        next = Math.min(ceil, this.dynScale + 0.04);
+        this._dynLastUp = now;
+        this._dynStable = 0;
+      }
+    } else {
+      this._dynStable = 0;
+    }
+    if (Math.abs(next - this.dynScale) > 0.001) {
+      this.dynScale = next;
+      this.renderer.setPixelRatio(this.basePixelRatio * this.dynScale);
     }
   }
   benchmark() {

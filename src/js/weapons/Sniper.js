@@ -773,7 +773,7 @@ export class Sniper {
         end.copy(hit.point);
         const target = hit.object.userData.actor;
         const zone = hit.object.userData.zone;
-        const hbMult = zone === 'head' ? (this.spec.headshotMult || 4.0) : (HITBOX[zone] || 1);
+        const hbMult = zone === 'head' ? (this.spec.headshotMult || 2.0) : (HITBOX[zone] || 1);
         const rawDmg = this.spec.damage * hbMult * (g.match.upgrades?.damage || 1);
         if (!anyHit) {
           anyHit = true;

@@ -129,6 +129,10 @@ void main(){
     this.recentDeaths = [];
     this.fps = 60;
     this.frameMs = 0;
+    this.avgFrameMs = 12;
+    this.dynScale = 1.0;
+    this.basePixelRatio = 1;
+    this._dynAdjustAt = 0;
     this.renderSamples = [];
     for (let n = 0; n < 64; n++) {
       const geo = new T.BufferGeometry();
@@ -207,17 +211,18 @@ void main(){
   }
   applySettings() {
     const s = this.profile.data.settings;
-    this.renderer.setPixelRatio(
-      Math.min(devicePixelRatio, 1.25, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
-        s.renderScale,
-    );
-    this.renderer.shadowMap.enabled = s.shadows !== "off";
+    this.basePixelRatio =
+      Math.min(devicePixelRatio, 1.15, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
+      s.renderScale;
+    this.renderer.setPixelRatio(this.basePixelRatio * (this.dynScale || 1));
+    const isHeavyDefusal = !!this.world?.isRealDefusalMap && this.world?.mapId !== "de_dust2";
+    this.renderer.shadowMap.enabled = s.shadows !== "off" && !isHeavyDefusal;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
-    this.sun.castShadow = s.shadows !== "off";
+    this.sun.castShadow = this.renderer.shadowMap.enabled;
     if(this.world?.exactMapVisual){
       this.world.exactMapVisual.traverse(o=>{
         if(!o.isLight)return;
-        o.castShadow=!!o.isDirectionalLight&&s.shadows!=="off";
+        o.castShadow=!!o.isDirectionalLight&&this.renderer.shadowMap.enabled;
       });
     }
     const size = s.shadows === "high" ? 1024 : 512;
@@ -227,11 +232,12 @@ void main(){
       this.sun.shadow.mapSize.set(size, size);
     }
     const isRealCs = !!this.world?.isRealCsCourse;
+    const isDefMap = !!this.world?.isRealDefusalMap;
     const isMultiStage = isRealCs || this.world?.stageZones?.length > 0;
-    this.camera.far = isRealCs ? 950 : (isMultiStage ? Math.max(260, s.drawDistance) : s.drawDistance);
+    this.camera.far = isRealCs ? 950 : isDefMap ? Math.min(s.drawDistance, 165) : (isMultiStage ? Math.max(260, s.drawDistance) : s.drawDistance);
     if (this.scene.fog?.isFog) {
-      this.scene.fog.far = isRealCs ? 880 : (isMultiStage ? Math.max(260, this.world.meta.fogFar ?? s.drawDistance * 0.88) : (this.world.meta.fogFar ?? s.drawDistance * 0.88));
-      this.scene.fog.near = isRealCs ? 260 : (this.world.meta.fogNear ?? s.drawDistance * 0.25);
+      this.scene.fog.far = isRealCs ? 880 : isDefMap ? 145 : (isMultiStage ? Math.max(260, this.world.meta.fogFar ?? s.drawDistance * 0.88) : (this.world.meta.fogFar ?? s.drawDistance * 0.88));
+      this.scene.fog.near = isRealCs ? 260 : isDefMap ? 35 : (this.world.meta.fogNear ?? s.drawDistance * 0.25);
     } else if (this.scene.fog?.isFogExp2) {
       this.scene.fog.density = isRealCs ? 0.00022 : (isMultiStage ? 0.0008 : (this.world.meta.fogDensity ?? 0.003));
     }
@@ -622,6 +628,17 @@ void main(){
       target.hitPulse = 1;
       target.lastAttacker = killer;
       target.thinkSoon = true;
+      if (target.skill) {
+        target.skill.aimGain = Math.min(0.32, (target.skill.aimGain || 0) + 0.03);
+        target.skill.reactGain = Math.min(0.18, (target.skill.reactGain || 0) + 0.015);
+      }
+      if (this.aiAdaptive?.[target.team]) {
+        this.aiAdaptive[target.team].aim = Math.min(0.16, this.aiAdaptive[target.team].aim + 0.008);
+        this.aiAdaptive[target.team].react = Math.min(0.08, this.aiAdaptive[target.team].react + 0.005);
+      }
+      if (killer && this.aiAdaptive) {
+        this.aiAdaptive.lastContact = { pos: killer.pos.clone(), at: this.time, team: killer.team };
+      }
     }
     if (target.hp > 0) return;
     target.hp = 0;
@@ -988,12 +1005,35 @@ void main(){
       const start = performance.now();
       this.renderer.render(this.scene, this.camera);
       this.frameMs = performance.now() - start;
+      this.avgFrameMs = (this.avgFrameMs || 12) * 0.85 + this.frameMs * 0.15;
       this.fps =
         this.fps * 0.93 +
         Math.min(240, 1000 / Math.max(1, now - this.lastRender)) * 0.07;
       this.lastRender = now;
       if (this.renderSamples.length < 120)
         this.renderSamples.push(this.frameMs);
+
+      // Dynamic resolution & shadow guard to keep >= 50 FPS on every map/situation
+      if (this.running && !this.paused && now - (this._dynAdjustAt || 0) > 250) {
+        this._dynAdjustAt = now;
+        if (this.avgFrameMs > 18.0) {
+          if (this.renderer.shadowMap.enabled && this.avgFrameMs > 19.2) {
+            this.renderer.shadowMap.enabled = false;
+            this.sun.castShadow = false;
+          }
+          const next = Math.max(0.55, +(this.dynScale - 0.07).toFixed(2));
+          if (next !== this.dynScale) {
+            this.dynScale = next;
+            this.renderer.setPixelRatio((this.basePixelRatio || 1) * this.dynScale);
+          }
+        } else if (this.avgFrameMs < 12.5 && this.dynScale < 1.0) {
+          const next = Math.min(1.0, +(this.dynScale + 0.03).toFixed(2));
+          if (next !== this.dynScale) {
+            this.dynScale = next;
+            this.renderer.setPixelRatio((this.basePixelRatio || 1) * this.dynScale);
+          }
+        }
+      }
     }
   }
   benchmark() {

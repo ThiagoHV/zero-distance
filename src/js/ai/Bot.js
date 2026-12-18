@@ -58,6 +58,9 @@ export class Bot {
     this.group = new T.Group();
     this.meshes = [];
     this.details = [];
+    this.skill = { aimGain: 0, reactGain: 0, sprayGain: 0, burstCount: 0 };
+    this.holdingAngle = false;
+    this.utilThrowCooldown = 0;
     const rig = buildCsOperator({
       team: training ? "t" : team,
       facingNegZ: true,
@@ -159,7 +162,9 @@ export class Bot {
       blindLeft: 0,
       plantClock: 0,
       defuseClock: 0,
+      holdingAngle: false,
     });
+    if (this.skill) this.skill.burstCount = 0;
     this.path = [];
     this.shotPoint.set(0, 0, 0);
     this.group.visible = true;
@@ -194,6 +199,16 @@ export class Bot {
 
     const c4Planted = g.utility?.c4Planted;
     const c4Drop = g.utility?.c4Drop;
+    const roundAge = Math.max(0, g.time - (g.match?.roundStartAt ?? g.time));
+    const strat = g.match?.teamStrats?.[this.team] || (this.team === "t" ? "A_EXEC" : "STD_212");
+    const siteA = sites[0];
+    const siteB = sites[1] || sites[0];
+    const midPos = new T.Vector3(
+      (siteA.center.x + siteB.center.x) * 0.5,
+      (siteA.center.y + siteB.center.y) * 0.5,
+      (siteA.center.z + siteB.center.z) * 0.5,
+    );
+    const slot = this.index % 5;
 
     if (this.team === "t") {
       // Pick up dropped C4 if closest alive T
@@ -207,24 +222,112 @@ export class Bot {
         if (closest === this) return c4Drop.pos;
       }
       if (c4Planted) {
-        // Post-plant: hold around bomb site
+        // Post-plant: hold crossfire angles around bomb site
         const ang = (this.index * 2.1) % (Math.PI * 2);
         return new T.Vector3(
-          c4Planted.pos.x + Math.cos(ang) * 7.5,
+          c4Planted.pos.x + Math.cos(ang) * 7.2,
           c4Planted.pos.y,
-          c4Planted.pos.z + Math.sin(ang) * 7.5,
+          c4Planted.pos.z + Math.sin(ang) * 7.2,
         );
       }
-      const targetSite = sites[g.match?.teamSiteChoice ?? 0] || sites[0];
-      return targetSite.center;
+      const mainSite = sites[g.match?.teamSiteChoice ?? 0] || siteA;
+      const altSite = mainSite === siteA ? siteB : siteA;
+
+      if (strat === "DEFAULT_HOLD" && roundAge < 16 && !this.hasC4) {
+        // Spread out to hold mid / main picks before executing
+        if (slot === 0 || slot === 1) return siteA.center;
+        if (slot === 2) return midPos;
+        return siteB.center;
+      }
+      if ((strat === "SPLIT_A" || strat === "SPLIT_B") && roundAge < 12 && (slot === 1 || slot === 3) && !this.hasC4) {
+        return midPos;
+      }
+      if (slot === 4 && !this.hasC4 && roundAge < 18) {
+        // Lurker holds opposite/mid flank before rotating
+        return roundAge < 9 ? midPos : altSite.center;
+      }
+      const spreadAng = ((this.index % 5) - 2) * 0.55;
+      return new T.Vector3(
+        mainSite.center.x + Math.cos(spreadAng) * 3.2,
+        mainSite.center.y,
+        mainSite.center.z + Math.sin(spreadAng) * 3.2,
+      );
     }
 
     // CT side
     if (c4Planted) {
       return c4Planted.pos;
     }
-    const anchorSite = sites[this.siteAssign % sites.length] || sites[0];
-    return anchorSite.center;
+
+    // Rotate toward spotted enemy / teammate contact if we are mid/rotator or after 10s
+    const contact = g.aiAdaptive?.lastContact;
+    if (contact && g.time - contact.at < 8 && (slot === 2 || roundAge > 12)) {
+      return contact.pos;
+    }
+
+    let assign = this.siteAssign % sites.length;
+    if (strat === "STD_212") {
+      if (slot === 2) return midPos;
+      assign = slot < 2 ? 0 : 1;
+    } else if (strat === "AGG_MID") {
+      if (slot === 1 || slot === 2) return midPos;
+      assign = slot === 0 ? 0 : 1;
+    } else if (strat === "STACK_A") {
+      assign = slot < 3 ? 0 : 1;
+    } else if (strat === "STACK_B") {
+      assign = slot < 2 ? 0 : 1;
+    }
+    const anchorSite = sites[assign % sites.length] || siteA;
+    const ang = (this.index * 1.9) % (Math.PI * 2);
+    return new T.Vector3(
+      anchorSite.center.x + Math.cos(ang) * 4.5,
+      anchorSite.center.y,
+      anchorSite.center.z + Math.sin(ang) * 4.5,
+    );
+  }
+
+  _tryTacticalUtility(goal) {
+    const g = this.g;
+    if (this.grenadeCD > 0 || !this.grenades?.length || !g.utility || this.blindLeft > 0) return;
+
+    // 1. Reactive utility when enemy is sighted at medium range
+    if (this.target?.alive) {
+      const dist = this.pos.distanceTo(this.target.pos);
+      if (dist > 9 && dist < 36) {
+        const prefOrder = dist < 20
+          ? ["flashbang", "hegrenade", "molotov", "incendiary", "smokegrenade"]
+          : ["smokegrenade", "molotov", "incendiary", "flashbang", "hegrenade"];
+        const pref = prefOrder.map((id) => this.grenades.find((gr) => gr.id === id)).find(Boolean);
+        if (pref && consumeGrenade(this.grenades, pref.id)) {
+          this.grenadeCD = 7.5 + g.random() * 4;
+          this.throwAnimLeft = 0.48;
+          const tDir = this.target.pos.clone().sub(this.eye).normalize();
+          tDir.y += pref.id === "flashbang" ? 0.24 : 0.14 + Math.min(0.18, dist * 0.005);
+          g.utility.throwGrenade(this, pref.id, this.eye.clone().addScaledVector(tDir, 0.5), tDir.normalize(), 19.5);
+          return;
+        }
+      }
+    }
+
+    // 2. Pre-sight lineup utility when approaching a bombsite, retaking C4, or flushing lastSeen
+    if (g.match?.defusal && g.match.phase === "playing") {
+      const aimTarget = (this.state === "SEARCH" && this.lastSeen) ? this.lastSeen : goal;
+      if (!aimTarget) return;
+      const dist = this.pos.distanceTo(aimTarget);
+      if (dist > 11 && dist < 28 && g.world.visible(this.eye, aimTarget.clone().setY(aimTarget.y + 1.4))) {
+        const order = this.state === "SEARCH"
+          ? ["hegrenade", "flashbang", "molotov", "incendiary"]
+          : ["smokegrenade", "molotov", "incendiary", "flashbang"];
+        const pref = order.map((id) => this.grenades.find((gr) => gr.id === id)).find(Boolean);
+        if (pref && consumeGrenade(this.grenades, pref.id)) {
+          this.grenadeCD = 8.5 + g.random() * 4;
+          this.throwAnimLeft = 0.48;
+          const tDir = aimTarget.clone().sub(this.eye).normalize();
+          tDir.y += pref.id === "flashbang" ? 0.22 : 0.12 + dist * 0.006;
+          g.utility.throwGrenade(this, pref.id, this.eye.clone().addScaledVector(tDir, 0.5), tDir.normalize(), 18.5);
+        }
+      }
+    }
   }
 
   think() {
@@ -271,47 +374,49 @@ export class Bot {
     if (best) {
       if (!this.lastSeen) this.lastSeen = new T.Vector3();
       this.lastSeen.copy(best.pos);
-      this.memoryTime = g.time + 5;
+      this.memoryTime = g.time + 5.5;
+      if (g.aiAdaptive) {
+        g.aiAdaptive.lastContact = { pos: best.pos.clone(), at: g.time, team: best.team };
+      }
       const dist = this.pos.distanceTo(best.pos);
+      const effReact = Math.max(0.05, d.reaction - (this.skill?.reactGain || 0) - (g.aiAdaptive?.[this.team]?.react || 0));
       this.state =
         this.reloadLeft > 0
           ? "TAKE_COVER"
-          : dist > 38
+          : dist > 42
             ? "CHASE"
-            : this.aimTime > d.reaction
+            : this.aimTime > effReact
               ? "AIM"
               : "TRACK";
-
-      // Tactical grenade usage against sighted enemy
-      if (this.grenadeCD <= 0 && dist > 12 && dist < 38 && this.grenades?.length && g.utility) {
-        const pref = this.grenades.find((gr) => ["hegrenade", "flashbang", "smokegrenade", "molotov", "incendiary"].includes(gr.id));
-        if (pref && consumeGrenade(this.grenades, pref.id)) {
-          this.grenadeCD = 9 + this.g.random() * 6;
-          this.throwAnimLeft = 0.48;
-          const tDir = best.pos.clone().sub(this.eye).normalize();
-          tDir.y += 0.16;
-          g.utility.throwGrenade(this, pref.id, this.eye.clone().addScaledVector(tDir, 0.5), tDir.normalize(), 18.5);
-        }
-      }
     } else {
       this.state = this.lastSeen && g.time < this.memoryTime ? "SEARCH" : "PATROL";
       this.aimTime = 0;
+      if (this.skill) this.skill.burstCount = 0;
     }
 
-    if (g.time > this.routeTime || (!this.node && this.path.length)) {
-      let goal = null;
-      if (g.match?.defusal) {
-        goal = this._pickDefusalGoal();
-        if (!goal && this.state === "SEARCH") goal = this.lastSeen;
-      } else if (best && this.state === "TAKE_COVER") {
-        const picked = g.world.nodes[Math.floor(this.g.random() * g.world.nodes.length)];
-        goal = picked?.pos;
-      } else if (!best && this.state === "SEARCH") {
-        goal = this.lastSeen;
-      } else if (!best && g.world.nodes?.length) {
-        const picked = g.world.nodes[Math.floor(this.g.random() * g.world.nodes.length)];
-        if (picked) goal = picked.pos;
-      }
+    let goal = null;
+    if (g.match?.defusal) {
+      goal = this._pickDefusalGoal();
+      if (!goal && this.state === "SEARCH") goal = this.lastSeen;
+    } else if (best && this.state === "TAKE_COVER") {
+      const picked = g.world.nodes[Math.floor(this.g.random() * g.world.nodes.length)];
+      goal = picked?.pos;
+    } else if (!best && this.state === "SEARCH") {
+      goal = this.lastSeen;
+    } else if (!best && g.world.nodes?.length) {
+      const picked = g.world.nodes[Math.floor(this.g.random() * g.world.nodes.length)];
+      if (picked) goal = picked.pos;
+    }
+
+    this._tryTacticalUtility(goal);
+
+    // Smart angle holding: CT anchors / T post-plant / T lurkers hold angle when near defensive spot
+    const c4Planted = g.utility?.c4Planted;
+    const shouldHold = !best && g.match?.defusal && goal && this.pos.distanceTo(goal) < 4.5 &&
+      ((this.team === "ct" && !c4Planted) || (this.team === "t" && c4Planted));
+    this.holdingAngle = shouldHold;
+
+    if (!shouldHold && (g.time > this.routeTime || (!this.node && this.path.length))) {
       if (goal) this.chooseRoute(goal);
     }
 
@@ -408,7 +513,7 @@ export class Bot {
       this.strafeTime = 0.65 + this.g.random() * 1.1;
     }
 
-    const following = this.node && (!this.target || this.state === "TAKE_COVER");
+    const following = !this.holdingAngle && this.node && (!this.target || this.state === "TAKE_COVER");
     if (following) {
       if (Math.hypot(this.node.pos.x - this.pos.x, this.node.pos.z - this.pos.z) < 1.35) {
         this.node = this.path.shift() || null;
@@ -424,7 +529,7 @@ export class Bot {
       const dist = this.dir.length();
       this.dir.y = 0;
       if (dist > 1e-4) this.dir.multiplyScalar(1 / dist);
-      if (dist < 18) {
+      if (dist < 22) {
         const x = this.dir.x, z = this.dir.z;
         this.dir.set(z * this.strafe, 0, -x * this.strafe);
         if (dist < 7) {
@@ -437,16 +542,18 @@ export class Bot {
       }
     }
 
+    const effReaction = Math.max(0.05, d.reaction - (this.skill?.reactGain || 0) - (g.aiAdaptive?.[this.team]?.react || 0));
     if (this.target?.alive && this.blindLeft <= 0) {
       this.aimTime += dt;
-      if (this.shootCD <= 0 && this.aimTime > d.reaction && this.windup <= 0) {
+      if (this.shootCD <= 0 && this.aimTime > effReaction && this.windup <= 0) {
         this.prepareShot();
       }
     }
     if (this.windup > 0) {
       this.windup -= dt;
       this.updateLaser();
-      this.dir.multiplyScalar(0.35);
+      // Counter-strafe to stop for crisp CS2 accuracy before firing
+      this.dir.multiplyScalar(0.18);
       if (this.windup <= 0) {
         this.laser.visible = false;
         this.shoot();
@@ -498,12 +605,20 @@ export class Bot {
     const a = this.target;
     if (!a?.alive) return;
     const d = DIFFICULTIES[this.difficulty];
-    this.windup = 0.08 + d.reaction * 0.18;
+    const teamAdapt = this.g.aiAdaptive?.[this.team] || { aim: 0, react: 0, spray: 0 };
+    const aimGain = Math.min(0.42, (this.skill?.aimGain || 0) + teamAdapt.aim);
+    const reactGain = Math.min(0.18, (this.skill?.reactGain || 0) + teamAdapt.react);
+    const sprayGain = Math.min(0.35, (this.skill?.sprayGain || 0) + teamAdapt.spray);
+
+    this.windup = Math.max(0.03, (0.06 + d.reaction * 0.16) - reactGain);
     this.windupMax = this.windup;
-    this.shotPoint.copy(a.pos).addScaledVector(a.vel, this.windup * d.prediction);
-    this.shotPoint.y += this.g.random() < 0.16 ? 1.54 : 1.05;
+    this.shotPoint.copy(a.pos).addScaledVector(a.vel, this.windup * Math.min(1.0, d.prediction + aimGain * 0.25));
+    const hsChance = Math.min(0.45, 0.16 + aimGain * 0.55);
+    this.shotPoint.y += this.g.random() < hsChance ? 1.56 : 1.08;
     const dist = this.pos.distanceTo(a.pos);
-    const spread = (1 - d.accuracy) * (0.48 + dist * 0.011);
+    const effAcc = Math.min(0.96, d.accuracy + aimGain);
+    const burstPenalty = Math.max(0, ((this.skill?.burstCount || 0) - 1) * (0.045 * (1 - sprayGain)));
+    const spread = Math.max(0.03, (1 - effAcc) * (0.42 + dist * 0.009) + burstPenalty);
     this.shotPoint.x += (this.g.random() - 0.5) * spread * 2;
     this.shotPoint.y += (this.g.random() - 0.5) * spread;
     this.laser.visible = false;
@@ -554,7 +669,18 @@ export class Bot {
     this.ammo--;
     this.shotKick = 1;
     this.state = "SHOOT";
-    this.shootCD = Math.max(wSpec.interval, (wSpec.auto ? wSpec.interval * 1.4 : wSpec.interval) + DIFFICULTIES[this.difficulty].reaction * 0.25);
+    if (this.skill) {
+      this.skill.burstCount = (this.skill.burstCount || 0) + 1;
+      this.skill.sprayGain = Math.min(0.35, (this.skill.sprayGain || 0) + 0.006);
+      this.skill.reactGain = Math.min(0.18, (this.skill.reactGain || 0) + 0.005);
+    }
+    const targetDist = this.pos.distanceTo(a.pos);
+    const isBurstPause = targetDist > 24 && (this.skill?.burstCount || 0) >= 2;
+    if (isBurstPause && this.skill) this.skill.burstCount = 0;
+    const reactFactor = Math.max(0.05, DIFFICULTIES[this.difficulty].reaction - (this.skill?.reactGain || 0));
+    this.shootCD = isBurstPause
+      ? Math.max(0.24, wSpec.interval * 2.4)
+      : Math.max(wSpec.interval, (wSpec.auto ? wSpec.interval * 1.25 : wSpec.interval) + reactFactor * 0.18);
 
     if (!wSpec.silenced) g.effect(this.eye, end, 0xffbb83);
     const distPlayer = this.pos.distanceTo(g.player.pos);
@@ -566,7 +692,16 @@ export class Bot {
       else g.audio.play("shot", vol, 0, this.weapon);
     }
     if (victim) {
-      const mult = zone === "head" ? 3.5 : zone === "legs" ? 0.75 : 1.0;
+      if (this.skill) {
+        this.skill.aimGain = Math.min(0.32, (this.skill.aimGain || 0) + 0.025);
+      }
+      const ta = g.aiAdaptive?.[this.team];
+      if (ta) {
+        ta.aim = Math.min(0.16, ta.aim + 0.008);
+        ta.react = Math.min(0.08, ta.react + 0.004);
+        ta.spray = Math.min(0.18, ta.spray + 0.006);
+      }
+      const mult = zone === "head" ? 2.0 : zone === "legs" ? 0.75 : 1.0;
       g.damage(victim, wSpec.damage * mult, this, zone, best, this.weapon);
     } else {
       g.effects.impact(wall, 0xf6c78c);

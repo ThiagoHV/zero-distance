@@ -387,6 +387,22 @@ export class MatchManager {
       a.roundHeadshots = 0;
     }
 
+    const tStrats = ["A_EXEC", "B_RUSH", "SPLIT_A", "SPLIT_B", "DEFAULT_HOLD"];
+    const ctStrats = ["STD_212", "AGG_MID", "STACK_A", "STACK_B"];
+    const pickT = tStrats[Math.floor(Math.random() * tStrats.length)];
+    const pickCT = ctStrats[Math.floor(Math.random() * ctStrats.length)];
+    this.teamStrats = { t: pickT, ct: pickCT };
+    this.roundStartAt = g.time;
+    if (!g.aiAdaptive) {
+      g.aiAdaptive = {
+        ct: { aim: 0, react: 0, spray: 0 },
+        t: { aim: 0, react: 0, spray: 0 },
+        lastContact: null,
+      };
+    } else {
+      g.aiAdaptive.lastContact = null;
+    }
+
     this.phase = "freeze";
     this.phaseLeft = rules.freezeTime || 5;
     this.buyLeft = rules.buyTime || 20;
@@ -397,7 +413,7 @@ export class MatchManager {
       : roundNum === 1
         ? { winnerTeam: g.player.team, title: `ROUND ${roundNum}`, reason: g.player.team === "t" ? "LEVE E PLANTE A C4 NO SITE A OU B" : "DEFENDA OS BOMBSITES A E B", until: g.time + 3.2 }
         : null;
-    this.teamSiteChoice = Math.random() < 0.5 ? 0 : 1;
+    this.teamSiteChoice = pickT.includes("B") ? 1 : pickT.includes("A") ? 0 : (Math.random() < 0.5 ? 0 : 1);
 
     g.prepareDefusalRound?.(roundNum);
   }

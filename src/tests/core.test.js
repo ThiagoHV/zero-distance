@@ -20,6 +20,7 @@ import { Physics } from "../js/core/Physics.js";
 import { BufferAttribute, BufferGeometry, Group, Raycaster, Vector3 } from "../vendor/three.module.js";
 import { canTeamBuy, getItemPrice, getLossBonusAmount, addGrenade, consumeGrenade } from "../js/modes/Economy.js";
 import { buildCsOperator } from "../js/ai/CsOperatorMesh.js";
+import { Bot } from "../js/ai/Bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -751,6 +752,27 @@ test("CT and TR operator models have full hitbox coverage and solid actor capsul
     const legHit = new Raycaster(new Vector3(0, 0.40, 2), new Vector3(0, 0, -1), 0, 5).intersectObjects(hits, false);
     assert.equal(legHit[0]?.object?.userData?.zone, "legs", `${team} leg shot at Y=0.40 must register legs zone (0.75x)`);
   }
+
+  // Verify Bot registers its 5 hitboxes into g.hitMeshes and cleans them up on dispose()
+  const mockGame = {
+    time: 0,
+    hitMeshes: [],
+    actors: [],
+    scene: new Group(),
+    world: { safeSpawn: () => new Vector3(0, 0, 0), cast: () => null },
+    match: { defusal: true, mode: "competitive" },
+    botGeometry: new BufferGeometry(),
+    visorMaterial: undefined,
+    botGlow: undefined,
+    random: () => 0.5,
+  };
+  const testBot = new Bot(mockGame, 0, 2, false, "t");
+  assert.equal(mockGame.hitMeshes.length, 5, "Bot constructor must push all 5 hitboxes into g.hitMeshes");
+  testBot.group.updateMatrixWorld(true);
+  const botHeadHit = new Raycaster(new Vector3(0, 1.60, 2), new Vector3(0, 0, -1), 0, 5).intersectObjects(mockGame.hitMeshes, false);
+  assert.equal(botHeadHit[0]?.object?.userData?.zone, "head", "Shot at Bot head via g.hitMeshes must hit head");
+  testBot.dispose();
+  assert.equal(mockGame.hitMeshes.length, 0, "Bot dispose must remove all hitboxes from g.hitMeshes");
 
   const phys = new Physics();
   const p = { pos: new Vector3(0, 0, 0), vel: new Vector3(3, 0, 0), radius: 0.32, height: 1.75, alive: true, grounded: true };

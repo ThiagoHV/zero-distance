@@ -106,6 +106,7 @@ export class Bot {
     this.laser.visible = false;
     g.scene.add(this.laser);
     g.scene.add(this.group);
+    if (g.hitMeshes && this.meshes.length) g.hitMeshes.push(...this.meshes);
     this.reset(g.world.safeSpawn(g.actors, [], team));
   }
 

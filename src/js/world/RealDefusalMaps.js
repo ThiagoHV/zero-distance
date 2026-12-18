@@ -505,6 +505,7 @@ function toFastMapMaterial(m, cache) {
     emissiveMap: m.emissiveMap || null,
     emissiveIntensity: m.emissiveIntensity ?? 1,
     vertexColors: !!m.vertexColors,
+    flatShading: true,
   });
   cache.set(m.uuid, lam);
   return lam;
@@ -518,6 +519,18 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
   visRoot.updateMatrixWorld(true);
   const isHeavyMap = mapId !== "de_dust2";
   const bnd = Array.isArray(nav?.bounds) && nav.bounds.length >= 4 ? nav.bounds : null;
+  let playMinY = Infinity;
+  let playMaxY = -Infinity;
+  if (Array.isArray(nav?.areas)) {
+    for (const a of nav.areas) {
+      const y = a?.center?.[1];
+      if (Number.isFinite(y)) {
+        if (y < playMinY) playMinY = y;
+        if (y > playMaxY) playMaxY = y;
+      }
+    }
+  }
+  const hasPlayY = Number.isFinite(playMinY) && Number.isFinite(playMaxY);
   const matCache = new Map();
   const batches = new Map();
   const toRemove = [];
@@ -540,24 +553,31 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
     o.castShadow = false;
     o.matrixAutoUpdate = false;
 
-    let diag = 10;
-    if (isHeavyMap) {
-      _box.setFromObject(o);
-      _box.getSize(_size);
-      _box.getCenter(_center);
-      diag = _size.length();
-      // Remove decorative small clutter props & far out-of-bounds skybox props for a clean, low-poly-fast CS2 look
-      const outOfBounds = bnd && (
-        _center.x < bnd[0] - 24 || _center.x > bnd[2] + 24 ||
-        _center.z < bnd[1] - 24 || _center.z > bnd[3] + 24
-      );
-      if (diag < 0.85 || outOfBounds) {
-        o.visible = false;
-        toRemove.push(o);
-        return;
-      }
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const isDecalOrFoliage = mats.some(
+      (m) => m && (m.transparent || (m.alphaTest && m.alphaTest > 0) || m.alphaMap),
+    );
+
+    _box.setFromObject(o);
+    _box.getSize(_size);
+    _box.getCenter(_center);
+    const diag = _size.length();
+    const outOfBounds =
+      bnd &&
+      (_center.x < bnd[0] - 12 ||
+        _center.x > bnd[2] + 12 ||
+        _center.z < bnd[1] - 12 ||
+        _center.z > bnd[3] + 12);
+    const outOfHeight =
+      hasPlayY && (_box.min.y > playMaxY + 7.5 || _box.max.y < playMinY - 3.5);
+
+    // Strip all non-gameplay clutter (small props, decals/foliage, skybox & out-of-bounds meshes)
+    if (isDecalOrFoliage || diag < 1.15 || outOfBounds || outOfHeight) {
+      o.visible = false;
+      toRemove.push(o);
+      return;
     }
-    o.receiveShadow = !isHeavyMap || diag >= 2.8;
+    o.receiveShadow = diag >= 4.0;
 
     if (Array.isArray(o.material)) {
       o.material = o.material.map((m) => toFastMapMaterial(m, matCache));

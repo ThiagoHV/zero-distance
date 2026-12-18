@@ -78,6 +78,9 @@ export class Bot {
     this._avoidTimer = 0;
     this._avoidDir = new T.Vector3();
     this._bhopCastTimer = 0;
+    this._duelPhase = "STOP_BURST";
+    this._duelTimer = 0;
+    this._crouchCommitUntil = 0;
     this._clearAhead = false;
     this._animSkip = false;
     this.knifeOut = false;
@@ -264,6 +267,9 @@ export class Bot {
       _progTimer: 0,
       _recoverGoal: null,
       _recoverUntil: 0,
+      _duelPhase: "STOP_BURST",
+      _duelTimer: 0,
+      _crouchCommitUntil: 0,
     });
     this._progPos.copy(this.pos);
     if (this.skill) this.skill.burstCount = 0;
@@ -605,6 +611,9 @@ export class Bot {
       this.windup = 0;
       this.laser.visible = false;
       this.target = best;
+      this._duelPhase = "STOP_BURST";
+      this._duelTimer = 0.28 + this.g.random() * 0.24;
+      this._crouchCommitUntil = 0;
       if (best) this._aimTrackPos.copy(best.pos);
     }
 
@@ -794,6 +803,7 @@ export class Bot {
       this.strafeTime = 0.65 + this.g.random() * 1.1;
     }
 
+    const proFactor = Math.max(0, (this.difficulty - 2) / 3); // 0 at Gold Nova (avg), 1.0 at Global Elite (FalleN/donk/molodoy)
     const following = !this.holdingAngle && this.node && (!this.target || this.state === "TAKE_COVER");
     if (following) {
       if (Math.hypot(this.node.pos.x - this.pos.x, this.node.pos.z - this.pos.z) < 1.05) {
@@ -810,25 +820,69 @@ export class Bot {
       const dist = this.dir.length();
       this.dir.y = 0;
       if (dist > 1e-4) this.dir.multiplyScalar(1 / dist);
-      if (dist < 22) {
-        const x = this.dir.x, z = this.dir.z;
-        this.dir.set(z * this.strafe, 0, -x * this.strafe);
-        if (dist < 7) {
-          this.dir.addScaledVector(
-            this.shotDirection.subVectors(this.pos, this.target.pos).setY(0).normalize(),
-            0.7,
-          );
+      const tx = this.dir.x, tz = this.dir.z;
+      const sx = tz * this.strafe, sz = -tx * this.strafe;
+      const isSniper = this.weapon === "awp" || this.weapon === "ssg08";
+      const isCqb = this.weapon === "mp9" || this.weapon === "mac10" || this.weapon === "p90" || this.weapon === "ump45" || this.weapon === "nova" || this.weapon === "xm1014";
+
+      this._duelTimer -= dt;
+      if (this._duelTimer <= 0) {
+        if (isSniper) {
+          if (this.shootCD > 0.28) {
+            this._duelPhase = "FALLBACK";
+            this._duelTimer = 0.45 + this.g.random() * 0.45;
+            this.strafe = this.g.random() < 0.5 ? 1 : -1;
+          } else {
+            this._duelPhase = "STOP_BURST";
+            this._duelTimer = 0.28 + this.g.random() * 0.24;
+          }
+          this._crouchCommitUntil = 0;
+        } else if (isCqb && dist < 13) {
+          this._duelPhase = this.g.random() < 0.7 ? "WIDE_PEEK" : "STOP_BURST";
+          this._duelTimer = this._duelPhase === "WIDE_PEEK" ? (0.42 + this.g.random() * 0.40) : (0.24 + this.g.random() * 0.20);
+          if (this._duelPhase === "WIDE_PEEK") this.strafe *= -1;
+          this._crouchCommitUntil = 0;
+        } else if (this.hp < 36 || (this.ammo <= 3 && dist > 8)) {
+          this._duelPhase = "FALLBACK";
+          this._duelTimer = 0.45 + this.g.random() * 0.40;
+          this._crouchCommitUntil = 0;
+        } else if (this._duelPhase === "STOP_BURST") {
+          // Reposition step to reset recoil & shift head angle (no robotic A-D-A-D spam)
+          this._duelPhase = this.g.random() < 0.25 && dist > 11 ? "WIDE_PEEK" : "REPOSITION";
+          this._duelTimer = 0.20 + this.g.random() * 0.22;
+          this.strafe = this.g.random() < 0.65 ? -this.strafe : this.strafe;
+          this._crouchCommitUntil = 0;
+        } else {
+          // Counter-strafe to a full stop before firing a crisp burst
+          this._duelPhase = "STOP_BURST";
+          this._duelTimer = (0.42 + this.g.random() * 0.36) * (0.9 + proFactor * 0.15);
+          if (dist < 22 && this.hp > 35 && this.g.random() < (0.30 + proFactor * 0.20)) {
+            this._crouchCommitUntil = g.time + 0.38 + this.g.random() * 0.35;
+          }
         }
+      }
+
+      if (this._duelPhase === "STOP_BURST") {
+        this.dir.set(0, 0, 0);
+      } else if (this._duelPhase === "REPOSITION") {
+        this.dir.set(sx, 0, sz);
+        if (dist < 6) this.dir.addScaledVector(this.shotDirection.set(-tx, 0, -tz), 0.55);
         this.dir.normalize();
+      } else if (this._duelPhase === "WIDE_PEEK") {
+        this.dir.set(sx * 0.85 + tx * 0.45, 0, sz * 0.85 + tz * 0.45).normalize();
+      } else if (this._duelPhase === "FALLBACK") {
+        this.dir.set(sx * 0.65 - tx * 0.72, 0, sz * 0.65 - tz * 0.72).normalize();
       }
     }
 
-    const proFactor = Math.max(0, (this.difficulty - 2) / 3); // 0 at Gold Nova (avg), 1.0 at Global Elite (FalleN/donk/molodoy)
     const effReaction = Math.max(0.14, d.reaction * (1.15 - proFactor * 0.45) - Math.min(0.08, (this.skill?.reactGain || 0) + (g.aiAdaptive?.[this.team]?.react || 0)));
+    const curSpeed = Math.hypot(this.vel.x, this.vel.z);
+    const isCqbGun = this.weapon === "mp9" || this.weapon === "mac10" || this.weapon === "p90" || this.weapon === "ump45" || this.weapon === "nova" || this.weapon === "xm1014";
+    const settledToShoot = this._duelPhase === "STOP_BURST" || curSpeed < 2.2 || isCqbGun;
     if (this.target?.alive && this.blindLeft <= 0) {
       this._aimTrackPos.lerp(this.target.pos, Math.min(1, dt * (6.0 + proFactor * 8.5)));
       this.aimTime += dt;
-      if (this.shootCD <= 0 && this.aimTime > effReaction && this.windup <= 0) {
+      if (this.shootCD <= 0 && this.aimTime > effReaction && this.windup <= 0 && settledToShoot) {
         this.prepareShot();
       }
     }
@@ -836,7 +890,7 @@ export class Bot {
       this.windup -= dt;
       this.updateLaser();
       // Counter-strafe to stop for crisp CS2 accuracy before firing
-      this.dir.multiplyScalar(0.18);
+      this.dir.multiplyScalar(0.08);
       if (this.windup <= 0) {
         this.laser.visible = false;
         this.shoot();
@@ -913,7 +967,8 @@ export class Bot {
 
     const baseSpeed = 5.4 * mob * d.movement * (this.windup > 0 ? 0.5 : 1);
     const speed = this.bhopping ? Math.max(baseSpeed, 7.25 * d.movement) : baseSpeed;
-    const accel = this.grounded ? 6 : (this.bhopping ? 4.5 : 2.5);
+    const isCounterStopping = this.grounded && this.target?.alive && this.dir.lengthSq() < 0.01;
+    const accel = this.grounded ? (isCounterStopping ? 16 : 6.5) : (this.bhopping ? 4.5 : 2.5);
     let moveX = this.dir.x;
     let moveZ = this.dir.z;
     if (this.bhopping && !this.grounded) {
@@ -1158,7 +1213,9 @@ export class Bot {
         this.glint.visible = false;
         return;
       }
-      const wantCrouch = !!(this.defuseClock > 0 || this.plantClock > 0 || (this.grounded && (this.state === "AIM" || this.holdingAngle) && (this.index % 2 === 0 || this.hp < 55 || this.difficulty >= 4)));
+      const crouchCommit = this.grounded && this.target?.alive && this._duelPhase === "STOP_BURST" && g.time < (this._crouchCommitUntil || 0);
+      const crouchHold = this.grounded && this.holdingAngle && (this.index % 5 === 0);
+      const wantCrouch = !!(this.defuseClock > 0 || this.plantClock > 0 || crouchCommit || crouchHold);
       this.crouched = wantCrouch;
       this.crouchBlend = (this.crouchBlend || 0) + ((wantCrouch ? 1 : 0) - (this.crouchBlend || 0)) * Math.min(1, dt * 12);
       this.airBlend = (this.airBlend || 0) + ((!this.grounded ? 1 : 0) - (this.airBlend || 0)) * Math.min(1, dt * 14);

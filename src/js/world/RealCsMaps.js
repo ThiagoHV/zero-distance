@@ -1041,11 +1041,12 @@ export function attachRealCsMap(w, id, preloaded = null) {
         [-10.97, -10.87, 89.61, 90.22, -86.56, -85.65, whiteWallMat, 1 / 2.4384],
         [-10.97, -10.87, 90.22, 91.44, -86.56, -85.65, medBlackMat, 1 / 2.4384],
       ];
-      // 3-step ascending parkour pillars leading up to Step 3 (Y=91.44): Yellow -> Semi-Orange -> Orange
+      // 4-step ascending parkour pillars leading up to Step 3 (Y=91.44), ~0.73m step each
       const parkourPillars = [
-        [-13.01, -11.79, 88.70, -78.20, -76.98],
-        [-16.56, -15.04, 89.61, -75.50, -73.98],
-        [-19.56, -18.04, 90.53, -81.20, -79.68],
+        [-13.01, -11.79, 88.51, -78.20, -76.98],
+        [-16.56, -15.04, 89.24, -75.50, -73.98],
+        [-20.80, -19.28, 89.98, -77.60, -76.08],
+        [-17.40, -15.88, 90.71, -81.90, -80.38],
       ];
       for (const [x0, x1, topY, z0, z1] of parkourPillars) {
         badgeBoxes.push([x0, x1, 87.78, topY - 0.06, z0, z1, pillarMat, 1 / 1.2192]);

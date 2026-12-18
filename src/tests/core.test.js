@@ -515,9 +515,10 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       const s7RightRect = world.physics.raycast(new Vector3(-13.4, 91.5, -67.0), new Vector3(0, 0, 1), 2.0);
       assert.ok(s7RightRect && Math.abs(s7RightRect.point.z - -65.84) < 0.05, "bhop_badges Stage 7 right grey rectangle behind removed pink banner must remain solid");
       for (const [px, py, pz] of [
-        [-12.4, 88.70, -77.59],
-        [-15.8, 89.61, -74.74],
-        [-18.8, 90.53, -80.44],
+        [-12.4, 88.51, -77.59],
+        [-15.8, 89.24, -74.74],
+        [-20.04, 89.98, -76.84],
+        [-16.64, 90.71, -81.14],
       ]) {
         const pkHit = world.physics.raycast(new Vector3(px, py + 1.0, pz), new Vector3(0, -1, 0), 2.0);
         assert.ok(pkHit && Math.abs(pkHit.point.y - py) < 0.05, `bhop_badges Stage 7 parkour pillar at (${px}, ${pz}) must be solid at Y=${py}`);

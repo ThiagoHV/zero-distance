@@ -396,8 +396,8 @@ export class Sniper {
       return;
     }
 
-    // Slot hotkeys & scroll wheel
-    if (p.alive && !g.cheatMenuOpen && !g.ui?.buyMenuOpen) {
+    // Slot hotkeys & scroll wheel (disabled while planting or defusing C4)
+    if (p.alive && !g.cheatMenuOpen && !g.ui?.buyMenuOpen && !this.isPlanting && !this.isDefusing) {
       if (g.input.tapKey('Digit1')) this.switchSlot(1);
       else if (g.input.tapKey('Digit2')) this.switchSlot(2);
       else if (g.input.tapKey('Digit3')) this.switchSlot(3);
@@ -441,7 +441,7 @@ export class Sniper {
       const inSite = this._playerInBombsite();
       const useHeld = g.input.held('use') || g.input.heldKey('KeyE');
       const useTap = g.input.tap('use') || g.input.tapKey('KeyE');
-      const canDefuse = p.team === 'ct' && c4 && !c4.exploded && p.pos.distanceTo(c4.pos) < 2.8;
+      const canDefuse = p.team === 'ct' && c4 && !c4.exploded && p.pos.distanceTo(c4.pos) < 2.8 && (!c4.defuser || !c4.defuser.alive || c4.defuser === p);
       const canPlant =
         p.team === 't' &&
         p.hasC4 &&
@@ -451,16 +451,22 @@ export class Sniper {
         (this.activeSlot === 5 ? (g.input.held('fire') || useHeld) : useHeld);
 
       if (canDefuse && useHeld) {
-        if (this.defuseProgress === 0) g.audio.playSample?.(SC_UTILITY_CATALOG.c4.sounds.disarmStart, 0.75);
+        if (this.defuseProgress === 0) {
+          g.audio.playSample?.(SC_UTILITY_CATALOG.c4.sounds.disarmStart, 0.75);
+          c4.lastDefuseSoundAt = g.time;
+        }
+        c4.defuser = p;
         this.isDefusing = true;
         const req = p.hasDefuseKit ? 5.0 : 10.0;
         this.defuseProgress = Math.min(1, this.defuseProgress + dt / req);
         if (this.defuseProgress >= 1) {
           this.defuseProgress = 0;
           this.isDefusing = false;
+          c4.defuser = null;
           g.match?.onC4Defused?.(p);
         }
       } else {
+        if (c4 && c4.defuser === p) c4.defuser = null;
         this.defuseProgress = 0;
         if (canPlant) {
           if (this.activeSlot !== 5) this.switchSlot(5, true);
@@ -515,6 +521,8 @@ export class Sniper {
 
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.sprayKick = Math.max(0, this.sprayKick - dt * 3.4);
+
+    if (this.isDefusing || this.isPlanting) return;
 
     if (this.melee) {
       this.group.visible = false;
@@ -701,7 +709,7 @@ export class Sniper {
   fire() {
     const g = this.g,
       p = g.player;
-    if (!p.alive || this.activeSlot > 2 || this.swapLeft || this.cooldown || this.reloadLeft || !this.ammo) return;
+    if (!p.alive || this.isDefusing || this.isPlanting || this.activeSlot > 2 || this.swapLeft || this.cooldown || this.reloadLeft || !this.ammo) return;
     if (g.match?.phase === 'freeze') return;
     this.inspectLeft = 0;
     this.ammo--;

@@ -257,6 +257,9 @@ export class Bot {
       blindLeft: 0,
       plantClock: 0,
       defuseClock: 0,
+      _fakedThisBomb: false,
+      _baitUntil: 0,
+      _fakeTapClock: 0,
       holdingAngle: false,
       _progTimer: 0,
       _recoverGoal: null,
@@ -419,7 +422,11 @@ export class Bot {
         if (closest === this) return c4Drop.pos;
       }
       if (c4Planted) {
-        // Post-plant: rotate between crossfire nav spots around bomb site
+        // Post-plant: Global/Supremo TRs react smartly to defuse sound instead of blindly running into fake
+        const heardDefuse = c4Planted.lastDefuseSoundAt && g.time - c4Planted.lastDefuseSoundAt < 3.5;
+        if (heardDefuse && (this.difficulty <= 2 || g.time - c4Planted.lastDefuseSoundAt > 0.95)) {
+          return this._snapToNav(c4Planted.pos);
+        }
         const phaseSlot = Math.floor(g.time / 5.0) + this.index;
         const ang = (phaseSlot * 2.1) % (Math.PI * 2);
         return this._snapToNav(new T.Vector3(
@@ -470,6 +477,15 @@ export class Bot {
 
     // CT side
     if (c4Planted) {
+      // If another CT is already defusing, cover them from a crossfire angle instead of stacking on C4
+      if (c4Planted.defuser && c4Planted.defuser !== this && c4Planted.defuser.alive) {
+        const ang = (this.index * 1.8) % (Math.PI * 2);
+        return this._snapToNav(new T.Vector3(
+          c4Planted.pos.x + Math.cos(ang) * 5.8,
+          c4Planted.pos.y,
+          c4Planted.pos.z + Math.sin(ang) * 5.8,
+        ));
+      }
       return c4Planted.pos;
     }
 
@@ -716,22 +732,50 @@ export class Bot {
       }
       this.plantClock = 0;
 
-      if (this.team === "ct" && c4 && !c4.exploded && this.pos.distanceTo(c4.pos) < 2.65) {
-        const canIgnoreEnemy = !this.target || c4.timer < 12.5 || this.pos.distanceTo(this.target.pos) > 14;
+      // Only ONE CT can defuse at a time; defuser crouches, locks movement, and can fake-defuse on higher ranks
+      const defuserFree = !c4?.defuser || !c4.defuser.alive || c4.defuser === this;
+      if (this.team === "ct" && c4 && !c4.exploded && defuserFree && this.pos.distanceTo(c4.pos) < 2.65 && g.time >= (this._baitUntil || 0)) {
+        const req = this.hasDefuseKit ? 5.0 : 10.0;
+        const aliveTR = g.actors.some((a) => a.alive && a.team === "t");
+        const canIgnoreEnemy = !this.target || c4.timer < req + 2.5 || this.pos.distanceTo(this.target.pos) > 13;
         if (canIgnoreEnemy) {
-          this.vel.x *= 0.4;
-          this.vel.z *= 0.4;
-          const req = this.hasDefuseKit ? 5.0 : 10.0;
-          if (this.defuseClock === 0) g.audio.playSample?.(SC_UTILITY_CATALOG.c4.sounds.disarmStart, 0.45);
+          this.vel.x = 0;
+          this.vel.z = 0;
+          c4.defuser = this;
+          if (this.defuseClock === 0) {
+            g.audio.playSample?.(SC_UTILITY_CATALOG.c4.sounds.disarmStart, 0.55);
+            c4.lastDefuseSoundAt = g.time;
+            // High-level bots (Ouro Nova+ -> Global Elite) frequently tap-fake when TRs are alive and time allows
+            const fakeChance = this.difficulty >= 5 ? 0.78 : this.difficulty === 4 ? 0.62 : this.difficulty === 3 ? 0.45 : this.difficulty === 2 ? 0.30 : 0;
+            if (!this._fakedThisBomb && aliveTR && c4.timer > req + 4.5 && g.random() < fakeChance) {
+              this._fakeTapClock = 0.42 + g.random() * 0.25;
+            } else {
+              this._fakeTapClock = 0;
+            }
+          }
           this.defuseClock += dt;
+          if (this._fakeTapClock > 0 && this.defuseClock >= this._fakeTapClock) {
+            // Release defuse to bait out the TR player/bot!
+            this._fakedThisBomb = true;
+            this._fakeTapClock = 0;
+            this.defuseClock = 0;
+            c4.defuser = null;
+            this._baitUntil = g.time + 2.4 + (this.difficulty >= 4 ? 0.8 : 0);
+            this.holdingAngle = true;
+            this._pixelYaw = this._pickOpenPixelYaw();
+            this.animate(dt);
+            return;
+          }
           if (this.defuseClock >= req) {
             this.defuseClock = 0;
+            c4.defuser = null;
             g.match.onC4Defused(this);
           }
           this.animate(dt);
           return;
         }
       }
+      if (c4 && c4.defuser === this) c4.defuser = null;
       this.defuseClock = 0;
     }
 
@@ -779,9 +823,10 @@ export class Bot {
       }
     }
 
-    const effReaction = Math.max(0.18, d.reaction * 1.25 - Math.min(0.08, (this.skill?.reactGain || 0) + (g.aiAdaptive?.[this.team]?.react || 0)));
+    const proFactor = Math.max(0, (this.difficulty - 2) / 3); // 0 at Gold Nova (avg), 1.0 at Global Elite (FalleN/donk/molodoy)
+    const effReaction = Math.max(0.14, d.reaction * (1.15 - proFactor * 0.45) - Math.min(0.08, (this.skill?.reactGain || 0) + (g.aiAdaptive?.[this.team]?.react || 0)));
     if (this.target?.alive && this.blindLeft <= 0) {
-      this._aimTrackPos.lerp(this.target.pos, Math.min(1, dt * 7.5));
+      this._aimTrackPos.lerp(this.target.pos, Math.min(1, dt * (6.0 + proFactor * 8.5)));
       this.aimTime += dt;
       if (this.shootCD <= 0 && this.aimTime > effReaction && this.windup <= 0) {
         this.prepareShot();
@@ -928,22 +973,23 @@ export class Bot {
     const a = this.target;
     if (!a?.alive) return;
     const d = DIFFICULTIES[this.difficulty];
+    const proFactor = Math.max(0, (this.difficulty - 2) / 3);
     const teamAdapt = this.g.aiAdaptive?.[this.team] || { aim: 0, react: 0, spray: 0 };
-    const aimGain = Math.min(0.14, (this.skill?.aimGain || 0) + teamAdapt.aim * 0.5);
+    const aimGain = Math.min(0.16, (this.skill?.aimGain || 0) + teamAdapt.aim * 0.5);
     const reactGain = Math.min(0.08, (this.skill?.reactGain || 0) + teamAdapt.react * 0.5);
-    const sprayGain = Math.min(0.24, (this.skill?.sprayGain || 0) + teamAdapt.spray * 0.5);
+    const sprayGain = Math.min(0.30, (this.skill?.sprayGain || 0) + teamAdapt.spray * 0.5 + proFactor * 0.12);
 
-    this.windup = Math.max(0.10, 0.12 + d.reaction * 0.22 - reactGain * 0.4);
+    this.windup = Math.max(0.06, 0.14 - proFactor * 0.06 + d.reaction * 0.18 - reactGain * 0.4);
     this.windupMax = this.windup;
     const trackBase = this._aimTrackPos?.lengthSq() ? this._aimTrackPos : a.pos;
-    this.shotPoint.copy(trackBase).addScaledVector(a.vel, this.windup * Math.min(0.65, d.prediction * 0.75 + aimGain * 0.2));
-    const hsChance = Math.min(0.22, 0.10 + aimGain * 0.5);
+    this.shotPoint.copy(trackBase).addScaledVector(a.vel, this.windup * Math.min(0.95, d.prediction * (0.75 + proFactor * 0.25) + aimGain * 0.2));
+    const hsChance = Math.min(0.38, 0.08 + proFactor * 0.24 + aimGain * 0.4);
     this.shotPoint.y += this.g.random() < hsChance ? 1.56 : 1.06;
     const dist = this.pos.distanceTo(a.pos);
-    const effAcc = Math.min(0.74, d.accuracy * 0.85 + aimGain);
+    const effAcc = Math.min(0.88, d.accuracy * (0.82 + proFactor * 0.22) + aimGain * 0.6);
     const burstPenalty = Math.max(0, ((this.skill?.burstCount || 0) - 1) * (0.075 * (1 - sprayGain)));
-    const settleErr = this.aimTime < 0.42 ? 0.18 : 0;
-    const spread = Math.max(0.14, (1 - effAcc) * (0.72 + dist * 0.016) + burstPenalty + settleErr);
+    const settleErr = this.aimTime < (0.42 - proFactor * 0.16) ? (0.20 - proFactor * 0.10) : 0;
+    const spread = Math.max(0.07, (1 - effAcc) * (0.72 + dist * 0.015) + burstPenalty + settleErr);
     this.shotPoint.x += (this.g.random() - 0.5) * spread * 2;
     this.shotPoint.y += (this.g.random() - 0.5) * spread;
     this.laser.visible = false;
@@ -1112,7 +1158,7 @@ export class Bot {
         this.glint.visible = false;
         return;
       }
-      const wantCrouch = !!(this.grounded && (this.state === "AIM" || this.holdingAngle) && (this.index % 2 === 0 || this.hp < 55));
+      const wantCrouch = !!(this.defuseClock > 0 || this.plantClock > 0 || (this.grounded && (this.state === "AIM" || this.holdingAngle) && (this.index % 2 === 0 || this.hp < 55 || this.difficulty >= 4)));
       this.crouched = wantCrouch;
       this.crouchBlend = (this.crouchBlend || 0) + ((wantCrouch ? 1 : 0) - (this.crouchBlend || 0)) * Math.min(1, dt * 12);
       this.airBlend = (this.airBlend || 0) + ((!this.grounded ? 1 : 0) - (this.airBlend || 0)) * Math.min(1, dt * 14);

@@ -325,8 +325,13 @@ export class Player {
       g.camera.updateProjectionMatrix();
       return;
     }
-    if (g.match?.phase === "freeze" || g.weapon?.isPlanting) {
-      this.vel.set(0, 0, 0);
+    if (g.match?.phase === "freeze" || g.weapon?.isPlanting || g.weapon?.isDefusing) {
+      this.vel.x = 0;
+      this.vel.z = 0;
+      if (g.weapon?.isDefusing || g.weapon?.isPlanting) {
+        this.crouching = true;
+        this.crouchBlend += (1 - this.crouchBlend) * Math.min(1, dt * 16);
+      }
       this.syncCamera(dt);
       return;
     }
@@ -354,8 +359,8 @@ export class Player {
     const airStrafeNow = !!(modeRules.airStrafe || isRealCs || isMatchBhop || g.world?.isSurfMap || g.world?.isBhopMap);
     this.surfSlide = isSurfNow;
 
-    // Authentic CS2 / CS:S Crouch
-    const wantCrouch = !!(i.held("crouch") || i.heldKey("ControlLeft"));
+    // Authentic CS2 / CS:S Crouch (forced while defusing or planting)
+    const wantCrouch = !!(i.held("crouch") || i.heldKey("ControlLeft") || g.weapon?.isDefusing || g.weapon?.isPlanting);
     if (wantCrouch) {
       this.crouching = true;
     } else if (this.crouching) {

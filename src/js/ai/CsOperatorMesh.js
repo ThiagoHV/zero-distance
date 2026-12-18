@@ -113,11 +113,17 @@ function cloneSkinnedOperator(entry) {
     armLR: findBone("arm_lower_R_0"),
     handR: findBone("hand_R_0"),
   };
+  const fingers = [];
+  for (const [name, obj] of boneByName) {
+    if (/^finger_(index|middle|ring|pinky)_[012]_(L|R)_/i.test(name) && !name.endsWith("_0")) {
+      fingers.push({ obj, rest: obj.quaternion.clone(), isR: name.includes("_R_") });
+    }
+  }
   const restQuats = {};
   for (const [k, b] of Object.entries(bones)) {
     if (b) restQuats[k] = b.quaternion.clone();
   }
-  return { clone, bones, restQuats, skinnedMeshes: clonedSkinned };
+  return { clone, bones, restQuats, fingers, skinnedMeshes: clonedSkinned };
 }
 
 const GEO = {
@@ -383,6 +389,15 @@ export function buildCsOperator({
     bone.quaternion.copy(_tmpParentQ.invert().multiply(_tmpQuat));
   };
 
+  const setGlbGrip = (amount = 0.55) => {
+    if (!glbData?.fingers) return;
+    for (const f of glbData.fingers) {
+      _tmpEuler.set(0, 0, amount, "XYZ");
+      _tmpQuat.setFromEuler(_tmpEuler);
+      f.obj.quaternion.copy(f.rest).multiply(_tmpQuat);
+    }
+  };
+
   const applyGlbVisualState = ({ emissiveIntensity = 0, opacity = 1 } = {}) => {
     for (const m of glbMaterials) {
       if (m.emissive) {
@@ -439,10 +454,11 @@ export function buildCsOperator({
     }
     glbHolder.add(inst.clone);
     // Natural tactical rifle-ready pose in character space (right hand on grip, left hand on handguard)
-    setGlbBoneDelta("armUR", -0.22, 0.05, 0.65);
-    setGlbBoneDelta("armLR", -1.05, 0.25, 0.10);
-    setGlbBoneDelta("armUL", -0.50, 0.15, -0.55);
-    setGlbBoneDelta("armLL", -0.88, -0.35, -0.05);
+    setGlbBoneDelta("armUR", -0.15, -0.10, 0.40);
+    setGlbBoneDelta("armLR", -0.92, 0.20, 0.05);
+    setGlbBoneDelta("armUL", -0.25, 0.05, -0.62);
+    setGlbBoneDelta("armLL", -0.45, -0.25, 0.0);
+    setGlbGrip(0.55);
     if (onGlbAttached) onGlbAttached();
   };
 
@@ -494,6 +510,7 @@ export function buildCsOperator({
       return !!glbData;
     },
     setGlbBoneDelta,
+    setGlbGrip,
     applyGlbVisualState,
   };
 }

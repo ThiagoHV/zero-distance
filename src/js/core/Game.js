@@ -354,10 +354,12 @@ void main(){
       this.sky.material.uniforms.sunColor.value.copy(directional.color).multiplyScalar(Math.min(2,directional.intensity||1));
     }
   }
-  loadMap(mapId) {
-    if (this.world?.id === mapId) return this.world.ready || Promise.resolve(this.world);
+  loadMap(mapId, mapStyle = "original") {
+    if (this.world?.id === mapId && (this.world?.mapStyle || "original") === mapStyle) {
+      return this.world.ready || Promise.resolve(this.world);
+    }
     this.world?.dispose?.();
-    const world=this.world = new Skybreak(this.scene, mapId, { renderer: this.renderer });
+    const world = this.world = new Skybreak(this.scene, mapId, { renderer: this.renderer, mapStyle });
     this.applyWorldTheme();
     this.applySettings();
     const ready=(world.ready||Promise.resolve(world)).then(result=>{
@@ -372,9 +374,9 @@ void main(){
     world.ready=ready;
     return ready;
   }
-  async setMenuPreview(mapId) {
+  async setMenuPreview(mapId, mapStyle = "original") {
     if (this.running || this._startingMatch) return;
-    const world=await this.loadMap(mapId);
+    const world = await this.loadMap(mapId, mapStyle);
     if(world!==this.world || this.running || this._startingMatch)return;
     const preview=world.preview||world.meta.preview||{pos:[24,11,28],look:[0,4,0]};
     this.menuPreview={mapId:world.id};
@@ -383,6 +385,7 @@ void main(){
   }
   async start(options) {
     const rawResumeStage = options?.resumeStage || this._pendingResumeStage || null;
+    const rawMapStyle = options?.mapStyle === "remake" ? "remake" : "original";
     this._pendingResumeStage = null;
     this._startingMatch = true;
     this.running = false;
@@ -402,7 +405,7 @@ void main(){
     this.ui.garage?.dispose();
     this.audio.start();
     this.clearBots();
-    await this.loadMap(options.map);
+    await this.loadMap(options.map, rawMapStyle);
     this.feed = [];
     this.recentDeaths = [];
     this.lastKiller = null;

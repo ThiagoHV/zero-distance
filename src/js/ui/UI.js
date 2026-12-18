@@ -104,6 +104,7 @@ export class UI {
       minutes: 40,
       modifier: "standard",
       map: "de_dust2",
+      mapStyle: "original",
     };
     this.tab = "GRAPHICS";
     this.settingOrigin = "home";
@@ -268,7 +269,8 @@ export class UI {
     const selectedMap = MAPS[this.options.map];
     const selectedTheme = MAP_THEMES[this.options.map] || {};
     if (selectedMap.defusal) this.lastHomeMap = selectedMap.id;
-    this.g.setMenuPreview(this.options.map).catch(() => {});
+    const mapStyle = this.options.mapStyle === "remake" ? "remake" : "original";
+    this.g.setMenuPreview(this.options.map, selectedMap.defusal ? mapStyle : "original").catch(() => {});
 
     const modeTabs = [
       ["competitive", "COMPETITIVO 5v5"],
@@ -312,6 +314,14 @@ export class UI {
             </div>
 
             <div class="cs2-play-settings">
+              ${!isChill && selectedMap.defusal
+                ? `<div class="clean-field">VERSÃO DO MAPA
+                    <div class="cs2-map-style-toggle">
+                      <button type="button" data-map-style="original" class="${mapStyle === "original" ? "active" : ""}">ORIGINAL</button>
+                      <button type="button" data-map-style="remake" class="${mapStyle === "remake" ? "active" : ""}">REFEITO</button>
+                    </div>
+                  </div>`
+                : ""}
               ${!isChill
                 ? `<label class="clean-field">DIFICULDADE DOS BOTS
                     <select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select>
@@ -326,7 +336,7 @@ export class UI {
 
             <button type="button" class="cs2-play-cta cs2-play-cta-compact" id="start">
               <span class="cs2-play-main">${defusalMode ? "JOGAR 5v5" : "JOGAR"}</span>
-              <span class="cs2-play-sub">${esc(selectedMap.name)}</span>
+              <span class="cs2-play-sub">${esc(selectedMap.name)}${selectedMap.defusal ? ` · ${mapStyle === "remake" ? "REFEITO" : "ORIGINAL"}` : ""}</span>
               <span class="cs2-play-arrow">▶</span>
             </button>
           </aside>
@@ -353,6 +363,15 @@ export class UI {
         this.g.audio.start();
         this.g.audio.play("ui");
         this.options.map = resolveMapId(b.dataset.selectMap);
+        this.play();
+      };
+    });
+
+    this.el.querySelectorAll("[data-map-style]").forEach((b) => {
+      b.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        this.options.mapStyle = b.dataset.mapStyle === "remake" ? "remake" : "original";
         this.play();
       };
     });

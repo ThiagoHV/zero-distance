@@ -8,6 +8,7 @@ export class Skybreak {
   constructor(scene, mapId = "de_dust2", options = {}) {
     this.scene = scene;
     this.id = resolveMapId(mapId);
+    this.mapStyle = options.mapStyle || "original";
     this.meta = MAPS[this.id];
     this.root = new T.Group();
     scene.add(this.root);
@@ -42,7 +43,7 @@ export class Skybreak {
     const isRealDefusal = REAL_DEFUSAL_MAP_IDS.includes(this.id);
 
     if (isRealDefusal) {
-      attachRealDefusalMap(this, this.id, { renderer: options.renderer || null });
+      attachRealDefusalMap(this, this.id, { renderer: options.renderer || null, mapStyle: this.mapStyle });
     } else if (isRealCs) {
       attachRealCsMap(this, this.id);
     }

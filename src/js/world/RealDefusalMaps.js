@@ -469,7 +469,7 @@ const MAP_OPTIONAL_FILES = {
   de_inferno: { cfg: "inferno-config.json", doors: "inferno-doors.json" },
 };
 
-export async function loadDefusalBundle(mapId, renderer = null, preloaded = null) {
+export async function loadDefusalBundle(mapId, renderer = null, preloaded = null, skipVisual = false) {
   const short = SHORT_ID[mapId];
   if (!short) throw new Error(`Unknown CS2 defusal map: ${mapId}`);
   const dirUrl = `${ASSET_BASE}${mapId}/`;
@@ -483,10 +483,192 @@ export async function loadDefusalBundle(mapId, renderer = null, preloaded = null
     preloaded?.dustBuy ?? (mf.dustBuy ? fetchJsonOptional(`${dirUrl}${mf.dustBuy}`) : null),
     preloaded?.doorsJson ?? (mf.doors ? fetchJsonOptional(`${dirUrl}${mf.doors}`) : null),
     preloaded?.physicsGltf ?? fetchGzipGlb(`${dirUrl}${short}-physics.glb.gz`, renderer, false),
-    preloaded?.visualGltf ?? (typeof document !== "undefined" ? fetchGzipGlb(`${dirUrl}${short}.glb.gz`, renderer, true) : null),
+    skipVisual ? null : (preloaded?.visualGltf ?? (typeof document !== "undefined" ? fetchGzipGlb(`${dirUrl}${short}.glb.gz`, renderer, true) : null)),
   ]);
 
   return { short, dirUrl, nav, cfg, overview, bombSrc, dustBuy, doorsJson, physicsGltf, visualGltf };
+}
+
+const REMAKE_PALETTES = {
+  de_dust2:   { floor: "#c9b086", ramp: "#b59a6e", wall: "#dfd1b4", crate: "#8b6844" },
+  de_mirage:  { floor: "#c8a982", ramp: "#b08e67", wall: "#e2cdb0", crate: "#7c6042" },
+  de_inferno: { floor: "#a79d8e", ramp: "#8c8273", wall: "#d7c9b6", crate: "#785a3c" },
+  de_nuke:    { floor: "#788490", ramp: "#647280", wall: "#c4cdd6", crate: "#4c6c84" },
+  de_vertigo: { floor: "#8d9298", ramp: "#737980", wall: "#cfd4da", crate: "#b87a3d" },
+  de_cache:   { floor: "#7d867e", ramp: "#667067", wall: "#b8bfb6", crate: "#5d6b52" },
+};
+
+function makeRemakeMaterial(hexColor, kind = "wall") {
+  if (typeof document === "undefined") {
+    return new T.MeshLambertMaterial({ color: hexColor, flatShading: true });
+  }
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = hexColor;
+  ctx.fillRect(0, 0, 128, 128);
+  if (kind === "floor" || kind === "ramp") {
+    ctx.strokeStyle = "rgba(0,0,0,0.08)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 128; i += 32) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
+    }
+  } else if (kind === "crate") {
+    ctx.strokeStyle = "rgba(0,0,0,0.22)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, 120, 120);
+    ctx.beginPath();
+    ctx.moveTo(8, 8); ctx.lineTo(120, 120);
+    ctx.moveTo(120, 8); ctx.lineTo(8, 120);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fillRect(0, 0, 128, 22);
+    ctx.fillStyle = "rgba(0,0,0,0.06)";
+    ctx.fillRect(0, 108, 128, 20);
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.wrapS = T.RepeatWrapping;
+  tex.wrapT = T.RepeatWrapping;
+  tex.anisotropy = 1;
+  tex.generateMipmaps = false;
+  tex.minFilter = T.LinearFilter;
+  tex.colorSpace = T.SRGBColorSpace;
+  return new T.MeshLambertMaterial({ map: tex, flatShading: true });
+}
+
+function buildRemakeDefusalVisual(physicsScene, nav, doorsJson, mapId) {
+  const root = new T.Group();
+  root.name = `cs2_remake_${mapId}`;
+  if (!physicsScene) return root;
+
+  const doorPhysNames = new Set();
+  for (const d of doorsJson?.doors || []) {
+    for (const pn of d.physicsNames || []) doorPhysNames.add(pn);
+  }
+
+  const bnd = Array.isArray(nav?.bounds) && nav.bounds.length >= 4 ? nav.bounds : null;
+  const bMinX = bnd ? bnd[0] - 10 : -Infinity;
+  const bMinZ = bnd ? bnd[1] - 10 : -Infinity;
+  const bMaxX = bnd ? bnd[2] + 10 : Infinity;
+  const bMaxZ = bnd ? bnd[3] + 10 : Infinity;
+
+  let playMinY = Infinity, playMaxY = -Infinity;
+  for (const a of nav?.areas || []) {
+    const y = a?.center?.[1];
+    if (Number.isFinite(y)) {
+      if (y < playMinY) playMinY = y;
+      if (y > playMaxY) playMaxY = y;
+    }
+  }
+  const hasPlayY = Number.isFinite(playMinY) && Number.isFinite(playMaxY);
+
+  const buckets = {
+    floor: { pos: [], uv: [] },
+    ramp: { pos: [], uv: [] },
+    wall: { pos: [], uv: [] },
+    crate: { pos: [], uv: [] },
+  };
+  const _va = new T.Vector3();
+  const _vb = new T.Vector3();
+  const _vc = new T.Vector3();
+  const _ab = new T.Vector3();
+  const _ac = new T.Vector3();
+  const _n = new T.Vector3();
+  const _box = new T.Box3();
+  const _sz = new T.Vector3();
+
+  physicsScene.updateMatrixWorld(true);
+  physicsScene.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+    if (obj.name && doorPhysNames.has(obj.name)) return;
+    const flags = getInteractFlags(obj);
+    if (
+      flags.includes("sky") ||
+      flags.includes("playerclip") ||
+      flags.includes("npcclip") ||
+      flags.includes("csgo_grenadeclip") ||
+      (flags.includes("ladder") && flags.length === 1)
+    ) {
+      return;
+    }
+
+    _box.setFromObject(obj);
+    _box.getSize(_sz);
+    const diag = _sz.length();
+    // Skip tiny invisible slivers & giant outer skybox hulls
+    if (diag < 0.45 || _sz.x > 130 || _sz.z > 130) return;
+    const isCrateObj = diag < 6.0 && _sz.y < 3.4 && _sz.y > 0.45;
+
+    const srcPos = obj.geometry.getAttribute("position");
+    const index = obj.geometry.getIndex();
+    const triCount = index ? Math.floor(index.count / 3) : Math.floor(srcPos.count / 3);
+    const mw = obj.matrixWorld;
+
+    for (let t = 0; t < triCount; t++) {
+      const i0 = index ? index.getX(t * 3) : t * 3;
+      const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+      _va.set(srcPos.getX(i0), srcPos.getY(i0), srcPos.getZ(i0)).applyMatrix4(mw);
+      _vb.set(srcPos.getX(i1), srcPos.getY(i1), srcPos.getZ(i1)).applyMatrix4(mw);
+      _vc.set(srcPos.getX(i2), srcPos.getY(i2), srcPos.getZ(i2)).applyMatrix4(mw);
+
+      const cx = (_va.x + _vb.x + _vc.x) / 3;
+      const cy = (_va.y + _vb.y + _vc.y) / 3;
+      const cz = (_va.z + _vb.z + _vc.z) / 3;
+      if (cx < bMinX || cx > bMaxX || cz < bMinZ || cz > bMaxZ) continue;
+      if (hasPlayY && (cy > playMaxY + 7.5 || cy < playMinY - 2.5)) continue;
+
+      _ab.subVectors(_vb, _va);
+      _ac.subVectors(_vc, _va);
+      _n.crossVectors(_ab, _ac);
+      const area2 = _n.length();
+      if (area2 < 1e-4) continue;
+      _n.multiplyScalar(1 / area2);
+
+      let bucketKey = "wall";
+      let uvScale = 0.25;
+      if (isCrateObj) {
+        bucketKey = "crate";
+        uvScale = 0.55;
+      } else if (_n.y > 0.72) {
+        bucketKey = "floor";
+        uvScale = 0.28;
+      } else if (_n.y > 0.18) {
+        bucketKey = "ramp";
+        uvScale = 0.28;
+      }
+
+      const b = buckets[bucketKey];
+      b.pos.push(_va.x, _va.y, _va.z, _vb.x, _vb.y, _vb.z, _vc.x, _vc.y, _vc.z);
+
+      // Triplanar UV projection for clean, crisp procedural textures
+      if (Math.abs(_n.y) > 0.5) {
+        b.uv.push(_va.x * uvScale, _va.z * uvScale, _vb.x * uvScale, _vb.z * uvScale, _vc.x * uvScale, _vc.z * uvScale);
+      } else if (Math.abs(_n.x) > Math.abs(_n.z)) {
+        b.uv.push(_va.z * uvScale, _va.y * uvScale, _vb.z * uvScale, _vb.y * uvScale, _vc.z * uvScale, _vc.y * uvScale);
+      } else {
+        b.uv.push(_va.x * uvScale, _va.y * uvScale, _vb.x * uvScale, _vb.y * uvScale, _vc.x * uvScale, _vc.y * uvScale);
+      }
+    }
+  });
+
+  const pal = REMAKE_PALETTES[mapId] || REMAKE_PALETTES.de_dust2;
+  for (const [kind, data] of Object.entries(buckets)) {
+    if (!data.pos.length) continue;
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(data.pos, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(data.uv, 2));
+    geo.computeVertexNormals();
+    const mesh = new T.Mesh(geo, makeRemakeMaterial(pal[kind], kind));
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.matrixAutoUpdate = false;
+    root.add(mesh);
+  }
+  return root;
 }
 
 function toFastMapMaterial(m, cache) {
@@ -650,11 +832,16 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
   w.csPushes = [];
 
   const task = (async () => {
-    const bundle = await loadDefusalBundle(mapId, options.renderer || null, options.preloaded || null);
+    const isRemake = options.mapStyle === "remake";
+    const bundle = await loadDefusalBundle(mapId, options.renderer || null, options.preloaded || null, isRemake);
     const { nav, cfg, overview, bombSrc, dustBuy, doorsJson, physicsGltf, visualGltf } = bundle;
 
-    // 1. Visual CS2 map mesh (batched by material for 60+ FPS)
-    if (visualGltf?.scene) {
+    // 1. Visual CS2 map mesh (either Original batched GLB or clean low-poly Remake)
+    if (isRemake && physicsGltf?.scene) {
+      const visRoot = buildRemakeDefusalVisual(physicsGltf.scene, nav, doorsJson, mapId);
+      w.root.add(visRoot);
+      w.exactMapVisual = visRoot;
+    } else if (visualGltf?.scene) {
       const visRoot = visualGltf.scene;
       visRoot.name = `cs2_visual_${mapId}`;
       optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav);

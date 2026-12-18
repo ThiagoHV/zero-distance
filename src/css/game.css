@@ -4106,6 +4106,29 @@ footer.zd-footer {
   color: #f3bd75;
   border-radius: 0 2px 2px 0;
 }
+.cs2-map-style-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.cs2-map-style-toggle button {
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 17, 24, 0.72);
+  color: rgba(235, 243, 250, 0.72);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.cs2-map-style-toggle button.active {
+  border-color: #4cc2ff;
+  background: rgba(76, 194, 255, 0.18);
+  color: #ffffff;
+}
 #cs2-fps-mini {
   position: fixed;
   top: 8px;

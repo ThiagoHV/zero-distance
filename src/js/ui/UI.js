@@ -1320,11 +1320,17 @@ export class UI {
           ? "FASE DE COMPRA ATIVA"
           : `TEMPO DE COMPRA: ${Math.ceil(m.buyLeft)}s`;
 
-    const buyCard = (id, label, price, owned, disabled, sub = "") => `
-      <button type="button" class="buy-item ${owned ? "owned" : ""}" data-buy-id="${id}" ${disabled ? "disabled" : ""}>
-        <div class="buy-item-top"><strong>${esc(label)}</strong><span>${owned ? "EQUIPADO" : "$" + price}</span></div>
+    const purchases = (m.roundPurchases = m.roundPurchases || []);
+    const canRefundId = (id) => canBuyNow && purchases.some((x) => x.id === id);
+
+    const buyCard = (id, label, price, owned, disabled, sub = "") => {
+      const refundable = canRefundId(id);
+      return `
+      <button type="button" class="buy-item ${owned ? "owned" : ""} ${refundable ? "refundable" : ""}" data-buy-id="${id}" ${disabled && !refundable ? "disabled" : ""}>
+        <div class="buy-item-top"><strong>${esc(label)}</strong><span>${refundable ? `DEVOLVER +$${purchases.findLast((x) => x.id === id).cost}` : owned ? "EQUIPADO" : "$" + price}</span></div>
         ${sub ? `<small>${esc(sub)}</small>` : ""}
       </button>`;
+    };
 
     this.buyEl.innerHTML = `
       <div class="buy-modal panel">
@@ -1335,6 +1341,7 @@ export class UI {
           </div>
           <div class="buy-status ${canBuyNow ? "ok" : "warn"}">${statusText}</div>
           <div class="buy-cash">$ ${num(p.money || 0)}</div>
+          ${canBuyNow && purchases.length ? `<button type="button" class="buy-refund-last" id="buy-refund-last-btn">DEVOLVER ÚLTIMA</button>` : ""}
           <button type="button" class="buy-close" id="buy-close-btn">FECHAR [B]</button>
         </div>
         <div class="buy-columns">
@@ -1377,13 +1384,57 @@ export class UI {
         </div>
       </div>`;
 
+    const doRefund = (idx) => {
+      if (!canBuyNow || idx < 0 || idx >= purchases.length) return;
+      const rec = purchases.splice(idx, 1)[0];
+      p.money = Math.min(m.rules?.maxMoney || 16000, (p.money || 0) + rec.cost);
+      if (rec.id === "kevlar" || rec.id === "kevlarHelmet") {
+        p.armor = rec.prevArmor ?? 0;
+        p.helmet = !!rec.prevHelmet;
+      } else if (rec.id === "defuseKit") {
+        p.hasDefuseKit = false;
+      } else if (SC_UTILITY_CATALOG[rec.id]) {
+        const gr = g.weapon.grenades?.find((x) => x.id === rec.id);
+        if (gr) {
+          gr.count--;
+          if (gr.count <= 0) g.weapon.grenades = g.weapon.grenades.filter((x) => x !== gr);
+          if (g.weapon.activeSlot === 4 && !g.weapon.grenades.length) g.weapon.switchSlot(g.weapon.slots[1] ? 1 : 2, false);
+        }
+      } else if (WEAPONS[rec.id]) {
+        const sl = WEAPONS[rec.id].slot;
+        g.weapon.slots[sl] = rec.prevSlot ? { ...rec.prevSlot } : null;
+        if (sl === 2 && !g.weapon.slots[sl]) {
+          const defP = p.team === "ct" ? "usp_silencer" : "glock18";
+          g.weapon.slots[2] = { id: defP, ammo: WEAPONS[defP].mag, reserve: WEAPONS[defP].reserve };
+        }
+        if (g.weapon.activeSlot === sl) {
+          g.weapon.switchSlot(g.weapon.slots[sl] ? sl : (g.weapon.slots[2] ? 2 : 3), false);
+        }
+      }
+      g.audio.play("ui");
+      this.renderBuyMenu();
+    };
+
     this.buyEl.querySelector("#buy-close-btn")?.addEventListener("click", () => this.closeBuyMenu());
+    this.buyEl.querySelector("#buy-refund-last-btn")?.addEventListener("click", () => doRefund(purchases.length - 1));
     this.buyEl.querySelectorAll("[data-buy-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.dataset.buyId;
         if (!canTeamBuy(id, p.team) || !canBuyNow) return;
+        const refIdx = purchases.findLastIndex((x) => x.id === id);
+        if (refIdx >= 0) {
+          doRefund(refIdx);
+          return;
+        }
         const cost = getItemPrice(id, p);
         if ((p.money || 0) < cost) return;
+        const rec = {
+          id,
+          cost,
+          prevArmor: p.armor,
+          prevHelmet: p.helmet,
+          prevSlot: WEAPONS[id] && g.weapon.slots?.[WEAPONS[id].slot] ? { ...g.weapon.slots[WEAPONS[id].slot] } : null,
+        };
         let bought = false;
         if (id === "kevlar") {
           p.armor = 100; bought = true;
@@ -1398,6 +1449,7 @@ export class UI {
         }
         if (bought) {
           p.money -= cost;
+          purchases.push(rec);
           g.audio.play("ui");
           this.renderBuyMenu();
         }

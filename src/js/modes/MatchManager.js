@@ -404,8 +404,9 @@ export class MatchManager {
     }
 
     this.phase = "freeze";
-    this.phaseLeft = rules.freezeTime || 5;
-    this.buyLeft = rules.buyTime || 20;
+    this.phaseLeft = rules.freezeTime || 8;
+    this.buyLeft = rules.buyTime || 30;
+    this.roundPurchases = [];
     this.roundTimeLeft = rules.roundTime || 115;
     this.bombPlanted = false;
     this.roundBanner = isHalftime

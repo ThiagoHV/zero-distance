@@ -4106,6 +4106,24 @@ footer.zd-footer {
   color: #f3bd75;
   border-radius: 0 2px 2px 0;
 }
+.buy-item.refundable {
+  border-color: rgba(245, 166, 35, 0.55) !important;
+  background: rgba(245, 166, 35, 0.10) !important;
+}
+.buy-item.refundable span {
+  color: #ffc35a !important;
+}
+.buy-refund-last {
+  padding: 7px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 166, 35, 0.6);
+  background: rgba(245, 166, 35, 0.16);
+  color: #ffd07a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
 .cs2-news-card {
   width: 310px;
   align-self: flex-start;

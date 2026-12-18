@@ -59,6 +59,9 @@ export class Bot {
     this.meshes = [];
     this.details = [];
     this.skill = { aimGain: 0, reactGain: 0, sprayGain: 0, burstCount: 0 };
+    this.persona = ["entry", "support", "roamer", "anchor", "lurker"][index % 5];
+    this._soloGoal = null;
+    this._soloUntil = 0;
     this.holdingAngle = false;
     this.utilThrowCooldown = 0;
     this._progPos = new T.Vector3();
@@ -430,6 +433,16 @@ export class Bot {
       }
       const mainSite = sites[g.match?.teamSiteChoice ?? 0] || siteA;
       const altSite = mainSite === siteA ? siteB : siteA;
+
+      // Individualistic human-like solo plays (lurker flanks, roamer off-angles, solo mid picks)
+      if (!this.hasC4 && roundLeft > 42 && this._soloGoal && g.time < this._soloUntil) {
+        return this._soloGoal;
+      }
+      if (!this.hasC4 && roundLeft > 45 && !recentContact && (this.persona === "lurker" || (this.persona === "roamer" && g.random() < 0.08))) {
+        this._soloGoal = this.persona === "lurker" ? this._snapToNav(altSite.center) : (this._pickRecoverGoal() || midPos);
+        this._soloUntil = g.time + 10 + g.random() * 6;
+        return this._soloGoal;
+      }
 
       // Late-round or low-numbers commit: everyone pushes together
       if (roundLeft > 38 && aliveT > 2) {

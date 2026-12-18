@@ -313,7 +313,7 @@ export class Sniper {
   pickupNearestWeapon() {
     const g = this.g;
     if (!g.player?.alive || !g.utility) return false;
-    const d = g.utility.nearestPickup(g.player.pos, 2.2);
+    const d = g.utility.nearestPickup(g.player.pos, 2.8);
     if (!d) return false;
     const slot = d.slot === 2 ? 2 : 1;
     const old = this.slots[slot];
@@ -439,16 +439,18 @@ export class Sniper {
     if (p.alive && !freeze && isDefusal && !g.ui?.buyMenuOpen) {
       const c4 = g.utility?.c4Planted;
       const inSite = this._playerInBombsite();
-      const canDefuse = p.team === 'ct' && c4 && !c4.exploded && p.pos.distanceTo(c4.pos) < 2.5;
+      const useHeld = g.input.held('use') || g.input.heldKey('KeyE');
+      const useTap = g.input.tap('use') || g.input.tapKey('KeyE');
+      const canDefuse = p.team === 'ct' && c4 && !c4.exploded && p.pos.distanceTo(c4.pos) < 2.8;
       const canPlant =
         p.team === 't' &&
         p.hasC4 &&
         !c4 &&
         inSite &&
         p.grounded &&
-        (this.activeSlot === 5 ? (g.input.held('fire') || g.input.held('use')) : g.input.held('use'));
+        (this.activeSlot === 5 ? (g.input.held('fire') || useHeld) : useHeld);
 
-      if (canDefuse && g.input.held('use')) {
+      if (canDefuse && useHeld) {
         if (this.defuseProgress === 0) g.audio.playSample?.(SC_UTILITY_CATALOG.c4.sounds.disarmStart, 0.75);
         this.isDefusing = true;
         const req = p.hasDefuseKit ? 5.0 : 10.0;
@@ -474,7 +476,7 @@ export class Sniper {
           }
         } else {
           this.plantProgress = 0;
-          if (g.input.tap('use')) {
+          if (useTap) {
             if (!this.pickupNearestWeapon()) {
               g.world?.toggleNearestDoor?.(p.pos);
             }

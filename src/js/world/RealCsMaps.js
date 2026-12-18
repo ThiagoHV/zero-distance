@@ -1027,6 +1027,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       // Stage 7 floor squares between the 3 extended pillars + lower cap closing Step 3 cleanly at X=-17.68
       // + back-wall & right-corner patches matching the yellow-box wall pattern (white 89.61..90.22, medium_clean 90.22..91.44)
       const pillarMat = w.surfaces[3]?.material || new T.MeshLambertMaterial({ color: 0x9aa0a6 });
+      const topBlackMat = w.surfaces[25]?.material || new T.MeshLambertMaterial({ color: 0x16181c });
       const medBlackMat = w.surfaces[22]?.material || new T.MeshLambertMaterial({ color: 0x1e2024 });
       const whiteWallMat = w.surfaces[32]?.material || new T.MeshLambertMaterial({ color: 0xe6e8eb });
       const badgeBoxes = [
@@ -1038,6 +1039,16 @@ export function attachRealCsMap(w, id, preloaded = null) {
         [-10.97, -10.87, 89.61, 90.22, -86.56, -85.65, whiteWallMat, 1 / 2.4384],
         [-10.97, -10.87, 90.22, 91.44, -86.56, -85.65, medBlackMat, 1 / 2.4384],
       ];
+      // 3-step ascending parkour pillars leading up to Step 3 (Y=91.44): Yellow -> Semi-Orange -> Orange
+      const parkourPillars = [
+        [-13.01, -11.79, 88.70, -78.20, -76.98],
+        [-16.56, -15.04, 89.61, -75.50, -73.98],
+        [-19.56, -18.04, 90.53, -81.20, -79.68],
+      ];
+      for (const [x0, x1, topY, z0, z1] of parkourPillars) {
+        badgeBoxes.push([x0, x1, 87.78, topY - 0.06, z0, z1, pillarMat, 1 / 1.2192]);
+        badgeBoxes.push([x0, x1, topY - 0.06, topY, z0, z1, topBlackMat, 1 / 1.2192]);
+      }
       for (const [x0, x1, y0, y1, z0, z1, mat, uvScale] of badgeBoxes) {
         const sqGeo = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1, uvScale);
         const sqMesh = new T.Mesh(sqGeo, mat);

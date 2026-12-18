@@ -98,7 +98,7 @@ function getInteractFlags(obj) {
   return flags;
 }
 
-function extractColliderGeometry(scene, navBounds) {
+function extractColliderGeometry(scene, navBounds, skipNames = null) {
   const playerGeos = [];
   const bulletGeos = [];
   const hasBounds = Array.isArray(navBounds) && navBounds.length >= 4;
@@ -123,6 +123,7 @@ function extractColliderGeometry(scene, navBounds) {
 
   scene.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+    if (skipNames && obj.name && skipNames.has(obj.name)) return;
     const flags = getInteractFlags(obj);
     if (flags.includes("sky") || flags.includes("csgo_grenadeclip")) return;
     if (flags.includes("npcclip") && !flags.includes("playerclip")) return;
@@ -488,7 +489,11 @@ export async function loadDefusalBundle(mapId, renderer = null, preloaded = null
 function toFastMapMaterial(m, cache) {
   if (!m) return m;
   if (cache.has(m.uuid)) return cache.get(m.uuid);
-  if (m.map && "anisotropy" in m.map) m.map.anisotropy = 1;
+  if (m.map) {
+    if ("anisotropy" in m.map) m.map.anisotropy = 1;
+    m.map.generateMipmaps = false;
+    m.map.minFilter = T.LinearFilter;
+  }
   if (!m.isMeshStandardMaterial) {
     cache.set(m.uuid, m);
     return m;
@@ -496,13 +501,13 @@ function toFastMapMaterial(m, cache) {
   const lam = new T.MeshLambertMaterial({
     color: m.color ? m.color.clone() : new T.Color(0xffffff),
     map: m.map || null,
-    alphaMap: m.alphaMap || null,
-    alphaTest: m.alphaTest || 0,
-    transparent: !!m.transparent,
-    opacity: m.opacity ?? 1,
+    alphaMap: null,
+    alphaTest: 0,
+    transparent: false,
+    opacity: 1,
     side: m.side ?? T.FrontSide,
     emissive: m.emissive ? m.emissive.clone() : new T.Color(0x000000),
-    emissiveMap: m.emissiveMap || null,
+    emissiveMap: null,
     emissiveIntensity: m.emissiveIntensity ?? 1,
     vertexColors: !!m.vertexColors,
     flatShading: true,
@@ -517,7 +522,6 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
     for (const rn of d.renderNames || []) doorRenderNames.add(rn);
   }
   visRoot.updateMatrixWorld(true);
-  const isHeavyMap = mapId !== "de_dust2";
   const bnd = Array.isArray(nav?.bounds) && nav.bounds.length >= 4 ? nav.bounds : null;
   let playMinY = Infinity;
   let playMaxY = -Infinity;
@@ -537,20 +541,20 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
   const _box = new T.Box3();
   const _size = new T.Vector3();
   const _center = new T.Vector3();
-  const CELL = 36;
+  const CELL = 64;
+  const CLUTTER_RE = /(decal|foliage|tree|bush|grass|cable|wire|pipe|lamp|sign|trash|rubble|bottle|bird|cloud|antenna)/i;
 
   visRoot.traverse((o) => {
     if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    // Remove all non-working interactive doors so paths stay clean and open
     if (doorRenderNames.has(o.name)) {
-      o.castShadow = false;
-      o.receiveShadow = true;
-      o.material = Array.isArray(o.material)
-        ? o.material.map((m) => toFastMapMaterial(m, matCache))
-        : toFastMapMaterial(o.material, matCache);
+      o.visible = false;
+      toRemove.push(o);
       return;
     }
     o.frustumCulled = true;
     o.castShadow = false;
+    o.receiveShadow = false;
     o.matrixAutoUpdate = false;
 
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -564,20 +568,20 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
     const diag = _size.length();
     const outOfBounds =
       bnd &&
-      (_center.x < bnd[0] - 12 ||
-        _center.x > bnd[2] + 12 ||
-        _center.z < bnd[1] - 12 ||
-        _center.z > bnd[3] + 12);
+      (_center.x < bnd[0] - 8 ||
+        _center.x > bnd[2] + 8 ||
+        _center.z < bnd[1] - 8 ||
+        _center.z > bnd[3] + 8);
     const outOfHeight =
-      hasPlayY && (_box.min.y > playMaxY + 7.5 || _box.max.y < playMinY - 3.5);
+      hasPlayY && (_box.min.y > playMaxY + 6.5 || _box.max.y < playMinY - 2.5);
+    const isNamedClutter = diag < 3.2 && o.name && CLUTTER_RE.test(o.name);
 
-    // Strip all non-gameplay clutter (small props, decals/foliage, skybox & out-of-bounds meshes)
-    if (isDecalOrFoliage || diag < 1.15 || outOfBounds || outOfHeight) {
+    // Strip all non-gameplay clutter for an ultra-clean, low-poly, zero-lag map
+    if (isDecalOrFoliage || isNamedClutter || diag < 1.45 || outOfBounds || outOfHeight) {
       o.visible = false;
       toRemove.push(o);
       return;
     }
-    o.receiveShadow = diag >= 4.0;
 
     if (Array.isArray(o.material)) {
       o.material = o.material.map((m) => toFastMapMaterial(m, matCache));
@@ -587,9 +591,9 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
     if (!o.material || o.isSkinnedMesh) return;
 
     const vCount = o.geometry.attributes.position.count;
-    if (vCount > 8000) return;
-    const cx = isHeavyMap ? Math.floor(_center.x / CELL) : 0;
-    const cz = isHeavyMap ? Math.floor(_center.z / CELL) : 0;
+    if (vCount > 16000) return;
+    const cx = Math.floor(_center.x / CELL);
+    const cz = Math.floor(_center.z / CELL);
     const attrNames = Object.keys(o.geometry.attributes).sort().join(",");
     const key = `${o.material.uuid}|${o.geometry.index ? 1 : 0}|${attrNames}|${cx},${cz}`;
     let list = batches.get(key);
@@ -597,7 +601,7 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
       list = { mat: o.material, items: [], verts: 0 };
       batches.set(key, list);
     }
-    if (list.verts + vCount <= 45000) {
+    if (list.verts + vCount <= 65000) {
       list.items.push(o);
       list.verts += vCount;
     }
@@ -607,7 +611,7 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
   mergedGroup.name = "cs2_batched_static";
   mergedGroup.matrixAutoUpdate = false;
   for (const { mat, items } of batches.values()) {
-    if (items.length < 3) continue;
+    if (items.length < 2) continue;
     const geos = [];
     for (const m of items) {
       const g = m.geometry.clone();
@@ -619,7 +623,7 @@ function optimizeDefusalVisuals(visRoot, doorsJson, mapId, nav = null) {
     if (!merged) continue;
     const mesh = new T.Mesh(merged, mat);
     mesh.castShadow = false;
-    mesh.receiveShadow = !isHeavyMap;
+    mesh.receiveShadow = false;
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
     mergedGroup.add(mesh);
@@ -655,9 +659,13 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
       w.exactMapVisual = visRoot;
     }
 
-    // 2. Collision mesh from CS2 physics GLB
+    // 2. Collision mesh from CS2 physics GLB (skipping removed door colliders)
     if (physicsGltf?.scene) {
-      const { playerCol, bulletCol } = extractColliderGeometry(physicsGltf.scene, nav?.bounds);
+      const doorPhysNames = new Set();
+      for (const d of doorsJson?.doors || []) {
+        for (const pn of d.physicsNames || []) doorPhysNames.add(pn);
+      }
+      const { playerCol, bulletCol } = extractColliderGeometry(physicsGltf.scene, nav?.bounds, doorPhysNames);
       if (playerCol) w.physics.setTriangleCollider(playerCol);
       if (bulletCol) w.physics.setBulletCollider(bulletCol);
     }
@@ -730,86 +738,10 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
       return idx >= 0 ? areas[idx].place || "" : "";
     };
 
-    // 5. Doors (dynamic AABB toggleable with E key on Nuke, Vertigo, Cache, Inferno)
+    // 5. Non-working doors & interactive props removed for clean, unobstructed gameplay
     w.doors = [];
-    if (Array.isArray(doorsJson?.doors)) {
-      const visByName = new Map();
-      w.exactMapVisual?.traverse((o) => {
-        if (o.name) visByName.set(o.name, o);
-      });
-      const physByName = new Map();
-      physicsGltf?.scene?.traverse((o) => {
-        if (o.name) physByName.set(o.name, o);
-      });
-      for (const d of doorsJson.doors) {
-        const meshes = (d.renderNames || []).map((n) => visByName.get(n)).filter(Boolean);
-        const box = new T.Box3();
-        for (const pName of d.physicsNames || []) {
-          const po = physByName.get(pName);
-          if (po) box.expandByObject(po);
-        }
-        if (box.isEmpty()) {
-          for (const mo of meshes) box.expandByObject(mo);
-        }
-        if (!box.isEmpty()) {
-          const dyn = {
-            minX: box.min.x,
-            minY: box.min.y,
-            minZ: box.min.z,
-            maxX: box.max.x,
-            maxY: box.max.y,
-            maxZ: box.max.z,
-            enabled: true,
-          };
-          w.physics.dynamicBoxes.push(dyn);
-          w.doors.push({
-            id: d.id,
-            group: d.group,
-            pivot: new T.Vector3(...d.pivot),
-            open: false,
-            angle: 0,
-            maxAngle: ((d.distance || 89) * Math.PI) / 180,
-            locked: !!d.locked,
-            meshes,
-            dynBox: dyn,
-            origRotY: meshes.map((m) => m.rotation.y),
-          });
-        }
-      }
-    }
-    w.toggleNearestDoor = (pos) => {
-      let best = null;
-      let bestD = 3.2;
-      for (const d of w.doors) {
-        if (d.locked) continue;
-        const dist = pos.distanceTo(d.pivot);
-        if (dist < bestD) {
-          bestD = dist;
-          best = d;
-        }
-      }
-      if (!best) return false;
-      const targetState = !best.open;
-      for (const d of w.doors) {
-        if (d === best || (best.group && d.group === best.group)) {
-          d.open = targetState;
-          d.dynBox.enabled = !d.open;
-        }
-      }
-      return true;
-    };
-    w.updateDefusal = (dt) => {
-      for (const d of w.doors) {
-        const target = d.open ? d.maxAngle : 0;
-        const diff = target - d.angle;
-        if (Math.abs(diff) > 0.005) {
-          d.angle += diff * Math.min(1, dt * 8);
-          for (let i = 0; i < d.meshes.length; i++) {
-            d.meshes[i].rotation.y = d.origRotY[i] + d.angle;
-          }
-        }
-      }
-    };
+    w.toggleNearestDoor = () => false;
+    w.updateDefusal = () => {};
 
     // 6. Radar & bounds metadata
     const rMeta = cfg?.radar || overview || RADAR_FALLBACK[mapId] || { pos_x: -2500, pos_y: 2500, scale: 5 };

@@ -567,10 +567,12 @@ export class Bot {
       const dist = this.pos.distanceTo(a.pos);
       if (dist > 95) continue;
       this.aim.copy(a.pos).y += 1.2;
-      if (!this.target && a !== this.lastAttacker && dist > 16) {
-        const dx = (a.pos.x - this.pos.x) / dist,
-          dz = (a.pos.z - this.pos.z) / dist;
-        if (dx * -Math.sin(this.group.rotation.y) + dz * -Math.cos(this.group.rotation.y) < -0.35) {
+      if (a !== this.target && a !== this.lastAttacker) {
+        const dx = (a.pos.x - this.pos.x) / Math.max(0.01, dist),
+          dz = (a.pos.z - this.pos.z) / Math.max(0.01, dist);
+        const dot = dx * -Math.sin(this.group.rotation.y) + dz * -Math.cos(this.group.rotation.y);
+        const loudFootsteps = dist < 5.5 && Math.hypot(a.vel?.x || 0, a.vel?.z || 0) > 4.2;
+        if (dot < 0.45 && !loudFootsteps) {
           continue;
         }
       }

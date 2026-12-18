@@ -463,6 +463,9 @@ export function attachRealCsMap(w, id, preloaded = null) {
             si === 6 && cx >= -13.65 && cx <= -11.95 && cy >= 92.60 && cy <= 94.25 && cz >= -71.15 && cz <= -70.90;
           const isS7PinkStrip =
             si === 13 && cx >= -16.0 && cx <= -10.5 && cy >= 88.0 && cy <= 103.0 && cz >= -87.0 && cz <= -64.5;
+          const isS7PinkBacking =
+            (cx >= -11.06 && cx <= -10.975 && cy >= 95.95 && cy <= 102.20 && cz >= -86.60 && cz <= -65.20) ||
+            (cz >= -86.56 && cz <= -86.475 && cy >= 100.85 && cy <= 102.20 && cx >= -15.30 && cx <= -10.95);
           if (
             isS6Yellow1 ||
             isS6Yellow2 ||
@@ -473,7 +476,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
             isS7HorizBlocks ||
             isS7MidVertBlock ||
             isS7BlueSquare ||
-            isS7PinkStrip
+            isS7PinkStrip ||
+            isS7PinkBacking
           ) {
             continue;
           }

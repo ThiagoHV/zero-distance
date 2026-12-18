@@ -150,22 +150,6 @@ void main(){
       this.fx.push({ line, life: 0 });
     }
     this.fxIndex = 0;
-    const geo = new T.BufferGeometry();
-    geo.setAttribute(
-      "position",
-      new T.BufferAttribute(new Float32Array(51), 3),
-    );
-    this.rope = new T.Line(geo, new T.LineBasicMaterial({ color: 0xdfff77 }));
-    this.scene.add(this.rope);
-    this.rope.visible = false;
-    this.hook = new T.Mesh(
-      new T.IcosahedronGeometry(0.085, 0),
-      new T.MeshBasicMaterial({ color: 0x92f4ed }),
-    );
-    this.scene.add(this.hook);
-    this.hook.visible = false;
-    this.ropeStart = new T.Vector3();
-    this.ropeEnd = new T.Vector3();
     this.applySettings();
     window.addEventListener("resize", () => this.resize());
     document.addEventListener("pointerlockchange", () => {
@@ -949,32 +933,6 @@ void main(){
       this.replay.update(dt);
       this.effects.update(dt);
       this.world.update(this.time, this.profile.data.settings, dt);
-      this.rope.visible = this.hook.visible =
-        !this.photoMode && this.player.alive && this.player.grappleState !== "idle";
-      if (this.rope.visible) {
-        const p = this.player,
-          arr = this.rope.geometry.attributes.position,
-          age = this.time - p.grappleStarted;
-        this.ropeStart.copy(p.pos);
-        this.ropeStart.y += 1.25;
-        this.ropeStart.x -= Math.cos(p.yaw) * 0.2;
-        this.ropeStart.z += Math.sin(p.yaw) * 0.2;
-        this.ropeEnd.copy(p.hookPosition);
-        for (let k = 0; k <= 16; k++) {
-          const t = k / 16,
-            slack = Math.sin(Math.PI * t) * Math.max(0.01, 0.32 - age * 0.7);
-          arr.setXYZ(
-            k,
-            this.ropeStart.x + (this.ropeEnd.x - this.ropeStart.x) * t,
-            this.ropeStart.y + (this.ropeEnd.y - this.ropeStart.y) * t - slack,
-            this.ropeStart.z + (this.ropeEnd.z - this.ropeStart.z) * t,
-          );
-        }
-        arr.needsUpdate = true;
-        this.rope.geometry.computeBoundingSphere();
-        this.hook.position.copy(this.ropeEnd);
-        this.hook.rotation.y += dt * 8;
-      }
       for (const f of this.fx)
         if (f.life > 0) {
           f.life -= dt;

@@ -209,14 +209,14 @@ export function validateSave(x) {
   const used = new Set();
   for (const k of Object.keys(d.keybinds)) {
     let v = x.keybinds[k];
+    if (k === "crouch" && v == null && x.keybinds.glide) {
+      v = x.keybinds.glide;
+    }
     if (k === "photoMode" && v === "KeyV" && legacySave && !used.has("KeyM") && !Object.values(x.keybinds).includes("KeyM")) {
       v = "KeyM";
     }
-    if (k === "dash" && v === "KeyE" && x.keybinds.use == null) {
-      v = "KeyC";
-    }
-    if (v == null && ["quickSwap", "inspect", "photoMode", "use", "drop", "buy", "grapple", "dash"].includes(k)) {
-      v = [DEFAULT_BINDS[k], "KeyV", "KeyC", "KeyE", "KeyG", "KeyB", "KeyM", "KeyP", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyF", "KeyQ"].find(
+    if (v == null && ["quickSwap", "inspect", "photoMode", "use", "drop", "buy", "crouch"].includes(k)) {
+      v = [DEFAULT_BINDS[k], "ControlLeft", "KeyE", "KeyG", "KeyB", "KeyM", "KeyP", "KeyN", "KeyJ", "KeyK", "KeyL", "KeyH", "KeyF", "KeyQ"].find(
         code => !used.has(code) && !Object.values(x.keybinds).includes(code)
       );
     }

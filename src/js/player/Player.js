@@ -300,7 +300,7 @@ export class Player {
       this.vel.set(0, 0, 0);
       const front = (i.held("forward") ? 1 : 0) - (i.held("back") ? 1 : 0);
       const side = (i.held("right") ? 1 : 0) - (i.held("left") ? 1 : 0);
-      const vert = (i.held("jump") ? 1 : 0) - (i.held("glide") ? 1 : 0);
+      const vert = (i.held("jump") ? 1 : 0) - ((i.held("crouch") || i.heldKey("ControlLeft")) ? 1 : 0);
       const flyMult = g.cheats?.flySpeed ?? 1;
       const flySpeed = (g.world?.isRealCsCourse ? 20 : 12) * flyMult * (i.held("sprint") ? 2.4 : 1.0);
       if (front || side || vert) {
@@ -354,8 +354,8 @@ export class Player {
     const airStrafeNow = !!(modeRules.airStrafe || isRealCs || isMatchBhop || g.world?.isSurfMap || g.world?.isBhopMap);
     this.surfSlide = isSurfNow;
 
-    // CS Surf / Bhop & CS2 Defusal: Ctrl acts as authentic CS Crouch instead of Glide
-    const wantCrouch = !!((isRealCs || isDefusal) && modeRules.noGlide && i.held("glide"));
+    // Authentic CS2 / CS:S Crouch
+    const wantCrouch = !!(i.held("crouch") || i.heldKey("ControlLeft"));
     if (wantCrouch) {
       this.crouching = true;
     } else if (this.crouching) {
@@ -498,27 +498,13 @@ export class Player {
       this.vel.z *= maxSpeed / horizontal;
     }
 
-    this.dashCD = Math.max(0, this.dashCD - dt);
-    this.grappleCD = Math.max(0, this.grappleCD - dt);
+    this.dashCD = 0;
+    this.grappleCD = 0;
     this.padCD = Math.max(0, this.padCD - dt);
-    if (!modeRules.noDash && i.tap("dash") && this.dashCD <= 0 && (this.grounded || !this.airDash)) {
-      const d = this.wish.lengthSq() ? this.wish : this.forward;
-      this.vel.x = d.x * C.DASH_FORCE;
-      this.vel.z = d.z * C.DASH_FORCE;
-      const modeDash = getModeRules(g.match?.mode).dashCD;
-      this.dashCD = g.match?.options.modifier === "overdrive" ? Math.min(0.65, modeDash) : modeDash;
-      if (!this.grounded) this.airDash = true;
-      this.lastDash = g.time;
-      this.dashTime = C.DASH_DURATION;
-      g.effects.burst(this.pos, 0x94eee8, 14, 2, 0.3, 0);
-      g.audio.play("dash");
-      g.action("dash");
-    }
     this.eye.copy(this.pos);
     this.eye.y += eyeHeight;
     g.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
     g.camera.getWorldDirection(this.pull);
-    this.updateGrapple(dt);
 
     // Apply authentic CS trigger_push booster volumes with full player AABB overlap (catches thin floor boosters!)
     if (g.world?.csPushes?.length) {

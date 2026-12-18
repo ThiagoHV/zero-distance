@@ -19,6 +19,7 @@ import { attachRealCsMap, REAL_CS_MAP_IDS, REAL_CS_STAGE_COUNTS, getRealCsStageL
 import { Physics } from "../js/core/Physics.js";
 import { BufferAttribute, BufferGeometry, Group, Vector3 } from "../vendor/three.module.js";
 import { canTeamBuy, getItemPrice, getLossBonusAmount, addGrenade, consumeGrenade } from "../js/modes/Economy.js";
+import { buildCsOperator } from "../js/ai/CsOperatorMesh.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, "..");
@@ -733,4 +734,33 @@ test("CS2 Economy, team restrictions, grenades, and loss bonus rules", () => {
   assert.equal(addGrenade(gr, "molotov"), false); // max 4 total
   assert.equal(consumeGrenade(gr, "flashbang"), true);
   assert.equal(addGrenade(gr, "molotov"), true);
+});
+
+test("CT and TR operator models have full hitbox coverage and solid actor capsule collisions", () => {
+  for (const team of ["ct", "t"]) {
+    const hits = [];
+    const op = buildCsOperator({ team, tagActor: { team }, hitMeshesOut: hits, castShadow: false });
+    let totalMeshes = 0;
+    op.root.traverse((obj) => {
+      if (obj.isMesh) totalMeshes++;
+    });
+    assert.ok(totalMeshes >= 30, `${team} operator should have full articulated mesh parts`);
+    assert.equal(hits.length, totalMeshes, `Every visible mesh on ${team} operator must have a hit zone`);
+    for (const m of hits) {
+      assert.ok(["head", "torso", "arms", "legs"].includes(m.userData.zone), `Invalid hit zone ${m.userData.zone}`);
+    }
+  }
+
+  const phys = new Physics();
+  const p = { pos: new Vector3(0, 0, 0), vel: new Vector3(3, 0, 0), radius: 0.32, height: 1.75, alive: true, grounded: true };
+  const bot = { pos: new Vector3(0.2, 0, 0), vel: new Vector3(-2, 0, 0), radius: 0.32, height: 1.75, alive: true, grounded: true };
+  phys.resolveActorCollisions([p, bot]);
+  assert.ok(Math.hypot(p.pos.x - bot.pos.x, p.pos.z - bot.pos.z) >= 0.639, "Player and CT/TR bot must separate to solid capsule distance");
+  assert.ok(p.vel.x <= 0, "Inward velocity into bot must be cancelled");
+
+  const booster = { pos: new Vector3(0, 1.65, 0), vel: new Vector3(0, -1, 0), radius: 0.32, height: 1.75, alive: true, grounded: false };
+  const baseBot = { pos: new Vector3(0.1, 0, 0), vel: new Vector3(0, 0, 0), radius: 0.32, height: 1.75, alive: true, grounded: true };
+  phys.resolveActorCollisions([booster, baseBot]);
+  assert.equal(booster.grounded, true, "Player landing on top of CT/TR head must stand solidly (head-boost)");
+  assert.equal(booster.pos.y, 1.75);
 });

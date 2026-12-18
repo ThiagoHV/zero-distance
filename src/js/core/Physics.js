@@ -992,4 +992,81 @@ export class Physics {
     }
     return landed;
   }
+
+  /**
+   * Resolves solid cylinder/capsule collisions between alive actors (Player <-> Bots and Bot <-> Bot),
+   * including CS-style head-boosting when one actor lands on top of another's head.
+   */
+  resolveActorCollisions(actors) {
+    if (!actors || actors.length < 2) return;
+    const moved = new Set();
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i];
+      if (!a?.alive || a.freeFly) continue;
+      const aH = a.crouched ? 1.18 : (a.height || 1.75);
+      const aR = a.radius || 0.32;
+      for (let j = i + 1; j < actors.length; j++) {
+        const b = actors[j];
+        if (!b?.alive || b.freeFly) continue;
+        const bH = b.crouched ? 1.18 : (b.height || 1.75);
+        const bR = b.radius || 0.32;
+        const minDist = aR + bR;
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.z - a.pos.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq >= minDist * minDist) continue;
+
+        // Head-boost support: allow standing solidly on top of another CT/TR's head
+        if (a.pos.y >= b.pos.y + bH - 0.32 && a.pos.y <= b.pos.y + bH + 0.08 && a.vel.y <= 0.5) {
+          a.pos.y = b.pos.y + bH;
+          if (a.vel.y < 0) a.vel.y = 0;
+          a.grounded = true;
+          continue;
+        }
+        if (b.pos.y >= a.pos.y + aH - 0.32 && b.pos.y <= a.pos.y + aH + 0.08 && b.vel.y <= 0.5) {
+          b.pos.y = a.pos.y + aH;
+          if (b.vel.y < 0) b.vel.y = 0;
+          b.grounded = true;
+          continue;
+        }
+
+        // Horizontal separation when bodies overlap vertically
+        if (a.pos.y >= b.pos.y + bH - 0.05 || b.pos.y >= a.pos.y + aH - 0.05) continue;
+        const dist = Math.sqrt(distSq);
+        let nx = 1;
+        let nz = 0;
+        let overlap = minDist;
+        if (dist > 1e-4) {
+          nx = dx / dist;
+          nz = dz / dist;
+          overlap = minDist - dist;
+        }
+        const half = overlap * 0.5;
+        a.pos.x -= nx * half;
+        a.pos.z -= nz * half;
+        b.pos.x += nx * half;
+        b.pos.z += nz * half;
+        moved.add(a);
+        moved.add(b);
+
+        const va = a.vel.x * nx + a.vel.z * nz;
+        if (va > 0) {
+          a.vel.x -= va * nx;
+          a.vel.z -= va * nz;
+        }
+        const vb = b.vel.x * nx + b.vel.z * nz;
+        if (vb < 0) {
+          b.vel.x -= vb * nx;
+          b.vel.z -= vb * nz;
+        }
+      }
+    }
+    if (this.triangleCollider && moved.size) {
+      for (const a of moved) {
+        const r = a.radius || 0.32;
+        const h = a.crouched ? 1.18 : (a.height || 1.75);
+        this.triangleCollider.resolveCapsule(a.pos, r, h, a.vel, !!a.surfSlide);
+      }
+    }
+  }
 }

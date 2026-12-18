@@ -147,9 +147,9 @@ export function buildCsOperator({
   body.add(hips);
   addPart(hips, geo.cylPelvis, pantsMat, 0, 0.01, 0, 1.06, 1.06, 0.78, "torso", false);
   // Tactical belt + holster + utility pouches visible 360 deg
-  addPart(hips, geo.cylPelvis, gloveMat, 0, 0.055, 0, 1.12, 0.40, 0.82);
-  addPart(hips, geo.pouch, pouchMat, -0.165, 0.02, -0.01, 0.88, 1.0, 1.5);
-  addPart(hips, geo.pouch, vestMat, 0.165, -0.03, 0.01, 0.85, 1.35, 1.7);
+  addPart(hips, geo.cylPelvis, gloveMat, 0, 0.055, 0, 1.12, 0.40, 0.82, "torso", false);
+  addPart(hips, geo.pouch, pouchMat, -0.165, 0.02, -0.01, 0.88, 1.0, 1.5, "torso", false);
+  addPart(hips, geo.pouch, vestMat, 0.165, -0.03, 0.01, 0.85, 1.35, 1.7, "torso", false);
 
   // Legs (wider cargo thighs, knee pads, combat shins, lace boots)
   const legs = [];
@@ -158,11 +158,11 @@ export function buildCsOperator({
     leg.position.set(side * 0.108, -0.02, 0);
     hips.add(leg);
     addPart(leg, geo.cylThigh, pantsMat, 0, -0.21, 0, 1.12, 1.06, 1.12, "legs", true);
-    addPart(leg, geo.pouch, pouchMat, side * 0.068, -0.22, 0, 0.52, 1.25, 1.75);
-    addPart(leg, geo.kneePad, gloveMat, 0, -0.40, 0.015, 1.02, 1.0, 1.02);
+    addPart(leg, geo.pouch, pouchMat, side * 0.068, -0.22, 0, 0.52, 1.25, 1.75, "legs", false);
+    addPart(leg, geo.kneePad, gloveMat, 0, -0.40, 0.015, 1.02, 1.0, 1.02, "legs", false);
     addPart(leg, geo.cylShin, pantsMat, 0, -0.60, -0.008, 1.04, 1.04, 1.05, "legs", false);
     addPart(leg, geo.boot, bootMat, 0, -0.78, 0.025, 1.02, 1.05, 1.04, "legs", false);
-    addPart(leg, geo.bootToe, bootMat, 0, -0.795, 0.105, 0.98, 0.80, 1.12);
+    addPart(leg, geo.bootToe, bootMat, 0, -0.795, 0.105, 0.98, 0.80, 1.12, "legs", false);
     legs.push(leg);
   }
 
@@ -177,17 +177,17 @@ export function buildCsOperator({
   addPart(torso, geo.vestPlate, vestMat, 0, 0.255, 0.005, 1.04, 1.0, 1.04, "torso", true);
   // Front chest magazine pouches
   for (const px of [-0.09, 0, 0.09]) {
-    addPart(torso, geo.pouch, pouchMat, px, 0.175, 0.128, 1.0, 1.0, 0.78);
-    addPart(torso, geo.pouch, accentMat, px, 0.23, 0.130, 0.82, 0.22, 0.72);
+    addPart(torso, geo.pouch, pouchMat, px, 0.175, 0.128, 1.0, 1.0, 0.78, "torso", false);
+    addPart(torso, geo.pouch, accentMat, px, 0.23, 0.130, 0.82, 0.22, 0.72, "torso", false);
   }
   // Rear tactical hydro pack + comms radio visible from behind
-  const pack = addPart(torso, geo.backpack, pouchMat, 0, 0.275, -0.14, 1.02, 0.95, 1.0);
+  const pack = addPart(torso, geo.backpack, pouchMat, 0, 0.275, -0.14, 1.02, 0.95, 1.0, "torso", false);
   pack.castShadow = false;
-  addPart(torso, geo.pouch, gloveMat, -0.07, 0.43, -0.14, 0.52, 1.15, 0.65);
+  addPart(torso, geo.pouch, gloveMat, -0.07, 0.43, -0.14, 0.52, 1.15, 0.65, "torso", false);
 
   // Tucked collar / keffiyeh neck wrap seated flush into shoulders (no protruding ring!)
-  addPart(torso, geo.cylNeck, team === "ct" ? balaMat : skinMat, 0, 0.485, 0);
-  addPart(torso, geo.collarWrap, scarfMat, 0, 0.465, 0, 1.05, 1.0, 0.88);
+  addPart(torso, geo.cylNeck, team === "ct" ? balaMat : skinMat, 0, 0.485, 0, 1, 1, 1, "torso", false);
+  addPart(torso, geo.collarWrap, scarfMat, 0, 0.465, 0, 1.05, 1.0, 0.88, "torso", false);
 
   // Head (sculpted balaclava, natural brow slit, dark tactical eyewear + FAST helmet or cap/bandana)
   const head = new T.Group();
@@ -197,22 +197,22 @@ export function buildCsOperator({
   // Exposed skin eye opening
   addPart(head, geo.cylNeck, skinMat, 0, 0.105, 0.052, 1.08, 0.42, 0.92, "head", false);
   // Low-profile smoked ballistic eyewear recessed cleanly on brow
-  addPart(head, geo.visor, visorMat, 0, 0.112, 0.088, 0.94, 0.88, 0.85);
+  addPart(head, geo.visor, visorMat, 0, 0.112, 0.088, 0.94, 0.88, 0.85, "head", false);
 
   if (team === "ct") {
     const dome = addPart(head, geo.helmetDome, helmetMat, 0, 0.105, -0.006, 1.04, 1.05, 1.07, "head", false);
     dome.rotation.x = -0.12;
-    addPart(head, geo.helmetRim, vestMat, 0, 0.132, -0.006, 1.04, 1.0, 1.08);
-    addPart(head, geo.pouch, gloveMat, 0, 0.17, 0.108, 0.62, 0.42, 0.42);
+    addPart(head, geo.helmetRim, vestMat, 0, 0.132, -0.006, 1.04, 1.0, 1.08, "head", false);
+    addPart(head, geo.pouch, gloveMat, 0, 0.17, 0.108, 0.62, 0.42, 0.42, "head", false);
     for (const side of [-1, 1]) {
-      const cup = addPart(head, geo.headsetCup, accentMat, side * 0.112, 0.082, 0, 1, 1, 1);
+      const cup = addPart(head, geo.headsetCup, accentMat, side * 0.112, 0.082, 0, 1, 1, 1, "head", false);
       cup.rotation.z = Math.PI / 2;
     }
   } else {
     // Subdued TR olive/charcoal tactical beanie cap + dark wrap
     const cap = addPart(head, geo.helmetDome, helmetMat, 0, 0.112, -0.005, 0.95, 0.92, 0.97, "head", false);
     cap.rotation.x = -0.10;
-    addPart(head, geo.helmetRim, pouchMat, 0, 0.142, 0, 0.94, 0.80, 0.96);
+    addPart(head, geo.helmetRim, pouchMat, 0, 0.142, 0, 0.94, 0.80, 0.96, "head", false);
   }
 
   // Arms tucked seamlessly into shoulders + elbows + gloved hands
@@ -229,7 +229,7 @@ export function buildCsOperator({
     elbow.position.set(0, -0.255, 0);
     arm.add(elbow);
     addPart(elbow, geo.cylForearm, uniformMat, 0, -0.115, 0, 1.0, 1.0, 1.0, "arms", false);
-    addPart(elbow, geo.handPalm, gloveMat, 0, -0.245, 0.005, 1.0, 1.0, 1.0);
+    addPart(elbow, geo.handPalm, gloveMat, 0, -0.245, 0.005, 1.0, 1.0, 1.0, "arms", false);
 
     arms.push(arm);
     forearms.push(elbow);

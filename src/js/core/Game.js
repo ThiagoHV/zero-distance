@@ -911,6 +911,10 @@ void main(){
           }
         }
         for (const b of this.bots) b.update(dt);
+        this.world.physics.resolveActorCollisions(this.actors);
+        for (const b of this.bots) {
+          if (b.alive) b.group.position.copy(b.pos);
+        }
         this.utility?.update(dt);
       } else {
         this.match.update(dt);

@@ -12,11 +12,12 @@ import { buildCsOperator } from "../ai/CsOperatorMesh.js";
  * real CS2 skinned weapon or knife.
  */
 export class AgentShowcase {
-  constructor(game, canvas, { team = "t", pose = "gun", showWeapon = false, weaponId = null } = {}) {
+  constructor(game, canvas, { team = "t", pose = "gun", poseStyle = "crossed", showWeapon = false, weaponId = null } = {}) {
     this.g = game;
     this.canvas = canvas;
     this.team = team === "ct" ? "ct" : "t";
     this.pose = pose === "knife" ? "knife" : "gun";
+    this.poseStyle = poseStyle || "crossed";
     this.showWeapon = !!showWeapon;
     this.weaponId = weaponId;
     this.disposed = false;
@@ -142,22 +143,44 @@ export class AgentShowcase {
     if (!this.weaponSocket) return;
     if (!this.showWeapon) {
       this.weaponSocket.visible = false;
-      this.armL.rotation.set(-0.48, 0.35, 0.32);
-      this.elbowL.rotation.set(-1.35, 0.45, 0);
-      this.armR.rotation.set(-0.44, -0.35, -0.32);
-      this.elbowR.rotation.set(-1.42, -0.45, 0);
-      if (this.op?.hasGlb) {
-        this.op.setGlbBoneDelta("legUL", -0.04, 0.10, 0.06);
-        this.op.setGlbBoneDelta("legUR", 0.06, -0.10, -0.04);
-        this.op.setGlbBoneDelta("legLL", 0.06, 0, 0);
-        this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
-        this.op.setGlbBoneDelta("spine1", 0.02, 0.06, 0);
-        this.op.setGlbBoneDelta("head", -0.02, -0.42, 0);
-        this.op.setGlbGrip?.(0.35);
-        this.op.setGlbBoneDelta("armUR", -0.55, 0.30, 0.50);
-        this.op.setGlbBoneDelta("armLR", -0.75, 1.15, 0.10);
-        this.op.setGlbBoneDelta("armUL", -0.50, 0.05, -0.48);
-        this.op.setGlbBoneDelta("armLL", -0.85, -0.75, -0.05);
+      if (this.poseStyle === "ready") {
+        // Distinct TR street-ready stance: right hand on hip/belt, left arm relaxed forward
+        this.armL.rotation.set(-0.22, 0.14, 0.18);
+        this.elbowL.rotation.set(-0.55, 0.18, 0);
+        this.armR.rotation.set(-0.10, -0.15, -0.35);
+        this.elbowR.rotation.set(-0.85, -0.45, 0);
+        if (this.op?.hasGlb) {
+          this.op.setGlbBoneDelta("legUL", -0.08, 0.12, 0.07);
+          this.op.setGlbBoneDelta("legUR", 0.08, -0.12, -0.05);
+          this.op.setGlbBoneDelta("legLL", 0.09, 0, 0);
+          this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
+          this.op.setGlbBoneDelta("spine1", 0.02, 0.08, 0);
+          this.op.setGlbBoneDelta("head", -0.02, -0.30, 0);
+          this.op.setGlbGrip?.(0.55);
+          this.op.setGlbBoneDelta("armUR", -0.08, -0.05, 0.44);
+          this.op.setGlbBoneDelta("armLR", -0.82, 0.65, 0.10);
+          this.op.setGlbBoneDelta("armUL", -0.22, 0.08, -0.68);
+          this.op.setGlbBoneDelta("armLL", -0.55, -0.18, 0.0);
+        }
+      } else {
+        // Distinct CT crossed-arms stance
+        this.armL.rotation.set(-0.48, 0.35, 0.32);
+        this.elbowL.rotation.set(-1.35, 0.45, 0);
+        this.armR.rotation.set(-0.44, -0.35, -0.32);
+        this.elbowR.rotation.set(-1.42, -0.45, 0);
+        if (this.op?.hasGlb) {
+          this.op.setGlbBoneDelta("legUL", -0.04, 0.10, 0.06);
+          this.op.setGlbBoneDelta("legUR", 0.06, -0.10, -0.04);
+          this.op.setGlbBoneDelta("legLL", 0.06, 0, 0);
+          this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
+          this.op.setGlbBoneDelta("spine1", 0.02, -0.06, 0);
+          this.op.setGlbBoneDelta("head", -0.02, 0.24, 0);
+          this.op.setGlbGrip?.(0.35);
+          this.op.setGlbBoneDelta("armUR", -0.55, 0.30, 0.50);
+          this.op.setGlbBoneDelta("armLR", -0.75, 1.15, 0.10);
+          this.op.setGlbBoneDelta("armUL", -0.50, 0.05, -0.48);
+          this.op.setGlbBoneDelta("armLL", -0.85, -0.75, -0.05);
+        }
       }
       return;
     }
@@ -266,8 +289,10 @@ export class AgentShowcase {
         this.weaponSocket.position.y = this._baseWeaponY + breath * 0.004;
       }
       if (this.op?.hasGlb) {
-        this.op.setGlbBoneDelta("spine1", 0.02 + breath * 0.018, 0.06, 0);
-        this.op.setGlbBoneDelta("head", -0.02 + Math.sin(this.clock * 1.1) * 0.022, -0.42 + look * 0.06, 0);
+        const baseSpineY = this.poseStyle === "ready" ? 0.08 : -0.06;
+        const baseHeadY = this.poseStyle === "ready" ? -0.30 : 0.24;
+        this.op.setGlbBoneDelta("spine1", 0.02 + breath * 0.018, baseSpineY, 0);
+        this.op.setGlbBoneDelta("head", -0.02 + Math.sin(this.clock * 1.1) * 0.022, baseHeadY + look * 0.06, 0);
       }
     }
 

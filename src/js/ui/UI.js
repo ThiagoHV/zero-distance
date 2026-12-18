@@ -429,12 +429,12 @@ export class UI {
     const trCanvas = this.el.querySelector("#ts-tr-canvas");
     this._teamShowcases = [];
     if (ctCanvas) {
-      const ctSc = new AgentShowcase(this.g, ctCanvas, { team: "ct", showWeapon: true, weaponId: "m4a1s" });
+      const ctSc = new AgentShowcase(this.g, ctCanvas, { team: "ct", poseStyle: "crossed", showWeapon: false });
       ctSc.rotY = -0.32;
       this._teamShowcases.push(ctSc);
     }
     if (trCanvas) {
-      const trSc = new AgentShowcase(this.g, trCanvas, { team: "t", showWeapon: true, weaponId: "ak47" });
+      const trSc = new AgentShowcase(this.g, trCanvas, { team: "t", poseStyle: "ready", showWeapon: false });
       trSc.rotY = 0.32;
       this._teamShowcases.push(trSc);
     }

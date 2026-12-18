@@ -53,23 +53,47 @@ export class UtilityManager {
       return tex;
     };
     const smoke = makeTex((ctx, sz) => {
-      const puffs = [
-        [64, 64, 52, 0.65],
-        [48, 54, 34, 0.45],
-        [82, 58, 32, 0.45],
-        [58, 80, 34, 0.42],
-        [72, 46, 28, 0.40],
-      ];
-      for (const [x, y, r, a] of puffs) {
-        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-        g.addColorStop(0, `rgba(255,255,255,${a})`);
-        g.addColorStop(0.55, `rgba(235,240,245,${a * 0.6})`);
-        g.addColorStop(1, "rgba(220,226,232,0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
+      // Multi-octave FBM value-noise cloud puff so smoke looks billowing & volumetric, not flat circles
+      const img = ctx.createImageData(sz, sz);
+      const d = img.data;
+      const hash = (x, y) => {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return s - Math.floor(s);
+      };
+      const vnoise = (x, y) => {
+        const ix = Math.floor(x), iy = Math.floor(y);
+        const fx = x - ix, fy = y - iy;
+        const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        const a = hash(ix, iy), b = hash(ix + 1, iy);
+        const c = hash(ix, iy + 1), e = hash(ix + 1, iy + 1);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + e) * ux * uy;
+      };
+      const fbm = (x, y) => {
+        let v = 0, amp = 0.5;
+        for (let o = 0; o < 4; o++) {
+          v += amp * vnoise(x, y);
+          x *= 2.02; y *= 2.02; amp *= 0.5;
+        }
+        return v;
+      };
+      const half = sz * 0.5;
+      for (let py = 0; py < sz; py++) {
+        for (let px = 0; px < sz; px++) {
+          const nx = (px - half) / half;
+          const ny = (py - half) / half;
+          const dist = Math.hypot(nx, ny);
+          const n = fbm(px * 0.055 + 3.1, py * 0.055 + 7.4);
+          const radial = Math.max(0, 1 - dist / (0.82 + n * 0.22));
+          const alpha = Math.pow(radial, 1.35) * (0.55 + n * 0.45);
+          const shade = Math.round(215 + (1 - ny * 0.5) * 20 + n * 18);
+          const idx = (py * sz + px) * 4;
+          d[idx] = Math.min(255, shade);
+          d[idx + 1] = Math.min(255, shade + 2);
+          d[idx + 2] = Math.min(255, shade + 5);
+          d[idx + 3] = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+        }
       }
+      ctx.putImageData(img, 0, 0);
     });
     const fire = makeTex((ctx, sz) => {
       const g = ctx.createRadialGradient(64, 76, 4, 64, 64, 58);
@@ -311,11 +335,9 @@ export class UtilityManager {
       this.root.add(ring);
       this.transientVfx.push({ type: "ring", obj: ring, age: 0, maxAge: 0.42 });
 
-      // 2) Fireball core + flash light
+      // 2) Fireball core (no dynamic PointLight to avoid WebGL shader recompile lag spikes)
       const fbGroup = new T.Group();
       fbGroup.position.copy(pos);
-      const fbLight = new T.PointLight(0xff8833, 18, 16);
-      fbGroup.add(fbLight);
       const fbSprites = [];
       for (let i = 0; i < 6; i++) {
         const sp = new T.Sprite(
@@ -334,7 +356,7 @@ export class UtilityManager {
         fbSprites.push(sp);
       }
       this.root.add(fbGroup);
-      this.transientVfx.push({ type: "fireball", obj: fbGroup, light: fbLight, sprites: fbSprites, age: 0, maxAge: 0.45 });
+      this.transientVfx.push({ type: "fireball", obj: fbGroup, sprites: fbSprites, age: 0, maxAge: 0.45 });
 
       // 3) Rising dark explosion smoke plume
       const plGroup = new T.Group();
@@ -397,10 +419,8 @@ export class UtilityManager {
       );
       flSprite.scale.setScalar(4.8);
       flGroup.add(flSprite);
-      const flLight = new T.PointLight(0xffffff, 24, 18);
-      flGroup.add(flLight);
       this.root.add(flGroup);
-      this.transientVfx.push({ type: "flash", obj: flGroup, sprite: flSprite, light: flLight, age: 0, maxAge: 0.24 });
+      this.transientVfx.push({ type: "flash", obj: flGroup, sprite: flSprite, age: 0, maxAge: 0.24 });
       for (const a of g.actors) {
         if (!a.alive) continue;
         const eye = new T.Vector3(a.pos.x, a.pos.y + 1.55, a.pos.z);
@@ -676,7 +696,6 @@ export class UtilityManager {
         v.obj.scale.setScalar(0.5 + t * 7.5);
         v.obj.material.opacity = (1 - t) * 0.85;
       } else if (v.type === "fireball") {
-        v.light.intensity = Math.max(0, 18 * (1 - t * 1.4));
         for (const sp of v.sprites) {
           sp.scale.addScalar(dt * 4.8);
           sp.material.opacity = Math.max(0, 1 - t * 1.15);
@@ -690,7 +709,6 @@ export class UtilityManager {
           p.sp.material.opacity = Math.max(0, 0.72 * (1 - t));
         }
       } else if (v.type === "flash") {
-        v.light.intensity = Math.max(0, 24 * (1 - t * 1.5));
         v.sprite.scale.setScalar(4.8 * (1 - t * 0.4));
         v.sprite.material.opacity = Math.max(0, 1 - t);
       }

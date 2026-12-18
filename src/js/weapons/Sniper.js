@@ -75,6 +75,8 @@ export class Sniper {
     this.isPlanting = false;
     this.isDefusing = false;
     this._pinPulled = false;
+    this._throwAnimLeft = 0;
+    this._pendingThrowSwap = null;
 
     this.knife = new Knife(g);
     this.reset();
@@ -136,6 +138,8 @@ export class Sniper {
     this.isPlanting = false;
     this.isDefusing = false;
     this._pinPulled = false;
+    this._throwAnimLeft = 0;
+    this._pendingThrowSwap = null;
     this.knife?.reset();
 
     if (!defusalRoundReset || !isDefusal) {
@@ -239,6 +243,8 @@ export class Sniper {
     this.inspectLeft = 0;
     this.zoomStage = 0;
     this._pinPulled = false;
+    this._throwAnimLeft = 0;
+    this._pendingThrowSwap = null;
     if (g.player) g.player.ads = false;
     this.adsBlend = 0;
 
@@ -589,6 +595,9 @@ export class Sniper {
       if (this.gunAsset?.ready) {
         if (this.activeSlot === 5 && this.isPlanting) {
           this.gunAsset.updateAction('shoot', this.plantProgress, dt, s.reduceMotion);
+        } else if (this.activeSlot === 4 && this._throwAnimLeft > 0) {
+          const tPhase = Math.min(1, 1 - this._throwAnimLeft / 0.28);
+          this.gunAsset.updateAction('shoot', tPhase, dt, s.reduceMotion);
         } else if (this.activeSlot === 4 && this._pinPulled) {
           this._pinPullAge = Math.min(1, (this._pinPullAge || 0) + dt * 2.4);
           this.gunAsset.updateAction('reload', 0.2 + this._pinPullAge * 0.75, dt, s.reduceMotion);
@@ -637,6 +646,15 @@ export class Sniper {
 
     // Slot 4: Grenade throw logic
     if (this.activeSlot === 4) {
+      if (this._throwAnimLeft > 0) {
+        this._throwAnimLeft = Math.max(0, this._throwAnimLeft - dt);
+        if (this._throwAnimLeft === 0 && this._pendingThrowSwap) {
+          const next = this._pendingThrowSwap;
+          this._pendingThrowSwap = null;
+          this.switchSlot(next.slot, next.isSwap);
+        }
+        return;
+      }
       const gr = this.getActiveGrenade();
       if (gr && !this.swapLeft) {
         const holdPrimary = g.input.held('fire');
@@ -657,11 +675,12 @@ export class Sniper {
             const dir = g.camera.getWorldDirection(new T.Vector3());
             origin.addScaledVector(dir, 0.45);
             g.utility?.throwGrenade(p, throwId, origin, dir, this._throwPower || 19.5);
+            this._throwAnimLeft = 0.28;
             if (!this.grenades.length) {
-              this.switchSlot(this.slots[1] ? 1 : 2, false);
+              this._pendingThrowSwap = { slot: this.slots[1] ? 1 : 2, isSwap: false };
             } else {
               this.activeGrenadeIdx = this.activeGrenadeIdx % this.grenades.length;
-              this.switchSlot(4, true);
+              this._pendingThrowSwap = { slot: 4, isSwap: true };
             }
           }
         }

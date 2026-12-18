@@ -424,12 +424,12 @@ export function attachRealCsMap(w, id, preloaded = null) {
           activeIndexCount = kept.length;
         }
       }
-      if (id === "bhop_badges" && (si === 3 || si === 4 || si === 8 || si === 9 || si === 13 || si === 19 || si === 24 || si === 25)) {
+      if (id === "bhop_badges" && (si === 3 || si === 4 || si === 6 || si === 8 || si === 9 || si === 13 || si === 19 || si === 24 || si === 25)) {
         // 1) Remove Stage 6 lower & upper small yellow cubes
         // 2) Remove the 2 upside-down ceiling pillars above Stage 6 Floor 2 (X:-146.3..-139.6, Y:6.1..17.1)
         // 3) Remove bottom caps of Stage 7's 3 elevated blocks now extended into floor pillars
         // 4) Remove the lower 2 steps of the Stage 7 stepped wall (X>-17.68, Y:89.6..90.9, Z:-86.6..-85.6)
-        // 5) Remove Stage 7 small green floor block, 2 floating horizontal blocks, center vertical block, and right pink banner
+        // 5) Remove Stage 7 small green floor block, 2 floating horizontal blocks, center vertical block, floating blue square, and right pink banner
         const kept = [];
         for (let i = 0; i + 2 < activeIndexCount; i += 3) {
           const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
@@ -459,6 +459,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
             ((cz >= -68.95 && cz <= -67.60) || (cz >= -73.82 && cz <= -72.48));
           const isS7MidVertBlock =
             (si === 3 || si === 4) && cx >= -13.60 && cx <= -10.90 && cy >= 92.60 && cy <= 94.25 && cz >= -71.05 && cz <= -70.38;
+          const isS7BlueSquare =
+            si === 6 && cx >= -13.65 && cx <= -11.95 && cy >= 92.60 && cy <= 94.25 && cz >= -71.15 && cz <= -70.90;
           const isS7PinkBanner =
             si === 13 && cx >= -14.20 && cx <= -12.60 && cy >= 88.20 && cy <= 95.00 && cz >= -66.00 && cz <= -65.70;
           if (
@@ -470,6 +472,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
             isS7GreenFloor ||
             isS7HorizBlocks ||
             isS7MidVertBlock ||
+            isS7BlueSquare ||
             isS7PinkBanner
           ) {
             continue;
@@ -1022,14 +1025,18 @@ export function attachRealCsMap(w, id, preloaded = null) {
 
     if (id === "bhop_badges") {
       // Stage 7 floor squares between the 3 extended pillars + lower cap closing Step 3 cleanly at X=-17.68
-      // + black back-wall patch behind the removed lower 2 steps (X:-17.68..-10.97, Y:89.61..91.44, Z:-86.66..-86.56)
+      // + back-wall & right-corner patches matching the yellow-box wall pattern (white 89.61..90.22, medium_clean 90.22..91.44)
       const pillarMat = w.surfaces[3]?.material || new T.MeshLambertMaterial({ color: 0x9aa0a6 });
-      const blackWallMat = w.surfaces[20]?.material || new T.MeshLambertMaterial({ color: 0x16181c });
+      const medBlackMat = w.surfaces[22]?.material || new T.MeshLambertMaterial({ color: 0x1e2024 });
+      const whiteWallMat = w.surfaces[32]?.material || new T.MeshLambertMaterial({ color: 0xe6e8eb });
       const badgeBoxes = [
         [-27.74, -24.69, 87.78, 87.82, -75.29, -72.24, pillarMat, 1 / 1.2192],
         [-27.74, -24.69, 87.78, 87.82, -80.16, -77.11, pillarMat, 1 / 1.2192],
         [-19.51, -17.68, 89.61, 90.83, -86.56, -85.65, pillarMat, 1 / 1.2192],
-        [-17.68, -10.97, 89.61, 91.44, -86.66, -86.56, blackWallMat, 1 / 2.4384],
+        [-17.68, -10.97, 89.61, 90.22, -86.66, -86.56, whiteWallMat, 1 / 2.4384],
+        [-17.68, -10.97, 90.22, 91.44, -86.66, -86.56, medBlackMat, 1 / 2.4384],
+        [-10.97, -10.87, 89.61, 90.22, -86.56, -85.65, whiteWallMat, 1 / 2.4384],
+        [-10.97, -10.87, 90.22, 91.44, -86.56, -85.65, medBlackMat, 1 / 2.4384],
       ];
       for (const [x0, x1, y0, y1, z0, z1, mat, uvScale] of badgeBoxes) {
         const sqGeo = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1, uvScale);

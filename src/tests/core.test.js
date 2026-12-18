@@ -492,6 +492,12 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(s7Step3 && Math.abs(s7Step3.point.y - 91.44) < 0.05, "bhop_badges Stage 7 Step 3 must remain solid at Y=91.44");
       const s7BackWall = world.physics.raycast(new Vector3(-14.0, 90.5, -85.0), new Vector3(0, 0, -1), 2.5);
       assert.ok(s7BackWall && Math.abs(s7BackWall.point.z - -86.56) < 0.05, "bhop_badges Stage 7 back wall behind removed steps must be sealed at Z=-86.56");
+      const s7CornerWall = world.physics.raycast(new Vector3(-12.0, 90.0, -86.1), new Vector3(1, 0, 0), 2.0);
+      assert.ok(s7CornerWall && Math.abs(s7CornerWall.point.x - -10.97) < 0.05, "bhop_badges Stage 7 right corner hole must be sealed at X=-10.97");
+      assert.ok(
+        !world.physics.raycast(new Vector3(-12.8, 93.4, -71.5), new Vector3(0, 0, 1), 1.0),
+        "bhop_badges Stage 7 floating blue square must be removed",
+      );
       assert.ok(
         !world.physics.raycast(new Vector3(-12.8, 89.0, -76.2), new Vector3(0, -1, 0), 0.9),
         "bhop_badges Stage 7 small green floor block must be removed",

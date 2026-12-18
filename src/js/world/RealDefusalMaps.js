@@ -509,24 +509,24 @@ function makeRemakeMaterial(hexColor, kind = "wall") {
   ctx.fillStyle = hexColor;
   ctx.fillRect(0, 0, 128, 128);
   if (kind === "floor" || kind === "ramp") {
-    ctx.strokeStyle = "rgba(0,0,0,0.08)";
+    ctx.strokeStyle = "rgba(0,0,0,0.14)";
     ctx.lineWidth = 2;
     for (let i = 0; i <= 128; i += 32) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
     }
   } else if (kind === "crate") {
-    ctx.strokeStyle = "rgba(0,0,0,0.22)";
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    ctx.lineWidth = 7;
     ctx.strokeRect(4, 4, 120, 120);
     ctx.beginPath();
     ctx.moveTo(8, 8); ctx.lineTo(120, 120);
     ctx.moveTo(120, 8); ctx.lineTo(8, 120);
     ctx.stroke();
   } else {
-    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
     ctx.fillRect(0, 0, 128, 22);
-    ctx.fillStyle = "rgba(0,0,0,0.06)";
+    ctx.fillStyle = "rgba(0,0,0,0.10)";
     ctx.fillRect(0, 108, 128, 20);
   }
   const tex = new T.CanvasTexture(c);
@@ -536,7 +536,7 @@ function makeRemakeMaterial(hexColor, kind = "wall") {
   tex.generateMipmaps = false;
   tex.minFilter = T.LinearFilter;
   tex.colorSpace = T.SRGBColorSpace;
-  return new T.MeshLambertMaterial({ map: tex, flatShading: true });
+  return new T.MeshLambertMaterial({ map: tex, flatShading: true, side: T.DoubleSide });
 }
 
 function buildRemakeDefusalVisual(physicsScene, nav, doorsJson, mapId) {
@@ -598,8 +598,8 @@ function buildRemakeDefusalVisual(physicsScene, nav, doorsJson, mapId) {
     _box.setFromObject(obj);
     _box.getSize(_sz);
     const diag = _sz.length();
-    // Skip tiny invisible slivers & giant outer skybox hulls
-    if (diag < 0.45 || _sz.x > 130 || _sz.z > 130) return;
+    // Skip tiny invisible slivers only (do NOT skip large worldspawn floor/wall meshes!)
+    if (diag < 0.45) return;
     const isCrateObj = diag < 6.0 && _sz.y < 3.4 && _sz.y > 0.45;
 
     const srcPos = obj.geometry.getAttribute("position");
@@ -620,6 +620,9 @@ function buildRemakeDefusalVisual(physicsScene, nav, doorsJson, mapId) {
       const cz = (_va.z + _vb.z + _vc.z) / 3;
       if (cx < bMinX || cx > bMaxX || cz < bMinZ || cz > bMaxZ) continue;
       if (hasPlayY && (cy > playMaxY + 7.5 || cy < playMinY - 2.5)) continue;
+      const tSpanX = Math.max(_va.x, _vb.x, _vc.x) - Math.min(_va.x, _vb.x, _vc.x);
+      const tSpanZ = Math.max(_va.z, _vb.z, _vc.z) - Math.min(_va.z, _vb.z, _vc.z);
+      if (tSpanX > 120 || tSpanZ > 120) continue;
 
       _ab.subVectors(_vb, _va);
       _ac.subVectors(_vc, _va);

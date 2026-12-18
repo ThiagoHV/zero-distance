@@ -70,6 +70,10 @@ export class Bot {
     this._lastGoal = new T.Vector3();
     this._pixelYaw = null;
     this._holdUntil = 0;
+    this.knifeOut = false;
+    this.bhopping = false;
+    this._pistolAmmo = null;
+    this._primaryAmmo = null;
     const rig = buildCsOperator({
       team: training ? "t" : team,
       facingNegZ: true,
@@ -132,6 +136,78 @@ export class Bot {
     else if (this.pistol && WEAPONS[this.pistol]) this.weapon = this.pistol;
     else this.weapon = defaultPistolForTeam(this.team);
     this.ammo = WEAPONS[this.weapon]?.mag || 20;
+    this._primaryAmmo = this.primary ? (WEAPONS[this.primary]?.mag || 30) : 0;
+    this._pistolAmmo = WEAPONS[this.pistol || defaultPistolForTeam(this.team)]?.mag || 12;
+    this.knifeOut = false;
+  }
+
+  _manageWeaponAndPickups(goal) {
+    const g = this.g;
+    // 1. Pick up better dropped weapon on the ground if safe
+    if (g.utility?.nearestPickup && (!this.target || this.pos.distanceTo(this.target.pos) > 12)) {
+      const drop = g.utility.nearestPickup(this.pos, 2.6);
+      if (drop && WEAPONS[drop.weaponId]) {
+        const dropSpec = WEAPONS[drop.weaponId];
+        const curPrimaryPrice = this.primary && WEAPONS[this.primary] ? WEAPONS[this.primary].price : 0;
+        const curPistolPrice = this.pistol && WEAPONS[this.pistol] ? WEAPONS[this.pistol].price : 0;
+        if (dropSpec.slot === 1 && (!this.primary || dropSpec.price > curPrimaryPrice + 200)) {
+          if (this.primary) {
+            g.utility.dropWeapon(this.primary, this._primaryAmmo ?? 20, 60, this.pos, new T.Vector3());
+          }
+          g.utility.takePickup(drop);
+          this.primary = drop.weaponId;
+          this._primaryAmmo = drop.ammo || dropSpec.mag;
+          this.weapon = this.primary;
+          this.ammo = this._primaryAmmo;
+          this.reloadLeft = 0;
+          this.knifeOut = false;
+        } else if (dropSpec.slot === 2 && dropSpec.price > curPistolPrice + 100) {
+          g.utility.takePickup(drop);
+          this.pistol = drop.weaponId;
+          this._pistolAmmo = drop.ammo || dropSpec.mag;
+          if (!this.primary) {
+            this.weapon = this.pistol;
+            this.ammo = this._pistolAmmo;
+            this.reloadLeft = 0;
+          }
+        }
+      }
+    }
+
+    // 2. Mid-round smart weapon switching:
+    // - Switch to pistol immediately if primary mag hits 0 during a duel
+    if (this.target?.alive && this.weapon === this.primary && this.ammo <= 0 && this.pistol) {
+      const dist = this.pos.distanceTo(this.target.pos);
+      if (dist < 26 && (this._pistolAmmo ?? 1) > 0) {
+        this._primaryAmmo = 0;
+        this.weapon = this.pistol;
+        this.ammo = this._pistolAmmo ?? (WEAPONS[this.pistol]?.mag || 12);
+        this.reloadLeft = 0;
+        this.knifeOut = false;
+        return;
+      }
+    }
+
+    // - Pull out knife for speed when rotating long distance without enemies nearby
+    const distGoal = goal ? this.pos.distanceTo(goal) : 0;
+    const wantKnife =
+      !this.target &&
+      !this.holdingAngle &&
+      this.state !== "SEARCH" &&
+      this.reloadLeft <= 0 &&
+      distGoal > 26 &&
+      this.hp > 35;
+    if (wantKnife) {
+      this.knifeOut = true;
+    } else if (this.knifeOut && (this.target || this.state === "SEARCH" || distGoal < 18 || this.holdingAngle)) {
+      this.knifeOut = false;
+      // Switch back to primary if we have ammo
+      if (this.primary && (this._primaryAmmo ?? 1) > 0) {
+        this.weapon = this.primary;
+        this.ammo = this._primaryAmmo ?? (WEAPONS[this.primary]?.mag || 30);
+      }
+    }
+    if (this.rifle) this.rifle.visible = !this.knifeOut;
   }
 
   reset(pos, yaw = null) {
@@ -532,6 +608,7 @@ export class Bot {
     }
 
     this._tryTacticalUtility(goal);
+    this._manageWeaponAndPickups(goal);
 
     // Smart angle holding: only hold briefly on-site with a verified open sightline (never stare at crates/walls)
     const c4Planted = g.utility?.c4Planted;
@@ -734,10 +811,44 @@ export class Bot {
       }
     }
 
-    const mob = WEAPONS[this.weapon]?.mobility || 0.9;
-    const speed = 5.4 * mob * d.movement * (this.windup > 0 ? 0.5 : 1);
-    this.vel.x += (this.dir.x * speed - this.vel.x) * Math.min(1, dt * 6);
-    this.vel.z += (this.dir.z * speed - this.vel.z) * Math.min(1, dt * 6);
+    const mob = this.knifeOut ? 1.12 : (WEAPONS[this.weapon]?.mobility || 0.9);
+
+    // Contextual Bhop: only when rotating far, retaking C4 in time, or evading fire while reloading
+    const distGoal = this._lastGoal?.lengthSq() ? this.pos.distanceTo(this._lastGoal) : 0;
+    const c4Active = !!g.utility?.c4Planted;
+    const wantBhop =
+      !this.holdingAngle &&
+      !this.target &&
+      !this._recoverGoal &&
+      this.dir.lengthSq() > 0.4 &&
+      ((c4Active && this.team === "ct" && distGoal > 16) ||
+        distGoal > 24 ||
+        (this.reloadLeft > 0 && this.hp < 55));
+    let clearAhead = false;
+    if (wantBhop && g.world?.cast) {
+      this._steerOrigin.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
+      const bHit = g.world.cast(this._steerOrigin, this.dir, 2.4);
+      clearAhead = !bHit || bHit.distance > 2.3;
+    }
+    this.bhopping = wantBhop && clearAhead;
+    if (this.bhopping && this.grounded && Math.hypot(this.vel.x, this.vel.z) > 3.2) {
+      this.vel.y = 6.9;
+    }
+
+    const baseSpeed = 5.4 * mob * d.movement * (this.windup > 0 ? 0.5 : 1);
+    const speed = this.bhopping ? Math.max(baseSpeed, 7.25 * d.movement) : baseSpeed;
+    const accel = this.grounded ? 6 : (this.bhopping ? 4.5 : 2.5);
+    let moveX = this.dir.x;
+    let moveZ = this.dir.z;
+    if (this.bhopping && !this.grounded) {
+      // Subtle air-strafe sway like a real CS bhopper
+      const sway = Math.sin(g.time * 7.5 + this.index) * 0.16;
+      const cs = Math.cos(sway), sn = Math.sin(sway);
+      moveX = this.dir.x * cs - this.dir.z * sn;
+      moveZ = this.dir.x * sn + this.dir.z * cs;
+    }
+    this.vel.x += (moveX * speed - this.vel.x) * Math.min(1, dt * accel);
+    this.vel.z += (moveZ * speed - this.vel.z) * Math.min(1, dt * accel);
     this.vel.y -= 20.5 * dt;
     this.previous.copy(this.pos);
     g.world.physics.move(this, dt);
@@ -773,6 +884,10 @@ export class Bot {
 
   prepareShot() {
     if (this.reloadLeft > 0 || this.blindLeft > 0) return;
+    if (this.knifeOut) {
+      this.knifeOut = false;
+      if (this.rifle) this.rifle.visible = true;
+    }
     const wSpec = WEAPONS[this.weapon] || WEAPONS.ak47;
     if (!this.ammo) {
       this.reloadLeft = wSpec.reload;
@@ -844,6 +959,8 @@ export class Bot {
       }
     }
     this.ammo--;
+    if (this.weapon === this.primary) this._primaryAmmo = this.ammo;
+    else if (this.weapon === this.pistol) this._pistolAmmo = this.ammo;
     this.shotKick = 1;
     this.state = "SHOOT";
     if (this.skill) {

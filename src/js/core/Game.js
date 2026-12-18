@@ -232,7 +232,6 @@ void main(){
       this.sun.shadow.mapSize.set(size, size);
     }
     const isRealCs = !!this.world?.isRealCsCourse;
-    const isDefMap = !!this.world?.isRealDefusalMap;
     const isMultiStage = isRealCs || this.world?.stageZones?.length > 0;
     this.camera.far = isRealCs ? 950 : isDefMap ? Math.min(s.drawDistance, 165) : (isMultiStage ? Math.max(260, s.drawDistance) : s.drawDistance);
     if (this.scene.fog?.isFog) {

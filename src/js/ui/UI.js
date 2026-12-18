@@ -83,6 +83,10 @@ export class UI {
     this.voteToken = (this.voteToken || 0) + 1;
     this.garage?.dispose(); this.garage = null;
     this.agentShowcase?.dispose(); this.agentShowcase = null;
+    if (this._teamShowcases) {
+      this._teamShowcases.forEach((sc) => sc?.dispose?.());
+      this._teamShowcases = null;
+    }
     this.el.hidden = false;
     this.h.hidden = true;
     this.el.className = pageClass;
@@ -261,15 +265,6 @@ export class UI {
             </div>
 
             <div class="cs2-play-settings">
-              ${defusalMode
-                ? `<div class="cs2-field-group">
-                    <small>SEU TIME INICIAL</small>
-                    <div class="cs2-side-switch">
-                      <button type="button" data-side="ct" class="cs2-side-btn ct ${this.options.team === "ct" ? "active" : ""}">CT</button>
-                      <button type="button" data-side="t" class="cs2-side-btn t ${this.options.team !== "ct" ? "active" : ""}">TR</button>
-                    </div>
-                  </div>`
-                : ""}
               ${!isChill
                 ? `<label class="clean-field">DIFICULDADE DOS BOTS
                     <select id="difficulty">${DIFFICULTIES.map((d, i) => `<option value="${i}" ${i === this.options.difficulty ? "selected" : ""}>${d.name}</option>`).join("")}</select>
@@ -390,12 +385,99 @@ export class UI {
     modal.querySelector("#cloud-user-cancel")?.addEventListener("click", () => modal.remove());
     modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
   }
+  showTeamSelect(options) {
+    const mapMeta = MAPS[options.map] || MAPS.de_dust2;
+    this.el.hidden = false;
+    this.el.className = "overlay no-scroll-screen cs2-team-select-page";
+    this.el.innerHTML = `
+      <div class="ts-screen">
+        <button type="button" class="ts-side ts-ct" data-pick-team="ct">
+          <div class="ts-head">
+            <span>COUNTER-TERRORISTS</span>
+            <svg viewBox="0 0 24 24" class="ts-icon" fill="currentColor" aria-hidden="true">
+              <path d="M12 2L4 5.5v6.2c0 5.1 3.4 9.7 8 11.3 4.6-1.6 8-6.2 8-11.3V5.5L12 2zm0 4.2l4.5 2v3.5c0 3.3-1.9 6.4-4.5 7.7-2.6-1.3-4.5-4.4-4.5-7.7V8.2l4.5-2z"/>
+            </svg>
+          </div>
+          <div class="ts-stage">
+            <canvas id="ts-ct-canvas"></canvas>
+          </div>
+          <div class="ts-cta">ENTRAR COMO CT</div>
+        </button>
+
+        <div class="ts-divider"></div>
+
+        <button type="button" class="ts-side ts-tr" data-pick-team="t">
+          <div class="ts-head">
+            <svg viewBox="0 0 24 24" class="ts-icon" fill="currentColor" aria-hidden="true">
+              <path d="M12 2l2.6 6.1 6.6.6-5 4.4 1.5 6.5L12 16.2l-5.7 3.4 1.5-6.5-5-4.4 6.6-.6L12 2z"/>
+            </svg>
+            <span>TERRORISTS</span>
+          </div>
+          <div class="ts-stage">
+            <canvas id="ts-tr-canvas"></canvas>
+          </div>
+          <div class="ts-cta">ENTRAR COMO TR</div>
+        </button>
+
+        <div class="ts-topbar">
+          <span class="ts-map-pill">${esc(mapMeta.name)}</span>
+          <button type="button" class="ts-back-btn" id="ts-back">VOLTAR</button>
+        </div>
+      </div>`;
+
+    const ctCanvas = this.el.querySelector("#ts-ct-canvas");
+    const trCanvas = this.el.querySelector("#ts-tr-canvas");
+    this._teamShowcases = [];
+    if (ctCanvas) {
+      const ctSc = new AgentShowcase(this.g, ctCanvas, { team: "ct", showWeapon: true, weaponId: "m4a1s" });
+      ctSc.rotY = -0.32;
+      this._teamShowcases.push(ctSc);
+    }
+    if (trCanvas) {
+      const trSc = new AgentShowcase(this.g, trCanvas, { team: "t", showWeapon: true, weaponId: "ak47" });
+      trSc.rotY = 0.32;
+      this._teamShowcases.push(trSc);
+    }
+
+    const cleanup = () => {
+      if (this._teamShowcases) {
+        this._teamShowcases.forEach((sc) => sc?.dispose?.());
+        this._teamShowcases = null;
+      }
+    };
+
+    this.el.querySelectorAll("[data-pick-team]").forEach((btn) => {
+      btn.onclick = () => {
+        const picked = btn.dataset.pickTeam === "ct" ? "ct" : "t";
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        this.options.team = picked;
+        cleanup();
+        this.g.start({ ...options, team: picked });
+      };
+    });
+
+    const backBtn = this.el.querySelector("#ts-back");
+    if (backBtn) {
+      backBtn.onclick = () => {
+        this.g.audio.start();
+        this.g.audio.play("ui");
+        cleanup();
+        this.play();
+      };
+    }
+  }
+
   async launchWithCourseCheck(options) {
     const isSurfBhop =
       options.mode === "surf" ||
       options.mode === "bhop" ||
       REAL_CS_MAP_IDS.includes(options.map);
     if (!isSurfBhop) {
+      if (options.mode === "competitive" || options.mode === "casual" || options.mode === "deathmatch") {
+        this.showTeamSelect(options);
+        return;
+      }
       this.g.start(options);
       return;
     }
@@ -1244,6 +1326,10 @@ export class UI {
     this.voteToken = (this.voteToken || 0) + 1;
     this.garage?.dispose(); this.garage = null;
     this.agentShowcase?.dispose(); this.agentShowcase = null;
+    if (this._teamShowcases) {
+      this._teamShowcases.forEach((sc) => sc?.dispose?.());
+      this._teamShowcases = null;
+    }
   }
   hide() {
     this.stopHomeTimers();

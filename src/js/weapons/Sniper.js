@@ -590,7 +590,8 @@ export class Sniper {
         if (this.activeSlot === 5 && this.isPlanting) {
           this.gunAsset.updateAction('shoot', this.plantProgress, dt, s.reduceMotion);
         } else if (this.activeSlot === 4 && this._pinPulled) {
-          this.gunAsset.updateAction('reload', 0.85, dt, s.reduceMotion);
+          this._pinPullAge = Math.min(1, (this._pinPullAge || 0) + dt * 2.4);
+          this.gunAsset.updateAction('reload', 0.2 + this._pinPullAge * 0.75, dt, s.reduceMotion);
         } else if (this.reloadLeft > 0) {
           this.gunAsset.updateAction('reload', reloadPhase, dt, s.reduceMotion);
         } else if (drawingGun) {
@@ -642,11 +643,14 @@ export class Sniper {
         const holdSecondary = g.input.held('scope');
         if ((holdPrimary || holdSecondary) && !this._pinPulled) {
           this._pinPulled = true;
+          this._pinPullAge = 0;
           this._throwPower = holdSecondary ? 9.5 : 19.5;
           const pSnd = SC_UTILITY_CATALOG[gr.id]?.sounds?.pin;
           if (pSnd) g.audio.playSample?.(pSnd, 0.5);
         } else if (this._pinPulled && !holdPrimary && !holdSecondary) {
           this._pinPulled = false;
+          this._pinPullAge = 0;
+          this.shotAge = 0;
           const throwId = gr.id;
           if (consumeGrenade(this.grenades, throwId)) {
             const origin = g.camera.position.clone();

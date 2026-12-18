@@ -12,11 +12,13 @@ import { buildCsOperator } from "../ai/CsOperatorMesh.js";
  * real CS2 skinned weapon or knife.
  */
 export class AgentShowcase {
-  constructor(game, canvas, { team = "t", pose = "gun" } = {}) {
+  constructor(game, canvas, { team = "t", pose = "gun", showWeapon = false, weaponId = null } = {}) {
     this.g = game;
     this.canvas = canvas;
     this.team = team === "ct" ? "ct" : "t";
     this.pose = pose === "knife" ? "knife" : "gun";
+    this.showWeapon = !!showWeapon;
+    this.weaponId = weaponId;
     this.disposed = false;
     this.dragging = false;
     this.lastX = 0;
@@ -138,26 +140,43 @@ export class AgentShowcase {
 
   _syncPoseArms() {
     if (!this.weaponSocket) return;
-    this.weaponSocket.visible = false;
-    // Crossed-arms fallback pose
-    this.armL.rotation.set(-0.48, 0.35, 0.32);
-    this.elbowL.rotation.set(-1.35, 0.45, 0);
-    this.armR.rotation.set(-0.44, -0.35, -0.32);
-    this.elbowR.rotation.set(-1.42, -0.45, 0);
+    if (!this.showWeapon) {
+      this.weaponSocket.visible = false;
+      this.armL.rotation.set(-0.48, 0.35, 0.32);
+      this.elbowL.rotation.set(-1.35, 0.45, 0);
+      this.armR.rotation.set(-0.44, -0.35, -0.32);
+      this.elbowR.rotation.set(-1.42, -0.45, 0);
+      if (this.op?.hasGlb) {
+        this.op.setGlbBoneDelta("legUL", -0.04, 0.10, 0.06);
+        this.op.setGlbBoneDelta("legUR", 0.06, -0.10, -0.04);
+        this.op.setGlbBoneDelta("legLL", 0.06, 0, 0);
+        this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
+        this.op.setGlbBoneDelta("spine1", 0.02, 0.06, 0);
+        this.op.setGlbBoneDelta("head", -0.02, -0.42, 0);
+        this.op.setGlbGrip?.(0.35);
+        this.op.setGlbBoneDelta("armUR", -0.55, 0.30, 0.50);
+        this.op.setGlbBoneDelta("armLR", -0.75, 1.15, 0.10);
+        this.op.setGlbBoneDelta("armUL", -0.50, 0.05, -0.48);
+        this.op.setGlbBoneDelta("armLL", -0.85, -0.75, -0.05);
+      }
+      return;
+    }
+    this.weaponSocket.visible = true;
+    this.weaponSocket.position.set(-0.14, 0.12, 0.18);
+    this.weaponSocket.rotation.set(0.08, -0.18, -0.36);
+    this._baseWeaponY = this.weaponSocket.position.y;
     if (this.op?.hasGlb) {
-      // Confident CS2 crossed-arms stance (no weapon)
       this.op.setGlbBoneDelta("legUL", -0.04, 0.10, 0.06);
       this.op.setGlbBoneDelta("legUR", 0.06, -0.10, -0.04);
       this.op.setGlbBoneDelta("legLL", 0.06, 0, 0);
       this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
       this.op.setGlbBoneDelta("spine1", 0.02, 0.06, 0);
-      this.op.setGlbBoneDelta("head", -0.02, -0.42, 0);
-      this.op.setGlbGrip?.(0.35);
-      // Both elbows forward, left forearm crossing cleanly in front of right across the chest
-      this.op.setGlbBoneDelta("armUR", -0.55, 0.30, 0.50);
-      this.op.setGlbBoneDelta("armLR", -0.75, 1.15, 0.10);
-      this.op.setGlbBoneDelta("armUL", -0.50, 0.05, -0.48);
-      this.op.setGlbBoneDelta("armLL", -0.85, -0.75, -0.05);
+      this.op.setGlbBoneDelta("head", -0.02, this.team === "ct" ? 0.16 : -0.40, 0);
+      this.op.setGlbGrip?.(0.55);
+      this.op.setGlbBoneDelta("armUR", -0.15, -0.10, 0.40);
+      this.op.setGlbBoneDelta("armLR", -0.92, 0.20, 0.05);
+      this.op.setGlbBoneDelta("armUL", -0.32, 0.05, -0.62);
+      this.op.setGlbBoneDelta("armLL", -0.78, -0.25, 0.0);
     }
   }
 
@@ -178,13 +197,43 @@ export class AgentShowcase {
   }
 
   loadHeldEquipment() {
-    ++this._loadToken;
+    const token = ++this._loadToken;
     if (this.heldAsset) {
       if (this.heldAsset.root?.parent) this.heldAsset.root.parent.remove(this.heldAsset.root);
       this.heldAsset.dispose?.();
       this.heldAsset = null;
     }
-    if (this.weaponSocket) this.weaponSocket.visible = false;
+    if (!this.showWeapon) {
+      if (this.weaponSocket) this.weaponSocket.visible = false;
+      return;
+    }
+    if (this.weaponSocket) this.weaponSocket.visible = true;
+    const p = this.g.profile.data;
+    const wid = this.weaponId || (WEAPONS[p.weapon] ? p.weapon : "ak47");
+    const gSkin = getActiveGunSkin(p, wid);
+    const asset = createScCsgoGunViewModel(wid, gSkin, {
+      includeArms: false,
+      placement: "garage",
+    });
+    this.heldAsset = asset;
+    const isPistol = this._isPistolWeapon(wid);
+    const targetLen = isPistol ? 0.34 : 0.80;
+    const mount = new T.Group();
+    mount.rotation.y = isPistol ? 0 : -Math.PI * 0.5;
+    this.weaponSocket.add(mount);
+    mount.add(asset.root);
+    asset.promise.then(() => {
+      if (this.disposed || token !== this._loadToken) return;
+      asset.sampleIdle(0);
+      const bounds = asset.getGunBounds?.();
+      if (bounds && !bounds.isEmpty()) {
+        const c = bounds.getCenter(new T.Vector3());
+        const s = bounds.getSize(new T.Vector3());
+        asset.root.position.sub(c);
+        const max = Math.max(s.x, s.y, s.z) || 1;
+        mount.scale.setScalar(targetLen / max);
+      }
+    }).catch(() => {});
   }
 
   _tick(now) {

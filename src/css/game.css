@@ -5040,3 +5040,139 @@ footer.zd-footer {
     letter-spacing: 1.1px !important;
   }
 }
+
+/* Standoff 2 / CS2 Pre-Match Split Team Select */
+.ts-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 2px 1fr;
+  z-index: 60;
+  background: #0b1118;
+}
+.ts-divider {
+  background: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06));
+}
+.ts-side {
+  position: relative;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  text-align: left;
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+.ts-ct {
+  background: linear-gradient(180deg, rgba(78, 102, 134, 0.92) 0%, rgba(44, 58, 79, 0.96) 55%, rgba(22, 30, 42, 0.98) 100%);
+}
+.ts-tr {
+  background: linear-gradient(180deg, rgba(118, 96, 66, 0.92) 0%, rgba(72, 58, 40, 0.96) 55%, rgba(36, 29, 20, 0.98) 100%);
+}
+.ts-side:hover {
+  filter: brightness(1.12);
+}
+.ts-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 28px;
+  font-size: clamp(18px, 2.2vw, 28px);
+  font-weight: 800;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.08));
+}
+.ts-ct .ts-head {
+  justify-content: flex-end;
+  color: #a9c5ec;
+}
+.ts-tr .ts-head {
+  justify-content: flex-start;
+  color: #e6bc7c;
+}
+.ts-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.ts-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  pointer-events: none;
+}
+.ts-stage canvas {
+  position: absolute;
+  bottom: 0;
+  width: min(420px, 85%);
+  height: min(540px, 82vh);
+}
+.ts-ct .ts-stage canvas {
+  left: 0;
+}
+.ts-tr .ts-stage canvas {
+  right: 0;
+}
+.ts-cta {
+  position: absolute;
+  bottom: 26px;
+  padding: 10px 20px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  background: rgba(8, 13, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #eef5fc;
+  opacity: 0.78;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.ts-side:hover .ts-cta {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+.ts-ct .ts-cta {
+  right: 28px;
+}
+.ts-tr .ts-cta {
+  left: 28px;
+}
+.ts-topbar {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 65;
+}
+.ts-map-pill {
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: rgba(10, 15, 22, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #d6e4f2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+}
+.ts-back-btn {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(20, 28, 38, 0.9);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  cursor: pointer;
+}
+.ts-back-btn:hover {
+  background: rgba(42, 56, 74, 0.96);
+}

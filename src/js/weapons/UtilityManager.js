@@ -16,6 +16,7 @@ export class UtilityManager {
     this.projectiles = [];
     this.smokes = [];
     this.fires = [];
+    this.transientVfx = [];
     this.drops = [];
     this.c4Drop = null; // { pos, mesh, at }
     this.c4Planted = null; // { pos, site, timer, defuser, defuseProgress, mesh, led, nextBeep }
@@ -24,22 +25,87 @@ export class UtilityManager {
     game.scene.add(this.root);
 
     this.grenadeGeo = new T.SphereGeometry(0.11, 8, 6);
+    this.cylGeo = new T.CylinderGeometry(0.055, 0.055, 0.19, 10);
+    this.bandGeo = new T.CylinderGeometry(0.058, 0.058, 0.04, 10);
+    this.shockGeo = new T.RingGeometry(0.35, 1.0, 28);
+    this.shockGeo.rotateX(-Math.PI / 2);
     this.c4Geo = new T.BoxGeometry(0.32, 0.14, 0.24);
     this.gunDropGeo = new T.BoxGeometry(0.68, 0.14, 0.12);
     this.smokeGeo = new T.SphereGeometry(1, 16, 12);
     this.fireGeo = new T.CircleGeometry(1, 20);
+    this._vfxTex = null;
+  }
+
+  _getVfxTextures() {
+    if (this._vfxTex) return this._vfxTex;
+    if (typeof document === "undefined") {
+      this._vfxTex = { smoke: null, fire: null, glow: null };
+      return this._vfxTex;
+    }
+    const makeTex = (drawFn) => {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext("2d");
+      drawFn(ctx, 128);
+      const tex = new T.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    };
+    const smoke = makeTex((ctx, sz) => {
+      const puffs = [
+        [64, 64, 52, 0.65],
+        [48, 54, 34, 0.45],
+        [82, 58, 32, 0.45],
+        [58, 80, 34, 0.42],
+        [72, 46, 28, 0.40],
+      ];
+      for (const [x, y, r, a] of puffs) {
+        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+        g.addColorStop(0, `rgba(255,255,255,${a})`);
+        g.addColorStop(0.55, `rgba(235,240,245,${a * 0.6})`);
+        g.addColorStop(1, "rgba(220,226,232,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    const fire = makeTex((ctx, sz) => {
+      const g = ctx.createRadialGradient(64, 76, 4, 64, 64, 58);
+      g.addColorStop(0, "rgba(255,255,230,1)");
+      g.addColorStop(0.25, "rgba(255,195,60,0.92)");
+      g.addColorStop(0.58, "rgba(255,85,15,0.55)");
+      g.addColorStop(1, "rgba(180,20,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(64, 68, 42, 56, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    const glow = makeTex((ctx) => {
+      const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+      g.addColorStop(0, "rgba(255,255,255,1)");
+      g.addColorStop(0.35, "rgba(255,230,180,0.65)");
+      g.addColorStop(1, "rgba(255,140,40,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+    });
+    this._vfxTex = { smoke, fire, glow };
+    return this._vfxTex;
   }
 
   clear() {
     for (const p of this.projectiles) this.root.remove(p.mesh);
     for (const s of this.smokes) this.root.remove(s.mesh);
     for (const f of this.fires) this.root.remove(f.mesh);
+    for (const v of this.transientVfx) this.root.remove(v.obj);
     for (const d of this.drops) this.root.remove(d.mesh);
     if (this.c4Drop?.mesh) this.root.remove(this.c4Drop.mesh);
     if (this.c4Planted?.mesh) this.root.remove(this.c4Planted.mesh);
     this.projectiles.length = 0;
     this.smokes.length = 0;
     this.fires.length = 0;
+    this.transientVfx.length = 0;
     this.drops.length = 0;
     this.c4Drop = null;
     this.c4Planted = null;
@@ -50,10 +116,18 @@ export class UtilityManager {
     this.clear();
     this.g.scene.remove(this.root);
     this.grenadeGeo.dispose();
+    this.cylGeo.dispose();
+    this.bandGeo.dispose();
+    this.shockGeo.dispose();
     this.c4Geo.dispose();
     this.gunDropGeo.dispose();
     this.smokeGeo.dispose();
     this.fireGeo.dispose();
+    if (this._vfxTex) {
+      this._vfxTex.smoke?.dispose?.();
+      this._vfxTex.fire?.dispose?.();
+      this._vfxTex.glow?.dispose?.();
+    }
   }
 
   dropWeapon(weaponId, ammo, reserve, pos, forwardVel) {
@@ -147,19 +221,34 @@ export class UtilityManager {
     return this.c4Planted;
   }
 
+  _buildProjectileMesh(id) {
+    const grp = new T.Group();
+    if (id === "hegrenade") {
+      grp.add(new T.Mesh(this.grenadeGeo, new T.MeshStandardMaterial({ color: 0x4b5842, roughness: 0.55, metalness: 0.35 })));
+      const cap = new T.Mesh(this.bandGeo, new T.MeshStandardMaterial({ color: 0x26292d, roughness: 0.4, metalness: 0.6 }));
+      cap.position.y = 0.11;
+      grp.add(cap);
+    } else if (id === "molotov") {
+      const bottle = new T.Mesh(this.cylGeo, new T.MeshStandardMaterial({ color: 0x7a4218, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.88 }));
+      grp.add(bottle);
+      const flame = new T.Mesh(this.grenadeGeo, new T.MeshBasicMaterial({ color: 0xff8822 }));
+      flame.scale.setScalar(0.55);
+      flame.position.y = 0.13;
+      grp.add(flame);
+    } else {
+      const bodyCol = id === "flashbang" ? 0x8e99a4 : id === "incendiary" ? 0x8f2c26 : 0x767f87;
+      const bandCol = id === "flashbang" ? 0x2f6cb0 : id === "incendiary" ? 0xd9a13b : 0x3e8c4c;
+      grp.add(new T.Mesh(this.cylGeo, new T.MeshStandardMaterial({ color: bodyCol, roughness: 0.42, metalness: 0.45 })));
+      const band = new T.Mesh(this.bandGeo, new T.MeshStandardMaterial({ color: bandCol, roughness: 0.4, metalness: 0.2 }));
+      band.position.y = 0.02;
+      grp.add(band);
+    }
+    return grp;
+  }
+
   throwGrenade(owner, id, origin, dir, power = 18.5) {
     const cfg = SC_UTILITY_CATALOG[id] || SC_UTILITY_CATALOG.hegrenade;
-    const colorMap = {
-      hegrenade: 0x5c7349,
-      flashbang: 0x739cd9,
-      smokegrenade: 0x9aa4ad,
-      molotov: 0xff7733,
-      incendiary: 0xff4433,
-    };
-    const mesh = new T.Mesh(
-      this.grenadeGeo,
-      new T.MeshStandardMaterial({ color: colorMap[id] || 0xaaaaaa, roughness: 0.5, metalness: 0.3 }),
-    );
+    const mesh = this._buildProjectileMesh(id);
     mesh.position.copy(origin);
     this.root.add(mesh);
     const vel = dir.clone().normalize().multiplyScalar(power);
@@ -175,6 +264,7 @@ export class UtilityManager {
       fuse: id === "molotov" || id === "incendiary" ? 2.1 : 1.45,
       age: 0,
       bounces: 0,
+      trailTick: 0,
     });
     if (cfg.sounds.throw) this.g.audio.playSample?.(cfg.sounds.throw, 0.55);
   }
@@ -201,7 +291,80 @@ export class UtilityManager {
     }
 
     if (proj.id === "hegrenade") {
-      g.effects.burst(pos, 0xffaa44, 34, 9, 0.65, 2);
+      const tex = this._getVfxTextures();
+      g.effects.burst(pos, 0xffaa44, 36, 11, 0.72, 2.2);
+      g.effects.burst(pos, 0x33373b, 18, 6, 0.9, 1.8);
+      // 1) Ground shockwave ring
+      const ring = new T.Mesh(
+        this.shockGeo,
+        new T.MeshBasicMaterial({
+          color: 0xff9933,
+          transparent: true,
+          opacity: 0.85,
+          side: T.DoubleSide,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+      );
+      const floor = this._snapToFloor(pos);
+      ring.position.set(floor.x, floor.y + 0.08, floor.z);
+      this.root.add(ring);
+      this.transientVfx.push({ type: "ring", obj: ring, age: 0, maxAge: 0.42 });
+
+      // 2) Fireball core + flash light
+      const fbGroup = new T.Group();
+      fbGroup.position.copy(pos);
+      const fbLight = new T.PointLight(0xff8833, 18, 16);
+      fbGroup.add(fbLight);
+      const fbSprites = [];
+      for (let i = 0; i < 6; i++) {
+        const sp = new T.Sprite(
+          new T.SpriteMaterial({
+            map: tex.fire,
+            color: i < 2 ? 0xfff0c0 : 0xff7722,
+            transparent: true,
+            opacity: 0.95,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+          }),
+        );
+        sp.position.set((Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6);
+        sp.scale.setScalar(1.2 + Math.random() * 0.9);
+        fbGroup.add(sp);
+        fbSprites.push(sp);
+      }
+      this.root.add(fbGroup);
+      this.transientVfx.push({ type: "fireball", obj: fbGroup, light: fbLight, sprites: fbSprites, age: 0, maxAge: 0.45 });
+
+      // 3) Rising dark explosion smoke plume
+      const plGroup = new T.Group();
+      plGroup.position.copy(pos);
+      const plSprites = [];
+      for (let i = 0; i < 8; i++) {
+        const sp = new T.Sprite(
+          new T.SpriteMaterial({
+            map: tex.smoke,
+            color: i % 2 === 0 ? 0x3b3f44 : 0x525860,
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false,
+          }),
+        );
+        const a = (i / 8) * Math.PI * 2;
+        const r = 0.4 + Math.random() * 0.9;
+        sp.position.set(Math.cos(a) * r, 0.25 + Math.random() * 0.7, Math.sin(a) * r);
+        sp.scale.setScalar(1.6 + Math.random() * 1.1);
+        plGroup.add(sp);
+        plSprites.push({ sp, vy: 1.4 + Math.random() * 1.4, vx: Math.cos(a) * 0.9, vz: Math.sin(a) * 0.9 });
+      }
+      this.root.add(plGroup);
+      this.transientVfx.push({ type: "plume", obj: plGroup, sprites: plSprites, age: 0, maxAge: 1.8 });
+
+      const playerDist = g.player.pos.distanceTo(pos);
+      if (playerDist < 14 && g.player.alive) {
+        g.player.hurtKick = Math.max(g.player.hurtKick || 0, (1 - playerDist / 14) * 0.08);
+      }
+
       for (const a of g.actors) {
         if (!a.alive) continue;
         const d = a.pos.distanceTo(pos);
@@ -218,7 +381,26 @@ export class UtilityManager {
     }
 
     if (proj.id === "flashbang") {
-      g.effects.burst(pos, 0xffffff, 22, 6, 0.35, 3);
+      const tex = this._getVfxTextures();
+      g.effects.burst(pos, 0xffffff, 26, 7, 0.35, 3);
+      const flGroup = new T.Group();
+      flGroup.position.copy(pos);
+      const flSprite = new T.Sprite(
+        new T.SpriteMaterial({
+          map: tex.glow,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 1,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+      );
+      flSprite.scale.setScalar(4.8);
+      flGroup.add(flSprite);
+      const flLight = new T.PointLight(0xffffff, 24, 18);
+      flGroup.add(flLight);
+      this.root.add(flGroup);
+      this.transientVfx.push({ type: "flash", obj: flGroup, sprite: flSprite, light: flLight, age: 0, maxAge: 0.24 });
       for (const a of g.actors) {
         if (!a.alive) continue;
         const eye = new T.Vector3(a.pos.x, a.pos.y + 1.55, a.pos.z);
@@ -242,35 +424,59 @@ export class UtilityManager {
     }
 
     if (proj.id === "smokegrenade") {
-      // Extinguish overlapping fires
+      const tex = this._getVfxTextures();
+      // Extinguish overlapping fires with steam hiss puff
       for (let i = this.fires.length - 1; i >= 0; i--) {
         if (this.fires[i].pos.distanceTo(pos) < 5.5) {
+          g.effects.burst(this.fires[i].pos, 0xe2e8f0, 16, 4.5, 0.7, 2);
           this.root.remove(this.fires[i].mesh);
           this.fires.splice(i, 1);
         }
       }
       const floor = this._snapToFloor(pos);
-      const mesh = new T.Mesh(
-        this.smokeGeo,
-        new T.MeshStandardMaterial({
-          color: 0xc2cbd4,
-          transparent: true,
-          opacity: 0.88,
-          roughness: 1,
-          metalness: 0,
-          depthWrite: false,
-        }),
-      );
-      mesh.position.set(floor.x, floor.y + 1.85, floor.z);
-      mesh.scale.set(0.5, 0.5, 0.5);
-      this.root.add(mesh);
+      const grp = new T.Group();
+      grp.position.set(floor.x, floor.y, floor.z);
+      const puffs = [];
+      const puffCount = 34;
+      for (let i = 0; i < puffCount; i++) {
+        const ring = i < 12 ? 0 : i < 24 ? 1 : 2;
+        const angle = (i * 2.39996) + Math.random() * 0.35;
+        const rad = ring === 0 ? 0.35 + Math.random() * 0.9 : ring === 1 ? 1.15 + Math.random() * 0.95 : 1.75 + Math.random() * 0.75;
+        const py = ring === 0 ? 1.75 + Math.random() * 1.2 : ring === 1 ? 1.05 + Math.random() * 1.0 : 0.75 + Math.random() * 0.7;
+        const shade = [0xc2cbd4, 0xd0d8e0, 0xb4bec8, 0xdbe2e8][i % 4];
+        const sp = new T.Sprite(
+          new T.SpriteMaterial({
+            map: tex.smoke,
+            color: shade,
+            transparent: true,
+            opacity: 0.94,
+            depthWrite: false,
+            rotation: Math.random() * Math.PI * 2,
+          }),
+        );
+        const baseScale = ring === 0 ? 4.2 + Math.random() * 0.9 : 3.5 + Math.random() * 0.9;
+        sp.position.set(Math.cos(angle) * rad, py, Math.sin(angle) * rad);
+        sp.scale.setScalar(baseScale * 0.3);
+        grp.add(sp);
+        puffs.push({
+          sp,
+          baseX: sp.position.x,
+          baseY: py,
+          baseZ: sp.position.z,
+          baseScale,
+          phase: Math.random() * Math.PI * 2,
+          delay: ring * 0.08,
+        });
+      }
+      this.root.add(grp);
       const smoke = {
-        pos: mesh.position.clone(),
+        pos: new T.Vector3(floor.x, floor.y + 1.85, floor.z),
         radius: 4.5,
         life: 18,
         maxLife: 18,
         active: true,
-        mesh,
+        mesh: grp,
+        puffs,
       };
       this.smokes.push(smoke);
       if (g.world) {
@@ -284,29 +490,78 @@ export class UtilityManager {
       const floor = this._snapToFloor(pos);
       // Extinguished if inside existing smoke
       if (this.smokes.some((s) => s.active && s.pos.distanceTo(floor) < s.radius + 0.8)) {
+        g.effects.burst(floor, 0xe2e8f0, 14, 4, 0.6, 2);
         return;
       }
-      const mesh = new T.Mesh(
+      const tex = this._getVfxTextures();
+      const grp = new T.Group();
+      grp.position.set(floor.x, floor.y, floor.z);
+      const baseDisc = new T.Mesh(
         this.fireGeo,
         new T.MeshBasicMaterial({
-          color: 0xff6222,
+          map: tex.fire,
+          color: 0xff5a18,
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.72,
           side: T.DoubleSide,
           depthWrite: false,
+          blending: T.AdditiveBlending,
         }),
       );
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(floor.x, floor.y + 0.06, floor.z);
-      mesh.scale.setScalar(3.4);
-      this.root.add(mesh);
+      baseDisc.rotation.x = -Math.PI / 2;
+      baseDisc.position.y = 0.05;
+      baseDisc.scale.setScalar(3.4);
+      grp.add(baseDisc);
+
+      const flames = [];
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
+        const r = Math.sqrt(Math.random()) * 2.9;
+        const sp = new T.Sprite(
+          new T.SpriteMaterial({
+            map: tex.fire,
+            color: i % 3 === 0 ? 0xffe08a : 0xff6a1a,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+          }),
+        );
+        const h = 1.0 + Math.random() * 0.9;
+        sp.position.set(Math.cos(a) * r, h * 0.42, Math.sin(a) * r);
+        sp.scale.set(0.85 + Math.random() * 0.5, h, 1);
+        grp.add(sp);
+        flames.push({ sp, baseY: h * 0.42, baseH: h, baseW: sp.scale.x, phase: Math.random() * Math.PI * 2 });
+      }
+      const fireSmokes = [];
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const r = 0.6 + Math.random() * 1.6;
+        const sp = new T.Sprite(
+          new T.SpriteMaterial({
+            map: tex.smoke,
+            color: 0x262422,
+            transparent: true,
+            opacity: 0.42,
+            depthWrite: false,
+          }),
+        );
+        sp.position.set(Math.cos(a) * r, 1.3 + Math.random() * 0.8, Math.sin(a) * r);
+        sp.scale.setScalar(1.8 + Math.random() * 0.8);
+        grp.add(sp);
+        fireSmokes.push({ sp, baseY: sp.position.y, phase: Math.random() * Math.PI * 2 });
+      }
+      this.root.add(grp);
       this.fires.push({
         pos: floor,
         radius: 3.4,
         life: 7.0,
         owner: proj.owner,
         tick: 0,
-        mesh,
+        mesh: grp,
+        baseDisc,
+        flames,
+        fireSmokes,
       });
     }
   }
@@ -398,10 +653,50 @@ export class UtilityManager {
         }
       }
       p.mesh.position.copy(p.pos);
+      p.mesh.rotation.x += dt * 10;
+      p.mesh.rotation.z += dt * 7;
+      p.trailTick -= dt;
+      if (p.trailTick <= 0 && speed > 2) {
+        p.trailTick = 0.05;
+        g.effects.burst(p.pos, p.id === "molotov" ? 0xff7722 : 0xcbd5e1, 1, 0.4, 0.28, 0.9);
+      }
       if (exploded || p.fuse <= 0) {
         this.root.remove(p.mesh);
         this.projectiles.splice(i, 1);
         this._detonate(p);
+      }
+    }
+
+    // 3b. Transient HE / Flashbang VFX
+    for (let i = this.transientVfx.length - 1; i >= 0; i--) {
+      const v = this.transientVfx[i];
+      v.age += dt;
+      const t = Math.min(1, v.age / v.maxAge);
+      if (v.type === "ring") {
+        v.obj.scale.setScalar(0.5 + t * 7.5);
+        v.obj.material.opacity = (1 - t) * 0.85;
+      } else if (v.type === "fireball") {
+        v.light.intensity = Math.max(0, 18 * (1 - t * 1.4));
+        for (const sp of v.sprites) {
+          sp.scale.addScalar(dt * 4.8);
+          sp.material.opacity = Math.max(0, 1 - t * 1.15);
+        }
+      } else if (v.type === "plume") {
+        for (const p of v.sprites) {
+          p.sp.position.y += p.vy * dt * (1 - t * 0.6);
+          p.sp.position.x += p.vx * dt * (1 - t * 0.5);
+          p.sp.position.z += p.vz * dt * (1 - t * 0.5);
+          p.sp.scale.addScalar(dt * 1.6);
+          p.sp.material.opacity = Math.max(0, 0.72 * (1 - t));
+        }
+      } else if (v.type === "flash") {
+        v.light.intensity = Math.max(0, 24 * (1 - t * 1.5));
+        v.sprite.scale.setScalar(4.8 * (1 - t * 0.4));
+        v.sprite.material.opacity = Math.max(0, 1 - t);
+      }
+      if (v.age >= v.maxAge) {
+        this.root.remove(v.obj);
+        this.transientVfx.splice(i, 1);
       }
     }
 
@@ -410,10 +705,15 @@ export class UtilityManager {
       const s = this.smokes[i];
       s.life -= dt;
       const age = s.maxLife - s.life;
-      const expand = age < 0.75 ? 0.4 + (age / 0.75) * 0.6 : 1;
       const fade = s.life < 2.2 ? Math.max(0, s.life / 2.2) : 1;
-      s.mesh.scale.setScalar(s.radius * expand);
-      s.mesh.material.opacity = 0.88 * fade;
+      for (const pf of s.puffs || []) {
+        const localAge = Math.max(0, age - pf.delay);
+        const expand = localAge < 0.85 ? 0.3 + (localAge / 0.85) * 0.7 : 1;
+        pf.sp.scale.setScalar(pf.baseScale * expand);
+        pf.sp.position.x = pf.baseX + Math.sin(g.time * 0.7 + pf.phase) * 0.14;
+        pf.sp.position.y = pf.baseY + Math.cos(g.time * 0.6 + pf.phase) * 0.10;
+        pf.sp.material.opacity = 0.86 * fade;
+      }
       s.active = s.life > 0.6;
       if (s.life <= 0) {
         this.root.remove(s.mesh);
@@ -422,12 +722,25 @@ export class UtilityManager {
       }
     }
 
-    // 5. Molotov / Incendiary fire DoT
+    // 5. Molotov / Incendiary fire DoT & layered flame animation
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
       f.life -= dt;
       f.tick -= dt;
-      f.mesh.material.opacity = Math.min(0.65, f.life * 0.35) * (0.85 + Math.sin(g.time * 18 + i) * 0.15);
+      const fade = Math.min(1, f.life * 0.65);
+      if (f.baseDisc) {
+        f.baseDisc.material.opacity = 0.68 * fade * (0.88 + Math.sin(g.time * 16 + i) * 0.12);
+      }
+      for (const fl of f.flames || []) {
+        const flick = 0.8 + Math.sin(g.time * 18 + fl.phase) * 0.25;
+        fl.sp.scale.set(fl.baseW * (0.92 + Math.cos(g.time * 13 + fl.phase) * 0.08), fl.baseH * flick, 1);
+        fl.sp.position.y = fl.baseY * flick;
+        fl.sp.material.opacity = 0.86 * fade;
+      }
+      for (const sm of f.fireSmokes || []) {
+        sm.sp.position.y = sm.baseY + ((g.time * 0.6 + sm.phase) % 1.4);
+        sm.sp.material.opacity = 0.36 * fade;
+      }
       if (f.tick <= 0) {
         f.tick = 0.2;
         for (const a of g.actors) {

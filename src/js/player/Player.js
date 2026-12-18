@@ -587,10 +587,16 @@ export class Player {
     this.onLadder = null;
     if (!isRealCs && g.world?.ladders?.length) {
       for (const l of g.world.ladders) {
+        const minX = l.min ? l.min[0] : Math.min(l.top[0], l.bottom[0]);
+        const maxX = l.max ? l.max[0] : Math.max(l.top[0], l.bottom[0]);
+        const minY = l.min ? l.min[1] : Math.min(l.top[1], l.bottom[1]);
+        const maxY = l.max ? l.max[1] : Math.max(l.top[1], l.bottom[1]);
+        const minZ = l.min ? l.min[2] : Math.min(l.top[2], l.bottom[2]);
+        const maxZ = l.max ? l.max[2] : Math.max(l.top[2], l.bottom[2]);
         if (
-          this.pos.x >= l.min[0] - 0.55 && this.pos.x <= l.max[0] + 0.55 &&
-          this.pos.z >= l.min[2] - 0.55 && this.pos.z <= l.max[2] + 0.55 &&
-          this.pos.y >= l.min[1] - 0.35 && this.pos.y <= l.max[1] + 0.25
+          this.pos.x >= minX - 0.55 && this.pos.x <= maxX + 0.55 &&
+          this.pos.z >= minZ - 0.55 && this.pos.z <= maxZ + 0.55 &&
+          this.pos.y >= minY - 0.35 && this.pos.y <= maxY + 0.25
         ) {
           this.onLadder = l;
           break;

@@ -110,6 +110,17 @@ function extractColliderGeometry(scene, navBounds) {
   const _vb = new T.Vector3();
   const _vc = new T.Vector3();
   scene.updateMatrixWorld(true);
+  let totalSceneTris = 0;
+  scene.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+    const idx = obj.geometry.getIndex();
+    totalSceneTris += idx ? Math.floor(idx.count / 3) : Math.floor(obj.geometry.getAttribute("position").count / 3);
+  });
+  const filterMicroSlivers = totalSceneTris > 600000;
+  const _ab = new T.Vector3();
+  const _ac = new T.Vector3();
+  const _cross = new T.Vector3();
+
   scene.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
     const flags = getInteractFlags(obj);
@@ -133,6 +144,12 @@ function extractColliderGeometry(scene, navBounds) {
       const tMaxZ = Math.max(_va.z, _vb.z, _vc.z), tMinZ = Math.min(_va.z, _vb.z, _vc.z);
       if (tMaxX < bMinX || tMinX > bMaxX || tMaxZ < bMinZ || tMinZ > bMaxZ) continue;
       if (tMaxX - tMinX > 120 || tMaxZ - tMinZ > 120) continue;
+      if (filterMicroSlivers) {
+        _ab.subVectors(_vb, _va);
+        _ac.subVectors(_vc, _va);
+        _cross.crossVectors(_ab, _ac);
+        if (_cross.lengthSq() < 1.6e-5) continue;
+      }
       kept.push(_va.x, _va.y, _va.z, _vb.x, _vb.y, _vb.z, _vc.x, _vc.y, _vc.z);
     }
     if (kept.length < 9) return;
@@ -468,56 +485,103 @@ export async function loadDefusalBundle(mapId, renderer = null, preloaded = null
   return { short, dirUrl, nav, cfg, overview, bombSrc, dustBuy, doorsJson, physicsGltf, visualGltf };
 }
 
-function optimizeDefusalVisuals(visRoot, doorsJson) {
+function toFastMapMaterial(m, cache) {
+  if (!m) return m;
+  if (cache.has(m.uuid)) return cache.get(m.uuid);
+  if (m.map && "anisotropy" in m.map) m.map.anisotropy = 1;
+  if (!m.isMeshStandardMaterial) {
+    cache.set(m.uuid, m);
+    return m;
+  }
+  const lam = new T.MeshLambertMaterial({
+    color: m.color ? m.color.clone() : new T.Color(0xffffff),
+    map: m.map || null,
+    alphaMap: m.alphaMap || null,
+    alphaTest: m.alphaTest || 0,
+    transparent: !!m.transparent,
+    opacity: m.opacity ?? 1,
+    side: m.side ?? T.FrontSide,
+    emissive: m.emissive ? m.emissive.clone() : new T.Color(0x000000),
+    emissiveMap: m.emissiveMap || null,
+    emissiveIntensity: m.emissiveIntensity ?? 1,
+    vertexColors: !!m.vertexColors,
+  });
+  cache.set(m.uuid, lam);
+  return lam;
+}
+
+function optimizeDefusalVisuals(visRoot, doorsJson, mapId) {
   const doorRenderNames = new Set();
   for (const d of doorsJson?.doors || []) {
     for (const rn of d.renderNames || []) doorRenderNames.add(rn);
   }
   visRoot.updateMatrixWorld(true);
+  const isHeavyMap = mapId !== "de_dust2";
+  const matCache = new Map();
   const batches = new Map();
   const toRemove = [];
+  const _box = new T.Box3();
+  const _size = new T.Vector3();
+  const _center = new T.Vector3();
+  const CELL = 36;
 
   visRoot.traverse((o) => {
     if (!o.isMesh || !o.geometry?.attributes?.position) return;
     if (doorRenderNames.has(o.name)) {
       o.castShadow = false;
       o.receiveShadow = true;
+      o.material = Array.isArray(o.material)
+        ? o.material.map((m) => toFastMapMaterial(m, matCache))
+        : toFastMapMaterial(o.material, matCache);
       return;
     }
     o.frustumCulled = true;
     o.castShadow = false;
-    o.receiveShadow = true;
     o.matrixAutoUpdate = false;
 
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (!m) continue;
-      if ("envMapIntensity" in m) m.envMapIntensity = 0.72;
-      if (m.map) {
-        if ("anisotropy" in m.map) m.map.anisotropy = Math.min(4, m.map.anisotropy || 4);
-        if (m.isMeshStandardMaterial) {
-          m.roughness = Math.max(0.55, m.roughness ?? 0.85);
-          m.metalness = Math.min(0.45, m.metalness ?? 0.05);
-        }
+    let diag = 10;
+    if (isHeavyMap) {
+      _box.setFromObject(o);
+      _box.getSize(_size);
+      _box.getCenter(_center);
+      diag = _size.length();
+      if (diag < 0.30) {
+        o.visible = false;
+        toRemove.push(o);
+        return;
       }
     }
+    o.receiveShadow = !isHeavyMap || diag >= 2.5;
 
-    if (Array.isArray(o.material) || !o.material || o.isSkinnedMesh) return;
+    if (Array.isArray(o.material)) {
+      o.material = o.material.map((m) => toFastMapMaterial(m, matCache));
+      return;
+    }
+    o.material = toFastMapMaterial(o.material, matCache);
+    if (!o.material || o.isSkinnedMesh) return;
+
+    const vCount = o.geometry.attributes.position.count;
+    if (vCount > 8000) return;
+    const cx = isHeavyMap ? Math.floor(_center.x / CELL) : 0;
+    const cz = isHeavyMap ? Math.floor(_center.z / CELL) : 0;
     const attrNames = Object.keys(o.geometry.attributes).sort().join(",");
-    const key = `${o.material.uuid}|${o.geometry.index ? 1 : 0}|${attrNames}`;
+    const key = `${o.material.uuid}|${o.geometry.index ? 1 : 0}|${attrNames}|${cx},${cz}`;
     let list = batches.get(key);
     if (!list) {
-      list = { mat: o.material, items: [] };
+      list = { mat: o.material, items: [], verts: 0 };
       batches.set(key, list);
     }
-    list.items.push(o);
+    if (list.verts + vCount <= 45000) {
+      list.items.push(o);
+      list.verts += vCount;
+    }
   });
 
   const mergedGroup = new T.Group();
   mergedGroup.name = "cs2_batched_static";
   mergedGroup.matrixAutoUpdate = false;
   for (const { mat, items } of batches.values()) {
-    if (items.length < 2) continue;
+    if (items.length < 3) continue;
     const geos = [];
     for (const m of items) {
       const g = m.geometry.clone();
@@ -529,7 +593,7 @@ function optimizeDefusalVisuals(visRoot, doorsJson) {
     if (!merged) continue;
     const mesh = new T.Mesh(merged, mat);
     mesh.castShadow = false;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = !isHeavyMap;
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
     mergedGroup.add(mesh);
@@ -560,7 +624,7 @@ export function attachRealDefusalMap(w, mapId, options = {}) {
     if (visualGltf?.scene) {
       const visRoot = visualGltf.scene;
       visRoot.name = `cs2_visual_${mapId}`;
-      optimizeDefusalVisuals(visRoot, doorsJson);
+      optimizeDefusalVisuals(visRoot, doorsJson, mapId);
       w.root.add(visRoot);
       w.exactMapVisual = visRoot;
     }

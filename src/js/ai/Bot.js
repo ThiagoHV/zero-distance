@@ -283,9 +283,10 @@ export class Bot {
 
       // Tactical grenade usage against sighted enemy
       if (this.grenadeCD <= 0 && dist > 12 && dist < 38 && this.grenades?.length && g.utility) {
-        const pref = this.grenades.find((gr) => ["hegrenade", "flashbang", "smokegrenade"].includes(gr.id));
+        const pref = this.grenades.find((gr) => ["hegrenade", "flashbang", "smokegrenade", "molotov", "incendiary"].includes(gr.id));
         if (pref && consumeGrenade(this.grenades, pref.id)) {
           this.grenadeCD = 9 + this.g.random() * 6;
+          this.throwAnimLeft = 0.48;
           const tDir = best.pos.clone().sub(this.eye).normalize();
           tDir.y += 0.16;
           g.utility.throwGrenade(this, pref.id, this.eye.clone().addScaledVector(tDir, 0.5), tDir.normalize(), 18.5);
@@ -638,6 +639,16 @@ export class Bot {
       this.op.setGlbBoneDelta("legLR", Math.max(0, stride) * 0.7, 0, 0);
       this.op.setGlbBoneDelta("spine1", 0, 0, Math.sin(phase) * walk * 0.03);
       this.op.setGlbBoneDelta("head", this.head.rotation.x * 0.75, 0, 0);
+      if (this.throwAnimLeft > 0) {
+        this.throwAnimLeft = Math.max(0, this.throwAnimLeft - dt);
+        const tp = 1 - this.throwAnimLeft / 0.48;
+        const swing = tp < 0.35 ? -0.9 * (tp / 0.35) : -0.9 + 1.65 * ((tp - 0.35) / 0.65);
+        this.op.setGlbBoneDelta("armUR", -0.55 + swing, -0.05, 0.45);
+        this.op.setGlbBoneDelta("armLR", -0.75 + swing * 0.4, 0.15, 0.05);
+      } else {
+        this.op.setGlbBoneDelta("armUR", -0.15, -0.10, 0.40);
+        this.op.setGlbBoneDelta("armLR", -0.92, 0.20, 0.05);
+      }
     }
     this.glint.visible = false;
   }

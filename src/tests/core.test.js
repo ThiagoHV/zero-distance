@@ -477,7 +477,7 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       }
       for (const sqz of [-73.76, -78.64]) {
         const sqHit = world.physics.raycast(new Vector3(-26.2, 89.0, sqz), new Vector3(0, -1, 0), 2.0);
-        assert.ok(sqHit && Math.abs(sqHit.point.y - 87.82) < 0.05, `bhop_badges Stage 7 floor square at Z=${sqz} must exist`);
+        assert.ok(sqHit && Math.abs(sqHit.point.y - 88.10) < 0.05, `bhop_badges Stage 7 floor square at Z=${sqz} must exist at Y=88.10`);
       }
       assert.ok(
         !world.physics.raycast(new Vector3(-23.0, 88.1, -80.8), new Vector3(0, -1, 0), 0.25) &&

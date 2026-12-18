@@ -1031,8 +1031,10 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const medBlackMat = w.surfaces[22]?.material || new T.MeshLambertMaterial({ color: 0x1e2024 });
       const whiteWallMat = w.surfaces[32]?.material || new T.MeshLambertMaterial({ color: 0xe6e8eb });
       const badgeBoxes = [
-        [-27.74, -24.69, 87.78, 87.82, -75.29, -72.24, pillarMat, 1 / 1.2192],
-        [-27.74, -24.69, 87.78, 87.82, -80.16, -77.11, pillarMat, 1 / 1.2192],
+        [-27.74, -24.69, 87.78, 88.04, -75.29, -72.24, pillarMat, 1 / 1.2192],
+        [-27.74, -24.69, 88.04, 88.10, -75.29, -72.24, topBlackMat, 1 / 1.2192],
+        [-27.74, -24.69, 87.78, 88.04, -80.16, -77.11, pillarMat, 1 / 1.2192],
+        [-27.74, -24.69, 88.04, 88.10, -80.16, -77.11, topBlackMat, 1 / 1.2192],
         [-19.51, -17.68, 89.61, 90.83, -86.56, -85.65, pillarMat, 1 / 1.2192],
         [-17.68, -10.97, 89.61, 90.22, -86.66, -86.56, whiteWallMat, 1 / 2.4384],
         [-17.68, -10.97, 90.22, 91.44, -86.66, -86.56, medBlackMat, 1 / 2.4384],

@@ -1033,6 +1033,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
       const pillarMat = w.surfaces[3]?.material || new T.MeshLambertMaterial({ color: 0x9aa0a6 });
       const topBlackMat = w.surfaces[25]?.material || new T.MeshLambertMaterial({ color: 0x16181c });
       const medBlackMat = w.surfaces[22]?.material || new T.MeshLambertMaterial({ color: 0x1e2024 });
+      const largeBlackMat = w.surfaces[20]?.material || medBlackMat;
       const whiteWallMat = w.surfaces[32]?.material || new T.MeshLambertMaterial({ color: 0xe6e8eb });
       const badgeBoxes = [
         [-27.74, -24.69, 87.78, 88.04, -75.29, -72.24, pillarMat, 1 / 1.2192],
@@ -1044,9 +1045,6 @@ export function attachRealCsMap(w, id, preloaded = null) {
         [-17.68, -10.97, 90.22, 91.44, -86.66, -86.56, medBlackMat, 1 / 2.4384],
         [-10.97, -10.87, 89.61, 90.22, -86.56, -85.65, whiteWallMat, 1 / 2.4384],
         [-10.97, -10.87, 90.22, 91.44, -86.56, -85.65, medBlackMat, 1 / 2.4384],
-        // Seal the upper wall cutouts left by removing the Stage 7 pink strip (right wall & back corner)
-        [-10.96, -10.85, 95.80, 102.25, -86.66, -65.10, medBlackMat, 1 / 2.4384],
-        [-15.30, -10.85, 100.70, 102.25, -86.66, -86.54, medBlackMat, 1 / 2.4384],
       ];
       // 4-step ascending parkour pillars leading up to Step 3 (Y=91.44), ~0.73m step each
       const parkourPillars = [
@@ -1070,6 +1068,37 @@ export function attachRealCsMap(w, id, preloaded = null) {
         sqCol.setAttribute("position", sqNonIdx.getAttribute("position").clone());
         sqNonIdx.dispose();
         collisionGeos.push(sqCol);
+      }
+      // Seal Stage 7 upper wall cutouts using s20 (wall_black_large1) with exact aligned UVs and lightmap uv1
+      for (const [x0, x1, y0, y1, z0, z1] of [
+        [-10.96, -10.85, 95.80, 102.25, -86.66, -65.10],
+        [-15.30, -10.85, 100.70, 102.25, -86.66, -86.54],
+      ]) {
+        const sGeo = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1, 1 / 2.4384);
+        const sPos = sGeo.getAttribute("position");
+        const sNorm = sGeo.getAttribute("normal");
+        const sUv = sGeo.getAttribute("uv");
+        const sUv1 = new Float32Array(sPos.count * 2);
+        const sc = 1 / 2.4384;
+        for (let i = 0; i < sPos.count; i++) {
+          const x = sPos.getX(i), y = sPos.getY(i), z = sPos.getZ(i);
+          const nx = Math.abs(sNorm.getX(i)), nz = Math.abs(sNorm.getZ(i));
+          if (nx > 0.5) sUv.setXY(i, z * sc - 0.5, -y * sc + 0.5);
+          else if (nz > 0.5) sUv.setXY(i, x * sc + 0.5, -y * sc + 0.5);
+          sUv1[i * 2] = 0.0083;
+          sUv1[i * 2 + 1] = 0.2504;
+        }
+        sUv.needsUpdate = true;
+        sGeo.setAttribute("uv1", new T.BufferAttribute(sUv1, 2));
+        const sMesh = new T.Mesh(sGeo, largeBlackMat);
+        sMesh.frustumCulled = true;
+        mapGroup.add(sMesh);
+        w.surfaces.push(sMesh);
+        const sNonIdx = sGeo.toNonIndexed();
+        const sCol = new T.BufferGeometry();
+        sCol.setAttribute("position", sNonIdx.getAttribute("position").clone());
+        sNonIdx.dispose();
+        collisionGeos.push(sCol);
       }
       // Walkable ramp + flat upper ledge following the base of the Stage 7 upper pink strip (X=-12.32..-10.97)
       // Start pad (Z=-66.45..-65.23, Y=96.01) -> Ramp (Z=-66.45..-85.18, Y=96.01->100.89) -> Upper flat ledge (X=-13.20..-10.97, Z=-86.53..-85.18, Y=100.89)

@@ -795,7 +795,9 @@ void main(){
   }
   toggleCheatMenu(force) {
     if (!this.running || this.paused || this.match?.ended) return;
+    const isCourseMode = isCourse(this.match?.mode) || !!this.world?.isRealCsCourse;
     const next = typeof force === "boolean" ? force : !this.cheatMenuOpen;
+    if (next && !isCourseMode) return;
     this.cheatMenuOpen = next;
     if (this.cheatMenuOpen) {
       this.input.clear();

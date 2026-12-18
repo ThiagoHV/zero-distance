@@ -70,6 +70,7 @@ export class Bot {
     this._recoverUntil = 0;
     this._steerDir = new T.Vector3();
     this._steerOrigin = new T.Vector3();
+    this._aimTrackPos = new T.Vector3();
     this._lastGoal = new T.Vector3();
     this._pixelYaw = null;
     this._ikTarget = new T.Vector3();
@@ -586,6 +587,7 @@ export class Bot {
       this.windup = 0;
       this.laser.visible = false;
       this.target = best;
+      if (best) this._aimTrackPos.copy(best.pos);
     }
 
     if (best) {
@@ -775,8 +777,9 @@ export class Bot {
       }
     }
 
-    const effReaction = Math.max(0.05, d.reaction - (this.skill?.reactGain || 0) - (g.aiAdaptive?.[this.team]?.react || 0));
+    const effReaction = Math.max(0.18, d.reaction * 1.25 - Math.min(0.08, (this.skill?.reactGain || 0) + (g.aiAdaptive?.[this.team]?.react || 0)));
     if (this.target?.alive && this.blindLeft <= 0) {
+      this._aimTrackPos.lerp(this.target.pos, Math.min(1, dt * 7.5));
       this.aimTime += dt;
       if (this.shootCD <= 0 && this.aimTime > effReaction && this.windup <= 0) {
         this.prepareShot();
@@ -924,19 +927,21 @@ export class Bot {
     if (!a?.alive) return;
     const d = DIFFICULTIES[this.difficulty];
     const teamAdapt = this.g.aiAdaptive?.[this.team] || { aim: 0, react: 0, spray: 0 };
-    const aimGain = Math.min(0.42, (this.skill?.aimGain || 0) + teamAdapt.aim);
-    const reactGain = Math.min(0.18, (this.skill?.reactGain || 0) + teamAdapt.react);
-    const sprayGain = Math.min(0.35, (this.skill?.sprayGain || 0) + teamAdapt.spray);
+    const aimGain = Math.min(0.14, (this.skill?.aimGain || 0) + teamAdapt.aim * 0.5);
+    const reactGain = Math.min(0.08, (this.skill?.reactGain || 0) + teamAdapt.react * 0.5);
+    const sprayGain = Math.min(0.24, (this.skill?.sprayGain || 0) + teamAdapt.spray * 0.5);
 
-    this.windup = Math.max(0.03, (0.06 + d.reaction * 0.16) - reactGain);
+    this.windup = Math.max(0.10, 0.12 + d.reaction * 0.22 - reactGain * 0.4);
     this.windupMax = this.windup;
-    this.shotPoint.copy(a.pos).addScaledVector(a.vel, this.windup * Math.min(1.0, d.prediction + aimGain * 0.25));
-    const hsChance = Math.min(0.45, 0.16 + aimGain * 0.55);
-    this.shotPoint.y += this.g.random() < hsChance ? 1.56 : 1.08;
+    const trackBase = this._aimTrackPos?.lengthSq() ? this._aimTrackPos : a.pos;
+    this.shotPoint.copy(trackBase).addScaledVector(a.vel, this.windup * Math.min(0.65, d.prediction * 0.75 + aimGain * 0.2));
+    const hsChance = Math.min(0.22, 0.10 + aimGain * 0.5);
+    this.shotPoint.y += this.g.random() < hsChance ? 1.56 : 1.06;
     const dist = this.pos.distanceTo(a.pos);
-    const effAcc = Math.min(0.96, d.accuracy + aimGain);
-    const burstPenalty = Math.max(0, ((this.skill?.burstCount || 0) - 1) * (0.045 * (1 - sprayGain)));
-    const spread = Math.max(0.03, (1 - effAcc) * (0.42 + dist * 0.009) + burstPenalty);
+    const effAcc = Math.min(0.74, d.accuracy * 0.85 + aimGain);
+    const burstPenalty = Math.max(0, ((this.skill?.burstCount || 0) - 1) * (0.075 * (1 - sprayGain)));
+    const settleErr = this.aimTime < 0.42 ? 0.18 : 0;
+    const spread = Math.max(0.14, (1 - effAcc) * (0.72 + dist * 0.016) + burstPenalty + settleErr);
     this.shotPoint.x += (this.g.random() - 0.5) * spread * 2;
     this.shotPoint.y += (this.g.random() - 0.5) * spread;
     this.laser.visible = false;

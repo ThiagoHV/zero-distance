@@ -1040,6 +1040,9 @@ export function attachRealCsMap(w, id, preloaded = null) {
         [-17.68, -10.97, 90.22, 91.44, -86.66, -86.56, medBlackMat, 1 / 2.4384],
         [-10.97, -10.87, 89.61, 90.22, -86.56, -85.65, whiteWallMat, 1 / 2.4384],
         [-10.97, -10.87, 90.22, 91.44, -86.56, -85.65, medBlackMat, 1 / 2.4384],
+        // Seal the upper wall cutouts left by removing the Stage 7 pink strip (right wall & back corner)
+        [-10.96, -10.85, 95.80, 102.25, -86.66, -65.10, medBlackMat, 1 / 2.4384],
+        [-15.30, -10.85, 100.70, 102.25, -86.66, -86.54, medBlackMat, 1 / 2.4384],
       ];
       // 4-step ascending parkour pillars leading up to Step 3 (Y=91.44), ~0.73m step each
       const parkourPillars = [

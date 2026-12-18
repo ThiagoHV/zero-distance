@@ -533,6 +533,10 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
         !world.physics.raycast(new Vector3(-14.2, 102.0, -85.85), new Vector3(0, -1, 0), 2.0),
         "bhop_badges Stage 7 upper flat ledge must end at X=-13.20 leaving a jump gap",
       );
+      const s7PinkBackWall = world.physics.raycast(new Vector3(-13.5, 101.5, -85.5), new Vector3(0, 0, -1), 2.0);
+      assert.ok(s7PinkBackWall && s7PinkBackWall.point.z <= -86.5, "bhop_badges Stage 7 upper back-wall cutout must be sealed");
+      const s7PinkRightWall = world.physics.raycast(new Vector3(-12.0, 99.0, -76.0), new Vector3(1, 0, 0), 2.0);
+      assert.ok(s7PinkRightWall && s7PinkRightWall.point.x >= -11.02, "bhop_badges Stage 7 upper right-wall cutout must be sealed");
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

@@ -61,6 +61,12 @@ export class Bot {
     this.skill = { aimGain: 0, reactGain: 0, sprayGain: 0, burstCount: 0 };
     this.holdingAngle = false;
     this.utilThrowCooldown = 0;
+    this._progPos = new T.Vector3();
+    this._progTimer = 0;
+    this._recoverGoal = null;
+    this._recoverUntil = 0;
+    this._steerDir = new T.Vector3();
+    this._steerOrigin = new T.Vector3();
     const rig = buildCsOperator({
       team: training ? "t" : team,
       facingNegZ: true,
@@ -164,7 +170,11 @@ export class Bot {
       plantClock: 0,
       defuseClock: 0,
       holdingAngle: false,
+      _progTimer: 0,
+      _recoverGoal: null,
+      _recoverUntil: 0,
     });
+    this._progPos.copy(this.pos);
     if (this.skill) this.skill.burstCount = 0;
     this.path = [];
     this.shotPoint.set(0, 0, 0);
@@ -192,6 +202,46 @@ export class Bot {
     this.routeTime = this.g.time + 2.2 + this.g.random() * 0.9;
   }
 
+  _snapToNav(pos) {
+    const areas = this.g.world?.navAreas;
+    if (!areas?.length || !pos) return pos;
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < areas.length; i++) {
+      const c = areas[i].center;
+      const dy = Math.abs(c[1] - pos.y);
+      if (dy > 3.5) continue;
+      const d = (c[0] - pos.x) ** 2 + (c[2] - pos.z) ** 2 + dy * dy * 3;
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    return best ? new T.Vector3(best[0], best[1], best[2]) : pos;
+  }
+
+  _pickRecoverGoal() {
+    const areas = this.g.world?.navAreas;
+    if (areas?.length) {
+      const cands = [];
+      for (let i = 0; i < areas.length; i++) {
+        const c = areas[i].center;
+        if (Math.abs(c[1] - this.pos.y) > 2.6) continue;
+        const d2 = (c[0] - this.pos.x) ** 2 + (c[2] - this.pos.z) ** 2;
+        if (d2 > 9 && d2 < 260) cands.push(c);
+      }
+      if (cands.length) {
+        const pick = cands[Math.floor(this.g.random() * cands.length)];
+        return new T.Vector3(pick[0], pick[1], pick[2]);
+      }
+    }
+    const nodes = this.g.world?.nodes;
+    if (nodes?.length) {
+      return nodes[Math.floor(this.g.random() * nodes.length)]?.pos?.clone() || null;
+    }
+    return null;
+  }
+
   _pickDefusalGoal() {
     const g = this.g;
     const w = g.world;
@@ -204,11 +254,11 @@ export class Bot {
     const strat = g.match?.teamStrats?.[this.team] || (this.team === "t" ? "A_EXEC" : "STD_212");
     const siteA = sites[0];
     const siteB = sites[1] || sites[0];
-    const midPos = new T.Vector3(
+    const midPos = this._snapToNav(new T.Vector3(
       (siteA.center.x + siteB.center.x) * 0.5,
       (siteA.center.y + siteB.center.y) * 0.5,
       (siteA.center.z + siteB.center.z) * 0.5,
-    );
+    ));
     const slot = this.index % 5;
 
     if (this.team === "t") {
@@ -223,36 +273,36 @@ export class Bot {
         if (closest === this) return c4Drop.pos;
       }
       if (c4Planted) {
-        // Post-plant: hold crossfire angles around bomb site
-        const ang = (this.index * 2.1) % (Math.PI * 2);
-        return new T.Vector3(
-          c4Planted.pos.x + Math.cos(ang) * 7.2,
+        // Post-plant: rotate between crossfire nav spots around bomb site (never freeze on a wall)
+        const phaseSlot = Math.floor(g.time / 5.5) + this.index;
+        const ang = (phaseSlot * 2.1) % (Math.PI * 2);
+        return this._snapToNav(new T.Vector3(
+          c4Planted.pos.x + Math.cos(ang) * 6.8,
           c4Planted.pos.y,
-          c4Planted.pos.z + Math.sin(ang) * 7.2,
-        );
+          c4Planted.pos.z + Math.sin(ang) * 6.8,
+        ));
       }
       const mainSite = sites[g.match?.teamSiteChoice ?? 0] || siteA;
       const altSite = mainSite === siteA ? siteB : siteA;
 
       if (strat === "DEFAULT_HOLD" && roundAge < 16 && !this.hasC4) {
-        // Spread out to hold mid / main picks before executing
-        if (slot === 0 || slot === 1) return siteA.center;
+        if (slot === 0 || slot === 1) return this._snapToNav(siteA.center);
         if (slot === 2) return midPos;
-        return siteB.center;
+        return this._snapToNav(siteB.center);
       }
       if ((strat === "SPLIT_A" || strat === "SPLIT_B") && roundAge < 12 && (slot === 1 || slot === 3) && !this.hasC4) {
         return midPos;
       }
       if (slot === 4 && !this.hasC4 && roundAge < 18) {
-        // Lurker holds opposite/mid flank before rotating
-        return roundAge < 9 ? midPos : altSite.center;
+        return roundAge < 9 ? midPos : this._snapToNav(altSite.center);
       }
+      if (this.hasC4) return mainSite.center;
       const spreadAng = ((this.index % 5) - 2) * 0.55;
-      return new T.Vector3(
-        mainSite.center.x + Math.cos(spreadAng) * 3.2,
+      return this._snapToNav(new T.Vector3(
+        mainSite.center.x + Math.cos(spreadAng) * 3.0,
         mainSite.center.y,
-        mainSite.center.z + Math.sin(spreadAng) * 3.2,
-      );
+        mainSite.center.z + Math.sin(spreadAng) * 3.0,
+      ));
     }
 
     // CT side
@@ -263,7 +313,7 @@ export class Bot {
     // Rotate toward spotted enemy / teammate contact if we are mid/rotator or after 10s
     const contact = g.aiAdaptive?.lastContact;
     if (contact && g.time - contact.at < 8 && (slot === 2 || roundAge > 12)) {
-      return contact.pos;
+      return this._snapToNav(contact.pos);
     }
 
     let assign = this.siteAssign % sites.length;
@@ -280,11 +330,11 @@ export class Bot {
     }
     const anchorSite = sites[assign % sites.length] || siteA;
     const ang = (this.index * 1.9) % (Math.PI * 2);
-    return new T.Vector3(
-      anchorSite.center.x + Math.cos(ang) * 4.5,
+    return this._snapToNav(new T.Vector3(
+      anchorSite.center.x + Math.cos(ang) * 4.2,
       anchorSite.center.y,
-      anchorSite.center.z + Math.sin(ang) * 4.5,
-    );
+      anchorSite.center.z + Math.sin(ang) * 4.2,
+    ));
   }
 
   _tryTacticalUtility(goal) {
@@ -396,7 +446,9 @@ export class Bot {
     }
 
     let goal = null;
-    if (g.match?.defusal) {
+    if (this._recoverGoal && g.time < this._recoverUntil) {
+      goal = this._recoverGoal;
+    } else if (g.match?.defusal) {
       goal = this._pickDefusalGoal();
       if (!goal && this.state === "SEARCH") goal = this.lastSeen;
     } else if (best && this.state === "TAKE_COVER") {
@@ -411,10 +463,18 @@ export class Bot {
 
     this._tryTacticalUtility(goal);
 
-    // Smart angle holding: CT anchors / T post-plant / T lurkers hold angle when near defensive spot
+    // Smart angle holding: only hold when on-site/post-plant WITH clear sightline and not recovering
     const c4Planted = g.utility?.c4Planted;
-    const shouldHold = !best && g.match?.defusal && goal && this.pos.distanceTo(goal) < 4.5 &&
-      ((this.team === "ct" && !c4Planted) || (this.team === "t" && c4Planted));
+    const hasSight = c4Planted
+      ? g.world.visible(this.eye, c4Planted.pos.clone().setY(c4Planted.pos.y + 0.8))
+      : true;
+    const shouldHold =
+      !best &&
+      !(this._recoverGoal && g.time < this._recoverUntil) &&
+      g.match?.defusal &&
+      goal &&
+      this.pos.distanceTo(goal) < 2.8 &&
+      ((this.team === "ct" && !c4Planted) || (this.team === "t" && c4Planted && hasSight && (g.time % 6.0) < 3.6));
     this.holdingAngle = shouldHold;
 
     if (!shouldHold && (g.time > this.routeTime || (!this.node && this.path.length))) {
@@ -423,7 +483,10 @@ export class Bot {
 
     if (this.stuck > 0.65) {
       g.world?.toggleNearestDoor?.(this.pos);
-      this.routeTime = 0;
+      this._recoverGoal = this._pickRecoverGoal();
+      this._recoverUntil = g.time + 2.2;
+      if (this._recoverGoal) this.chooseRoute(this._recoverGoal);
+      else this.routeTime = 0;
       if (this.grounded) this.vel.y = 6.2;
       this.strafe *= -1;
       this.stuck = 0;
@@ -570,6 +633,35 @@ export class Bot {
       }
     }
 
+    // Local wall-avoidance whiskers so bots steer smoothly around corners/crates instead of pushing into walls
+    if (this.dir.lengthSq() > 0.05 && !this.holdingAngle && g.world?.cast) {
+      this._steerOrigin.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
+      const fwdHit = g.world.cast(this._steerOrigin, this.dir, 1.15);
+      if (fwdHit && fwdHit.distance < 1.15) {
+        const ang = 0.66;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const lx = this.dir.x * c - this.dir.z * s;
+        const lz = this.dir.x * s + this.dir.z * c;
+        const rx = this.dir.x * c + this.dir.z * s;
+        const rz = -this.dir.x * s + this.dir.z * c;
+        this._steerDir.set(lx, 0, lz);
+        const lHit = g.world.cast(this._steerOrigin, this._steerDir, 1.4);
+        this._steerDir.set(rx, 0, rz);
+        const rHit = g.world.cast(this._steerOrigin, this._steerDir, 1.4);
+        const lDist = lHit ? lHit.distance : 1.5;
+        const rDist = rHit ? rHit.distance : 1.5;
+        if (lDist > rDist + 0.1) {
+          this.dir.set(lx, 0, lz);
+        } else if (rDist > lDist + 0.1) {
+          this.dir.set(rx, 0, rz);
+        } else {
+          // Slide tangentially along wall
+          const sideSign = this.strafe >= 0 ? 1 : -1;
+          this.dir.set(-this.dir.z * sideSign, 0, this.dir.x * sideSign);
+        }
+      }
+    }
+
     const mob = WEAPONS[this.weapon]?.mobility || 0.9;
     const speed = 5.4 * mob * d.movement * (this.windup > 0 ? 0.5 : 1);
     this.vel.x += (this.dir.x * speed - this.vel.x) * Math.min(1, dt * 6);
@@ -578,6 +670,18 @@ export class Bot {
     this.previous.copy(this.pos);
     g.world.physics.move(this, dt);
 
+    // 1.1-second progress check catches bots sliding/wedged against corners
+    this._progTimer += dt;
+    if (this._progTimer >= 1.1) {
+      if (!this.holdingAngle && !this.target && this.dir.lengthSq() > 0.1) {
+        if (this.pos.distanceTo(this._progPos) < 0.85) {
+          this.stuck = Math.max(this.stuck, 0.8);
+          this.thinkSoon = true;
+        }
+      }
+      this._progPos.copy(this.pos);
+      this._progTimer = 0;
+    }
     if (this.pos.distanceToSquared(this.previous) < 0.00005 && this.dir.lengthSq() > 0.1) {
       this.stuck += dt;
     } else {
@@ -799,20 +903,20 @@ export class Bot {
         this.throwAnimLeft = Math.max(0, this.throwAnimLeft - dt);
         const tp = 1 - this.throwAnimLeft / 0.48;
         const swing = tp < 0.35 ? -0.9 * (tp / 0.35) : -0.9 + 1.65 * ((tp - 0.35) / 0.65);
-        this.op.setGlbBoneDelta("armUR", -0.95 + swing, -0.25, 0.35);
+        this.op.setGlbBoneDelta("armUR", -0.95 + swing, -0.25, -0.28);
         this.op.setGlbBoneDelta("armLR", -0.55 + swing * 0.4, 0.45, 0.05);
-        this.op.setGlbBoneDelta("armUL", -0.85, 0.35, -0.32);
+        this.op.setGlbBoneDelta("armUL", -0.85, 0.35, 0.26);
         this.op.setGlbBoneDelta("armLL", -0.50, -0.40, -0.05);
       } else if (this.reloadLeft > 0) {
         const rp = Math.sin(g.time * 9) * 0.16;
-        this.op.setGlbBoneDelta("armUR", -0.82, -0.28, 0.35);
+        this.op.setGlbBoneDelta("armUR", -0.82, -0.28, -0.28);
         this.op.setGlbBoneDelta("armLR", -0.68, 0.55, 0.08);
-        this.op.setGlbBoneDelta("armUL", -0.75 + rp, 0.38, -0.32);
+        this.op.setGlbBoneDelta("armUL", -0.75 + rp, 0.38, 0.26);
         this.op.setGlbBoneDelta("armLL", -0.70 + rp, -0.42, 0.0);
       } else {
-        this.op.setGlbBoneDelta("armUR", -0.95 - kick * 0.8 - ab * 0.14, -0.32, 0.35);
+        this.op.setGlbBoneDelta("armUR", -0.95 - kick * 0.8 - ab * 0.14, -0.32, -0.28);
         this.op.setGlbBoneDelta("armLR", -0.48 - kick * 0.4, 0.55, 0.05);
-        this.op.setGlbBoneDelta("armUL", -0.90 - kick * 0.7 - ab * 0.14, 0.42, -0.32);
+        this.op.setGlbBoneDelta("armUL", -0.90 - kick * 0.7 - ab * 0.14, 0.42, 0.26);
         this.op.setGlbBoneDelta("armLL", -0.55 - kick * 0.3, -0.45, -0.05);
       }
     }

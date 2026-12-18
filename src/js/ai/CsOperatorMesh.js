@@ -479,9 +479,9 @@ export function buildCsOperator({
     }
     glbHolder.add(inst.clone);
     // Natural tactical rifle-ready pose in character space (right hand on grip, left hand on handguard)
-    setGlbBoneDelta("armUR", -0.95, -0.32, 0.35);
+    setGlbBoneDelta("armUR", -0.95, -0.32, -0.28);
     setGlbBoneDelta("armLR", -0.48, 0.55, 0.05);
-    setGlbBoneDelta("armUL", -0.90, 0.42, -0.32);
+    setGlbBoneDelta("armUL", -0.90, 0.42, 0.26);
     setGlbBoneDelta("armLL", -0.55, -0.45, -0.05);
     setGlbGrip(0.55);
     if (onGlbAttached) onGlbAttached();

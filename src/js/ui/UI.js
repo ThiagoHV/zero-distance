@@ -37,6 +37,53 @@ const key = (k) =>
     .replace("Mouse0", "M1")
     .replace("Mouse2", "M2")
     .replace("Space", "ESPAÇO");
+
+const CS2_PLAYER_COLORS = ["#f0c419", "#b06ce6", "#46c96c", "#4ba3ff", "#f28c28"];
+const CS2_AVATAR_ICONS = [
+  `<svg viewBox="0 0 24 24"><polygon points="12,3 21,19 3,19" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3" fill="currentColor"/></svg>`,
+  `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8"/></svg>`,
+  `<svg viewBox="0 0 24 24"><path d="M4 9c3-3 7-3 8 0c1-3 5-3 8 0c-2 6-8 10-8 10S6 15 4 9z" fill="none" stroke="currentColor" stroke-width="2"/></svg>`,
+  `<svg viewBox="0 0 24 24"><path d="M4 7l5 10l3-6l3 6l5-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
+  `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="2.6" fill="currentColor"/><circle cx="8" cy="15" r="2.6" fill="currentColor"/><circle cx="16" cy="15" r="2.6" fill="currentColor"/></svg>`,
+];
+
+const CS2_HUD_SVG = {
+  shield: (helmet) =>
+    `<svg viewBox="0 0 24 28" class="cs2-shield-svg">${
+      helmet
+        ? `<path d="M6 7a6 6 0 0 1 12 0v2H6V7z" fill="currentColor" opacity="0.92"/><rect x="8" y="8" width="8" height="2" rx="1" fill="#0b1118"/>`
+        : ""
+    }<path d="M12 10l8 3v6c0 5-3.4 7.8-8 9-4.6-1.2-8-4-8-9v-6l8-3z" fill="none" stroke="currentColor" stroke-width="2.1"/></svg>`,
+  ctEmblem: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.7" opacity="0.75"/><path d="M7 11c3 1 5 4 5 5-2 1-4 3-5 6M25 11c-3 1-5 4-5 5 2 1 4 3 5 6M16 6v20M11 16h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>`,
+  tEmblem: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.7" opacity="0.75"/><polygon points="16,7 18.6,13.2 25,13.6 20,17.8 21.6,24 16,20.5 10.4,24 12,17.8 7,13.6 13.4,13.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
+  bullets: `<svg viewBox="0 0 22 24" class="cs2-bullets-svg"><path d="M4 5h8l3 2-3 2H4V5zm0 6h8l3 2-3 2H4v-4zm0 6h8l3 2-3 2H4v-4z" fill="currentColor"/></svg>`,
+  pliers: `<svg viewBox="0 0 24 24" class="cs2-kit-svg"><path d="M7 3l4 6-2 2-4-6 2-2zm10 0l-4 6 2 2 4-6-2-2zM11 9l2 2-5 10-2-1 5-11zm2 0l-2 2 5 10 2-1-5-11z" fill="currentColor"/></svg>`,
+  skull: `<svg viewBox="0 0 20 20"><circle cx="10" cy="8.5" r="5.5" fill="currentColor"/><rect x="7" y="12.5" width="6" height="4" rx="1" fill="currentColor"/><circle cx="8" cy="8.5" r="1.3" fill="#0d141c"/><circle cx="12" cy="8.5" r="1.3" fill="#0d141c"/></svg>`,
+  rifle: `<svg viewBox="0 0 96 28"><path d="M4 15l12-3h18l3-3h16l3 3h26v3H58l-3 4h-6l1 6h-5l-2-6H33l-5 6h-5l3-7H13l-9 3v-6z" fill="currentColor"/></svg>`,
+  sniper: `<svg viewBox="0 0 96 28"><path d="M2 16l13-3h16l2-4h16l1-3h14v3h-4l1 3h33v2.5H59l-2 3.5h-8l1 6h-5l-2-6H31l-4 6h-5l3-7H12L2 19v-3z" fill="currentColor"/></svg>`,
+  smg: `<svg viewBox="0 0 80 28"><path d="M12 13h44v3h14v2H56l-2 3H44l1 5h-5l-1-5H29l-3 5h-5l3-7H12v-6zm16-3h18v3H28v-3z" fill="currentColor"/></svg>`,
+  pistol: `<svg viewBox="0 0 56 28"><path d="M12 7h30v5H27l-2 3h-4l-3 10H11l3-12-2-1V7z" fill="currentColor"/></svg>`,
+  knife: `<svg viewBox="0 0 72 24"><path d="M8 14l16-3c10-2 22-4 38-3-6 5-18 8-34 8H18l-8 3-2-5z" fill="currentColor"/></svg>`,
+  grenade: `<svg viewBox="0 0 22 26"><rect x="8" y="3" width="6" height="3" rx="1" fill="currentColor"/><path d="M7 7h8l2 4v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-9l2-4z" fill="currentColor"/></svg>`,
+  smoke: `<svg viewBox="0 0 20 26"><rect x="7" y="2" width="6" height="3" rx="1" fill="currentColor"/><rect x="5" y="6" width="10" height="17" rx="2" fill="currentColor"/></svg>`,
+  flash: `<svg viewBox="0 0 20 26"><rect x="7" y="2" width="6" height="3" rx="1" fill="currentColor"/><rect x="5.5" y="6" width="9" height="17" rx="2.5" fill="currentColor"/><rect x="5.5" y="12" width="9" height="3" fill="#0d141c" opacity="0.45"/></svg>`,
+  molotov: `<svg viewBox="0 0 22 28"><path d="M9 2c2 2 3 4 1 6h2c2-2 1-5-1-6z" fill="#ffaa44"/><path d="M9 8h4l1 5 2 3v9H6v-9l2-3 1-5z" fill="currentColor"/></svg>`,
+  c4: `<svg viewBox="0 0 28 24"><rect x="3" y="4" width="22" height="16" rx="2" fill="currentColor"/><rect x="6" y="7" width="10" height="5" fill="#0d141c"/><circle cx="20" cy="10" r="1.8" fill="#ff4747"/></svg>`,
+};
+
+function cs2WeaponIcon(id, cat) {
+  if (cat === "sniper") return CS2_HUD_SVG.sniper;
+  if (cat === "smg") return CS2_HUD_SVG.smg;
+  if (cat === "pistol") return CS2_HUD_SVG.pistol;
+  return CS2_HUD_SVG.rifle;
+}
+
+function cs2GrenadeIcon(id) {
+  if (id === "smokegrenade") return CS2_HUD_SVG.smoke;
+  if (id === "flashbang") return CS2_HUD_SVG.flash;
+  if (id === "molotov" || id === "incendiary") return CS2_HUD_SVG.molotov;
+  return CS2_HUD_SVG.grenade;
+}
 export class UI {
   constructor(g) {
     this.g = g;
@@ -1560,7 +1607,7 @@ export class UI {
       m = g.match;
     this.h.hidden = false;
     if (!this.hudReady) {
-      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div class="cs2-team ct"><b id="cs2-ct-alive">5</b><span id="cs2-ct-score">0</span></div><div class="cs2-clock-box"><small id="cs2-round-label">R1</small><strong id="cs2-timer">01:55</strong><span id="cs2-bomb-badge"></span></div><div class="cs2-team t"><span id="cs2-t-score">0</span><b id="cs2-t-alive">5</b></div></div><div id="cs2-round-notice"></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div class="hud-bottom"><div class="health"><small id="buy-hint-mini"></small><div class="hp-armor-row"><strong id="health"></strong><span id="armor-box"></span><span id="cash-box"></span></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div id="slot-strip"></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
+      this.h.innerHTML = `<div id="flash-overlay"></div><div id="radar-wrap"><canvas id="radar-canvas" width="180" height="180"></canvas><span id="radar-place"></span></div><div id="cs2-topbar"><div id="cs2-avatars-ct" class="cs2-avatar-row ct"></div><div class="cs2-center-block"><strong id="cs2-timer">01:55</strong><div class="cs2-score-row"><span id="cs2-ct-score" class="ct">0</span><span id="cs2-t-score" class="t">0</span></div><small id="cs2-alive-vs">5 vs 5</small><span id="cs2-bomb-badge"></span></div><div id="cs2-avatars-t" class="cs2-avatar-row t"></div></div><div id="cs2-round-notice"></div><div class="hud-top"><div><small><span id="hud-map"></span> / <span id="hud-mode"></span></small><b id="hud-score"></b></div><div class="timer" id="hud-time"></div><div id="perf"></div></div><div id="feed"></div><div id="scope"><div class="scope-h"></div><div class="scope-v"></div><div class="scope-dot"></div><div class="scope-ticks"></div><span id="scope-readout"></span><span class="scope-brand">ZD / OPTICS</span></div><div id="crosshair"></div><div id="hitmarker">×</div><div id="grapple-indicator">◇</div><div id="damage-overlay"></div><div id="damage-direction"><i></i></div><div id="speed-lines"></div><div id="spawn-wash"></div><div id="damage-number"></div><div id="combat-status"></div><div id="muzzle"></div><div id="medal"></div><div id="hud-objective"></div><div id="action-prompt"></div><div id="plant-bar-wrap"><b id="plant-label"></b><div><i id="plant-bar"></i></div></div><div id="phase-banner"></div><div id="flow-combo"></div><div id="rival-status"></div><div id="cs2-cash-corner"><small id="buy-hint-mini"></small><strong id="cs2-cash">$800</strong></div><div id="cs2-bottom-center"><div class="cs2-bc-left"><span id="cs2-armor-wrap"><i id="cs2-armor-icon"></i><b id="cs2-armor-val">0</b></span><div class="cs2-hp-block"><strong id="cs2-hp-val">100</strong><div class="cs2-hp-track"><i id="cs2-hp-bar"></i></div></div></div><div class="cs2-bc-mid"><span id="cs2-team-emblem"></span><div id="cs2-round-kills"></div></div><div class="cs2-bc-right"><div class="cs2-ammo-block"><strong id="cs2-ammo-val">30</strong><span id="cs2-reserve-val">90</span><i id="cs2-bullet-icon"></i></div><span id="cs2-kit-icon"></span><small id="cs2-reload-msg"></small></div></div><div id="cs2-loadout-stack"></div><div class="hud-bottom"><div class="health"><div class="hp-armor-row"><strong id="health"></strong></div><div class="hp-track"><i id="hp-bar"></i></div></div><div class="abilities" id="abilities-box"><div><kbd id="q-key"></kbd><span>GRAPPLE</span><b id="grapple-cd"></b></div><div><kbd id="e-key"></kbd><span>DASH</span><b id="dash-cd"></b></div><span id="movement-status"></span></div><div class="ammo"><small id="gun-name"></small><strong id="ammo"></strong><span id="reserve"></span><p id="reload"></p></div></div><div id="death-screen"><div class="death-frame"><span class="death-eyebrow">ELIMINADO / <span id="death-map"></span></span><div class="death-title">ABATIDO<span>.</span></div><div class="death-rule"></div><div class="death-attacker"><span class="death-emblem">◇</span><div><small>POR</small><h2 id="death-name"></h2><span id="death-weapon"></span></div></div><div class="death-details"><div><small>DISTÂNCIA</small><b id="death-distance"></b></div><div><small>IMPACTO</small><b id="death-zone"></b></div></div><p id="death-tip"></p><div class="respawn-label"><span id="death-state"></span><b id="respawn-count"></b></div><div class="respawn-track"><i id="respawn-progress"></i></div><small class="death-footer">AGUARDE O PRÓXIMO ROUND OU ASSISTA SUA EQUIPE.</small></div></div><div id="scoreboard"></div><div id="tutorial"></div><div id="debug-info"></div>`;
       this.hudReady = true;
       this.nodes = {};
       this.h.querySelectorAll("[id]").forEach((n) => (this.nodes[n.id] = n));
@@ -1572,8 +1619,12 @@ export class UI {
     const isDef = !!m.defusal;
 
     n["flash-overlay"].style.opacity = s.reduceFlashes ? Math.min(0.2, g.flashBlind || 0) : Math.min(1, g.flashBlind || 0);
+    this.h.classList.toggle("defusal-hud", isDef);
     n["radar-wrap"].style.display = isDef && !isCourse(m) ? "flex" : "none";
     n["cs2-topbar"].style.display = isDef ? "flex" : "none";
+    n["cs2-cash-corner"].style.display = isDef ? "flex" : "none";
+    n["cs2-bottom-center"].style.display = isDef ? "grid" : "none";
+    n["cs2-loadout-stack"].style.display = isDef ? "flex" : "none";
     document.querySelector(".hud-top").style.display = isDef ? "none" : "flex";
     n["abilities-box"].style.display = isDef || isCourse(m) ? "none" : "flex";
 
@@ -1581,13 +1632,29 @@ export class UI {
       this._drawRadar(g.world, p, g);
       const place = g.world.getPlaceName?.(p.pos) || g.world.meta.name;
       text("radar-place", place);
-      const aliveCT = g.actors.filter((a) => a.alive && a.team === "ct").length;
-      const aliveT = g.actors.filter((a) => a.alive && a.team === "t").length;
-      text("cs2-ct-alive", aliveCT);
-      text("cs2-t-alive", aliveT);
+
+      const ctActors = g.actors.filter((a) => a.team === "ct").slice(0, 5);
+      const tActors = g.actors.filter((a) => a.team === "t").slice(0, 5);
+      const aliveCT = ctActors.filter((a) => a.alive).length;
+      const aliveT = tActors.filter((a) => a.alive).length;
+
+      const renderAvatars = (list, reverse = false) => {
+        const items = list.map((a, idx) => {
+          const col = CS2_PLAYER_COLORS[idx % CS2_PLAYER_COLORS.length];
+          const icon = CS2_AVATAR_ICONS[idx % CS2_AVATAR_ICONS.length];
+          const hpPct = a.alive ? Math.max(0, Math.min(100, Math.round(a.hp || 0))) : 0;
+          return `<div class="cs2-av ${a.alive ? "alive" : "dead"}${a.isPlayer ? " me" : ""}" style="border-color:${col};color:${col}">${a.alive ? icon : CS2_HUD_SVG.skull}${a.alive ? `<i class="cs2-av-hp" style="width:${hpPct}%"></i>` : ""}</div>`;
+        });
+        return (reverse ? items.reverse() : items).join("");
+      };
+      const ctHtml = renderAvatars(ctActors, true);
+      const tHtml = renderAvatars(tActors, false);
+      if (n["cs2-avatars-ct"].innerHTML !== ctHtml) n["cs2-avatars-ct"].innerHTML = ctHtml;
+      if (n["cs2-avatars-t"].innerHTML !== tHtml) n["cs2-avatars-t"].innerHTML = tHtml;
+
       text("cs2-ct-score", m.teamScore?.ct ?? 0);
       text("cs2-t-score", m.teamScore?.t ?? 0);
-      text("cs2-round-label", m.phase === "freeze" ? `COMPRA R${m.round}` : `ROUND ${m.round}`);
+      text("cs2-alive-vs", `${aliveCT} vs ${aliveT}`);
       const tSec = m.phase === "freeze" ? m.phaseLeft : m.bombPlanted ? (g.utility?.c4Planted?.timer ?? 0) : m.roundTimeLeft;
       const mm = Math.floor(Math.max(0, tSec) / 60);
       const ss = Math.floor(Math.max(0, tSec) % 60).toString().padStart(2, "0");
@@ -1684,8 +1751,6 @@ export class UI {
 
     text("health", Math.ceil(p.hp));
     n["hp-bar"].style.width = p.hp + "%";
-    text("armor-box", isDef ? `🛡 ${Math.round(p.armor || 0)}${p.helmet ? "+CAP" : ""}${p.hasDefuseKit ? " · KIT" : ""}` : "");
-    text("cash-box", isDef ? `$${num(p.money || 0)}` : "");
 
     const sl = g.weapon.activeSlot;
     text("ammo", sl >= 3 ? (sl === 5 ? "C4" : sl === 4 ? String(g.weapon.getActiveGrenade()?.count || 1) : "∞") : g.weapon.ammo.toString().padStart(2, "0"));
@@ -1700,21 +1765,78 @@ export class UI {
     text("gun-name", heldLabel);
     text("reload", g.weapon.reloadLeft ? "RECARREGANDO " + g.weapon.reloadLeft.toFixed(1) + "s" : "");
 
-    // Slot strip 1..5
-    if (isDef || !isCourse(m)) {
+    if (isDef) {
+      text("cs2-cash", `$${Math.round(p.money || 0)}`);
+      const armorVal = Math.round(p.armor || 0);
+      const armorKey = `${armorVal}_${p.helmet ? 1 : 0}`;
+      if (n["cs2-armor-icon"].dataset.k !== armorKey) {
+        n["cs2-armor-icon"].dataset.k = armorKey;
+        n["cs2-armor-icon"].innerHTML = CS2_HUD_SVG.shield(!!p.helmet);
+      }
+      n["cs2-armor-wrap"].classList.toggle("zero", armorVal <= 0);
+      text("cs2-armor-val", armorVal);
+
+      const hpVal = Math.max(0, Math.ceil(p.hp));
+      text("cs2-hp-val", hpVal);
+      n["cs2-hp-val"].classList.toggle("low", hpVal <= 25);
+      n["cs2-hp-bar"].style.width = `${Math.min(100, hpVal)}%`;
+      n["cs2-hp-bar"].classList.toggle("low", hpVal <= 25);
+
+      const teamKey = p.team === "ct" ? "ct" : "t";
+      if (n["cs2-team-emblem"].dataset.t !== teamKey) {
+        n["cs2-team-emblem"].dataset.t = teamKey;
+        n["cs2-team-emblem"].className = teamKey;
+        n["cs2-team-emblem"].innerHTML = teamKey === "ct" ? CS2_HUD_SVG.ctEmblem : CS2_HUD_SVG.tEmblem;
+      }
+
+      const rk = Math.min(5, p.roundKills || 0);
+      const rhs = Math.min(rk, p.roundHeadshots || 0);
+      const tk = p.kills || 0;
+      const killsKey = `${rk}_${rhs}_${tk}`;
+      if (n["cs2-round-kills"].dataset.k !== killsKey) {
+        n["cs2-round-kills"].dataset.k = killsKey;
+        const cards = [];
+        for (let i = 0; i < rk; i++) {
+          cards.push(`<span class="cs2-kcard${i < rhs ? " hs" : ""}">${CS2_HUD_SVG.skull}</span>`);
+        }
+        n["cs2-round-kills"].innerHTML = `${cards.join("")}<span class="cs2-total-k" title="Abates na partida">${tk} ABATES</span>`;
+      }
+
+      const showMag = sl <= 2;
+      text("cs2-ammo-val", showMag ? String(g.weapon.ammo) : sl === 5 ? "C4" : sl === 4 ? String(g.weapon.getActiveGrenade()?.count || 1) : "");
+      text("cs2-reserve-val", showMag ? String(g.weapon.reserve) : "");
+      n["cs2-reserve-val"].style.display = showMag ? "inline" : "none";
+      n["cs2-bullet-icon"].style.display = showMag ? "inline-flex" : "none";
+      if (!n["cs2-bullet-icon"].innerHTML) n["cs2-bullet-icon"].innerHTML = CS2_HUD_SVG.bullets;
+
+      const hasKit = p.team === "ct" && !!p.hasDefuseKit;
+      n["cs2-kit-icon"].style.display = hasKit ? "inline-flex" : "none";
+      if (hasKit && !n["cs2-kit-icon"].innerHTML) n["cs2-kit-icon"].innerHTML = CS2_HUD_SVG.pliers;
+      text("cs2-reload-msg", g.weapon.reloadLeft ? `RECARREGANDO ${g.weapon.reloadLeft.toFixed(1)}s` : "");
+
       const s1 = g.weapon.slots?.[1]?.id;
       const s2 = g.weapon.slots?.[2]?.id;
       const grList = g.weapon.grenades || [];
-      const pills = [
-        s1 ? `<span class="${sl === 1 ? "on" : ""}"><b>1</b>${WEAPONS[s1].name}</span>` : "",
-        s2 ? `<span class="${sl === 2 ? "on" : ""}"><b>2</b>${WEAPONS[s2].name}</span>` : "",
-        `<span class="${sl === 3 ? "on" : ""}"><b>3</b>FACA</span>`,
-        grList.length ? `<span class="${sl === 4 ? "on" : ""}"><b>4</b>${grList.map((gr) => `${SC_UTILITY_CATALOG[gr.id]?.shortModel}${gr.count > 1 ? "×" + gr.count : ""}`).join("·")}</span>` : "",
-        p.hasC4 ? `<span class="c4 ${sl === 5 ? "on" : ""}"><b>5</b>C4</span>` : "",
-      ].filter(Boolean).join("");
-      if (n["slot-strip"].innerHTML !== pills) n["slot-strip"].innerHTML = pills;
-    } else {
-      n["slot-strip"].innerHTML = "";
+      const stackRows = [
+        s1
+          ? `<div class="cs2-lrow${sl === 1 ? " active" : ""}"><b>1</b><div class="cs2-lbody">${cs2WeaponIcon(s1, WEAPONS[s1]?.category)}${sl === 1 ? `<span>${esc(WEAPONS[s1]?.name || s1)}</span>` : ""}</div></div>`
+          : "",
+        s2
+          ? `<div class="cs2-lrow${sl === 2 ? " active" : ""}"><b>2</b><div class="cs2-lbody">${cs2WeaponIcon(s2, "pistol")}${sl === 2 ? `<span>${esc(WEAPONS[s2]?.name || s2)}</span>` : ""}</div></div>`
+          : "",
+        `<div class="cs2-lrow${sl === 3 ? " active" : ""}"><b>3</b><div class="cs2-lbody">${CS2_HUD_SVG.knife}${sl === 3 ? `<span>${esc(heldLabel)}</span>` : ""}</div></div>`,
+        grList.length
+          ? `<div class="cs2-lrow util${sl === 4 ? " active" : ""}"><b>4</b><div class="cs2-lbody"><div class="cs2-gicons">${grList
+              .map((gr) => Array.from({ length: gr.count || 1 }, () => cs2GrenadeIcon(gr.id)).join(""))
+              .join("")}</div>${sl === 4 ? `<span>${esc(heldLabel)}</span>` : ""}</div></div>`
+          : "",
+        p.hasC4
+          ? `<div class="cs2-lrow c4${sl === 5 ? " active" : ""}"><b>5</b><div class="cs2-lbody">${CS2_HUD_SVG.c4}${sl === 5 ? `<span>C4</span>` : ""}</div></div>`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("");
+      if (n["cs2-loadout-stack"].innerHTML !== stackRows) n["cs2-loadout-stack"].innerHTML = stackRows;
     }
 
     text("hud-map", g.world.meta.name);

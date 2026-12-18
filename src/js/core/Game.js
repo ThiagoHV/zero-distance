@@ -627,7 +627,11 @@ void main(){
     target.hp = 0;
     target.alive = false;
     target.deaths++;
-    if (killer && killer !== target && !this.isAlly(killer, target)) killer.kills++;
+    if (killer && killer !== target && !this.isAlly(killer, target)) {
+      killer.kills++;
+      killer.roundKills = (killer.roundKills || 0) + 1;
+      if (zone === "head") killer.roundHeadshots = (killer.roundHeadshots || 0) + 1;
+    }
 
     if (target.hasC4) {
       target.hasC4 = false;

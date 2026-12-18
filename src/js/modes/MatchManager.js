@@ -382,6 +382,11 @@ export class MatchManager {
       g.weapon?.reset(false);
     }
 
+    for (const a of g.actors) {
+      a.roundKills = 0;
+      a.roundHeadshots = 0;
+    }
+
     this.phase = "freeze";
     this.phaseLeft = rules.freezeTime || 5;
     this.buyLeft = rules.buyTime || 20;

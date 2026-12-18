@@ -20,7 +20,7 @@ export class AgentShowcase {
     this.disposed = false;
     this.dragging = false;
     this.lastX = 0;
-    this.rotY = 0.28;
+    this.rotY = -0.24;
     this.velY = 0;
     this.clock = 0;
     this.heldAsset = null;
@@ -28,8 +28,8 @@ export class AgentShowcase {
 
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(31, 1, 0.05, 30);
-    this.camera.position.set(0, 0.99, 3.22);
-    this.camera.lookAt(0, 0.94, 0);
+    this.camera.position.set(0, 0.96, 3.45);
+    this.camera.lookAt(0, 0.90, 0);
 
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
@@ -156,21 +156,23 @@ export class AgentShowcase {
       this.weaponSocket.position.set(0.15, 0.16, 0.28);
       this.weaponSocket.rotation.set(-0.16, 0.20, 0.04);
     } else {
-      // Classic CS2 Main Menu 2-handed diagonal rifle grip (right hand holds pistol grip, left reaches forward onto handguard)
-      this.armL.rotation.set(-0.62, 0.30, 0.24);
-      this.elbowL.rotation.set(-0.84, 0.20, 0);
-      this.armR.rotation.set(-0.36, -0.24, -0.18);
-      this.elbowR.rotation.set(-1.14, -0.22, 0);
-      this.weaponSocket.position.set(0.03, 0.19, 0.22);
-      this.weaponSocket.rotation.set(0.06, 0.22, -0.22);
+      // CS2 Main Menu low-ready diagonal rifle grip (stock on viewer's left, barrel pointing down-right)
+      this.armL.rotation.set(-0.30, 0.15, 0.20);
+      this.elbowL.rotation.set(-0.55, 0.20, 0);
+      this.armR.rotation.set(-0.10, -0.20, -0.22);
+      this.elbowR.rotation.set(-1.05, -0.20, 0);
+      this.weaponSocket.position.set(-0.01, 0.11, 0.20);
+      this.weaponSocket.rotation.set(0.08, -0.20, -0.32);
     }
+    this._baseWeaponY = this.weaponSocket.position.y;
     if (this.op?.hasGlb) {
       // CS2 Panorama grounded stance + weapon-matched hands
-      this.op.setGlbBoneDelta("legUL", -0.10, 0.12, 0.04);
-      this.op.setGlbBoneDelta("legUR", 0.12, -0.14, -0.04);
-      this.op.setGlbBoneDelta("legLL", 0.12, 0, 0);
+      this.op.setGlbBoneDelta("legUL", -0.06, 0.14, 0.05);
+      this.op.setGlbBoneDelta("legUR", 0.08, -0.10, -0.04);
+      this.op.setGlbBoneDelta("legLL", 0.08, 0, 0);
       this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
-      this.op.setGlbBoneDelta("spine1", 0.02, -0.10, 0);
+      this.op.setGlbBoneDelta("spine1", 0.02, -0.06, 0);
+      this.op.setGlbBoneDelta("head", -0.02, 0.18, 0);
       if (this.pose === "knife") {
         this.op.setGlbBoneDelta("armUR", -0.30, -0.10, 0.55);
         this.op.setGlbBoneDelta("armLR", -0.95, 0.15, 0.10);
@@ -182,10 +184,10 @@ export class AgentShowcase {
         this.op.setGlbBoneDelta("armUL", -0.15, 0.10, -0.70);
         this.op.setGlbBoneDelta("armLL", -0.60, -0.20, 0);
       } else {
-        this.op.setGlbBoneDelta("armUR", -0.22, 0.05, 0.65);
-        this.op.setGlbBoneDelta("armLR", -1.05, 0.25, 0.10);
-        this.op.setGlbBoneDelta("armUL", -0.50, 0.15, -0.55);
-        this.op.setGlbBoneDelta("armLL", -0.88, -0.35, -0.05);
+        this.op.setGlbBoneDelta("armUR", -0.05, -0.15, 0.52);
+        this.op.setGlbBoneDelta("armLR", -0.98, 0.30, 0.10);
+        this.op.setGlbBoneDelta("armUL", -0.30, 0.10, -0.68);
+        this.op.setGlbBoneDelta("armLL", -0.50, -0.35, -0.05);
       }
     }
   }
@@ -253,7 +255,7 @@ export class AgentShowcase {
       const isSniper = wid === "awp" || wid === "ssg08" || wid === "g3sg1" || wid === "scar20";
       const targetLen = isPistol ? 0.34 : isSniper ? 1.04 : 0.80;
       const mount = new T.Group();
-      if (!isPistol) mount.rotation.y = Math.PI * 0.5;
+      if (!isPistol) mount.rotation.y = -Math.PI * 0.5;
       else mount.rotation.y = Math.PI;
       this.weaponSocket.add(mount);
       mount.add(asset.root);
@@ -291,11 +293,20 @@ export class AgentShowcase {
       this.rotY += this.velY;
       this.velY *= Math.exp(-dt * 6);
     }
-    this.root.rotation.y = this.rotY + Math.sin(this.clock * 0.6) * 0.04;
+    this.root.rotation.y = this.rotY + Math.sin(this.clock * 0.55) * 0.035;
 
     if (this.torso) {
-      this.torso.position.y = 0.04 + Math.sin(this.clock * 2.1) * 0.006;
-      this.head.rotation.y = -this.root.rotation.y * 0.25 + Math.sin(this.clock * 0.9) * 0.05;
+      const breath = Math.sin(this.clock * 1.65);
+      const look = Math.sin(this.clock * 0.72);
+      this.torso.position.y = 0.04 + breath * 0.005;
+      this.head.rotation.y = -this.root.rotation.y * 0.25 + look * 0.05;
+      if (this.weaponSocket && typeof this._baseWeaponY === "number") {
+        this.weaponSocket.position.y = this._baseWeaponY + breath * 0.004;
+      }
+      if (this.op?.hasGlb) {
+        this.op.setGlbBoneDelta("spine1", 0.02 + breath * 0.018, -0.06, 0);
+        this.op.setGlbBoneDelta("head", -0.02 + Math.sin(this.clock * 1.1) * 0.022, 0.18 + look * 0.075, 0);
+      }
     }
 
     if (this.heldAsset?.ready) {

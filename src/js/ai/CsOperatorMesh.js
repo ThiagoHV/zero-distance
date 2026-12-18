@@ -417,7 +417,7 @@ export function buildCsOperator({
     const bone = glbData?.bones[key];
     const restLocal = glbData?.restQuats[key];
     if (!bone || !restLocal || !bone.parent) return;
-    body.updateMatrixWorld(true);
+    bone.parent.updateWorldMatrix(true, false);
     body.getWorldQuaternion(_tmpBodyQ);
     _tmpBodyInvQ.copy(_tmpBodyQ).invert();
     bone.parent.getWorldQuaternion(_tmpParentQ);
@@ -443,7 +443,7 @@ export function buildCsOperator({
   const _ikInvBodyQ = new T.Quaternion();
 
   const applyBodySpaceDeltaToBone = (bone, deltaBodyQ) => {
-    bone.parent.updateMatrixWorld(true);
+    bone.updateWorldMatrix(true, false);
     bone.parent.getWorldQuaternion(_tmpParentQ);
     body.getWorldQuaternion(_tmpBodyQ);
     _ikInvBodyQ.copy(_tmpBodyQ).invert();
@@ -468,7 +468,7 @@ export function buildCsOperator({
 
     upper.quaternion.copy(restU);
     lower.quaternion.copy(restL);
-    body.updateMatrixWorld(true);
+    hand.updateWorldMatrix(true, false);
 
     upper.getWorldPosition(_ikA);
     lower.getWorldPosition(_ikB);
@@ -499,7 +499,7 @@ export function buildCsOperator({
     _ikQ.setFromUnitVectors(_ikU1, _ikU2);
     applyBodySpaceDeltaToBone(upper, _ikQ);
 
-    body.updateMatrixWorld(true);
+    hand.updateWorldMatrix(true, false);
     lower.getWorldPosition(_ikB);
     hand.getWorldPosition(_ikC);
     body.worldToLocal(_ikB);

@@ -1648,7 +1648,10 @@ export class UI {
     n["abilities-box"].style.display = isDef || isCourse(m) ? "none" : "flex";
 
     if (isDef) {
-      this._drawRadar(g.world, p, g);
+      if (!this._lastRadarAt || g.time - this._lastRadarAt >= 0.033) {
+        this._lastRadarAt = g.time;
+        this._drawRadar(g.world, p, g);
+      }
       const place = g.world.getPlaceName?.(p.pos) || g.world.meta.name;
       text("radar-place", place);
 

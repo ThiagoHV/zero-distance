@@ -69,7 +69,13 @@ export class Bot {
     this._steerOrigin = new T.Vector3();
     this._lastGoal = new T.Vector3();
     this._pixelYaw = null;
-    this._holdUntil = 0;
+    this._ikTarget = new T.Vector3();
+    this._ikPole = new T.Vector3();
+    this._avoidTimer = 0;
+    this._avoidDir = new T.Vector3();
+    this._bhopCastTimer = 0;
+    this._clearAhead = false;
+    this._animSkip = false;
     this.knifeOut = false;
     this.bhopping = false;
     this._pistolAmmo = null;
@@ -782,33 +788,38 @@ export class Bot {
       }
     }
 
-    // Local wall-avoidance whiskers so bots steer smoothly around corners/crates instead of pushing into walls
+    // Local wall-avoidance whiskers (throttled to 10Hz to save BVH raycasts)
+    this._avoidTimer -= dt;
     if (this.dir.lengthSq() > 0.05 && !this.holdingAngle && g.world?.cast) {
-      this._steerOrigin.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
-      const fwdHit = g.world.cast(this._steerOrigin, this.dir, 1.15);
-      if (fwdHit && fwdHit.distance < 1.15) {
-        const ang = 0.66;
-        const c = Math.cos(ang), s = Math.sin(ang);
-        const lx = this.dir.x * c - this.dir.z * s;
-        const lz = this.dir.x * s + this.dir.z * c;
-        const rx = this.dir.x * c + this.dir.z * s;
-        const rz = -this.dir.x * s + this.dir.z * c;
-        this._steerDir.set(lx, 0, lz);
-        const lHit = g.world.cast(this._steerOrigin, this._steerDir, 1.4);
-        this._steerDir.set(rx, 0, rz);
-        const rHit = g.world.cast(this._steerOrigin, this._steerDir, 1.4);
-        const lDist = lHit ? lHit.distance : 1.5;
-        const rDist = rHit ? rHit.distance : 1.5;
-        if (lDist > rDist + 0.1) {
-          this.dir.set(lx, 0, lz);
-        } else if (rDist > lDist + 0.1) {
-          this.dir.set(rx, 0, rz);
-        } else {
-          // Slide tangentially along wall
-          const sideSign = this.strafe >= 0 ? 1 : -1;
-          this.dir.set(-this.dir.z * sideSign, 0, this.dir.x * sideSign);
+      if (this._avoidTimer <= 0) {
+        this._avoidTimer = 0.10;
+        this._avoidDir.set(0, 0, 0);
+        this._steerOrigin.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
+        const fwdHit = g.world.cast(this._steerOrigin, this.dir, 1.15);
+        if (fwdHit && fwdHit.distance < 1.15) {
+          const ang = 0.66;
+          const c = Math.cos(ang), s = Math.sin(ang);
+          const lx = this.dir.x * c - this.dir.z * s;
+          const lz = this.dir.x * s + this.dir.z * c;
+          const rx = this.dir.x * c + this.dir.z * s;
+          const rz = -this.dir.x * s + this.dir.z * c;
+          this._steerDir.set(lx, 0, lz);
+          const lHit = g.world.cast(this._steerOrigin, this._steerDir, 1.4);
+          this._steerDir.set(rx, 0, rz);
+          const rHit = g.world.cast(this._steerOrigin, this._steerDir, 1.4);
+          const lDist = lHit ? lHit.distance : 1.5;
+          const rDist = rHit ? rHit.distance : 1.5;
+          if (lDist > rDist + 0.1) {
+            this._avoidDir.set(lx, 0, lz);
+          } else if (rDist > lDist + 0.1) {
+            this._avoidDir.set(rx, 0, rz);
+          } else {
+            const sideSign = this.strafe >= 0 ? 1 : -1;
+            this._avoidDir.set(-this.dir.z * sideSign, 0, this.dir.x * sideSign);
+          }
         }
       }
+      if (this._avoidDir.lengthSq() > 0.05) this.dir.copy(this._avoidDir);
     }
 
     const mob = this.knifeOut ? 1.12 : (WEAPONS[this.weapon]?.mobility || 0.9);
@@ -824,13 +835,14 @@ export class Bot {
       ((c4Active && this.team === "ct" && distGoal > 16) ||
         distGoal > 24 ||
         (this.reloadLeft > 0 && this.hp < 55));
-    let clearAhead = false;
-    if (wantBhop && g.world?.cast) {
+    this._bhopCastTimer -= dt;
+    if (wantBhop && g.world?.cast && this._bhopCastTimer <= 0) {
+      this._bhopCastTimer = 0.12;
       this._steerOrigin.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
       const bHit = g.world.cast(this._steerOrigin, this.dir, 2.4);
-      clearAhead = !bHit || bHit.distance > 2.3;
+      this._clearAhead = !bHit || bHit.distance > 2.3;
     }
-    this.bhopping = wantBhop && clearAhead;
+    this.bhopping = wantBhop && this._clearAhead;
     if (this.bhopping && this.grounded && Math.hypot(this.vel.x, this.vel.z) > 3.2) {
       this.vel.y = 6.9;
     }
@@ -1069,7 +1081,13 @@ export class Bot {
     this.head.rotation.x = this.target
       ? Math.max(-0.5, Math.min(0.5, (this.pos.y - this.target.pos.y) / Math.max(4, this.pos.distanceTo(this.target.pos))))
       : 0;
-    if (this.op?.hasGlb) {
+    const distPlayerSq = this.pos.distanceToSquared(g.camera.position);
+    if (this.op?.hasGlb && distPlayerSq < 2200) {
+      this._animSkip = !this._animSkip;
+      if (distPlayerSq > 700 && this._animSkip) {
+        this.glint.visible = false;
+        return;
+      }
       const wantCrouch = !!(this.grounded && (this.state === "AIM" || this.holdingAngle) && (this.index % 2 === 0 || this.hp < 55));
       this.crouched = wantCrouch;
       this.crouchBlend = (this.crouchBlend || 0) + ((wantCrouch ? 1 : 0) - (this.crouchBlend || 0)) * Math.min(1, dt * 12);
@@ -1097,41 +1115,17 @@ export class Bot {
         this.throwAnimLeft = Math.max(0, this.throwAnimLeft - dt);
         const tp = 1 - this.throwAnimLeft / 0.48;
         const swing = tp < 0.35 ? -0.18 * (tp / 0.35) : -0.18 + 0.45 * ((tp - 0.35) / 0.65);
-        this.op.solveGlbArmIK(
-          "r",
-          new T.Vector3(-0.18, baseY + 0.28 - swing * 0.3, 0.18 + swing),
-          new T.Vector3(-0.32, baseY - 0.05, 0.04),
-        );
-        this.op.solveGlbArmIK(
-          "l",
-          new T.Vector3(0.03, baseY, 0.38),
-          new T.Vector3(0.28, baseY - 0.22, 0.08),
-        );
+        this.op.solveGlbArmIK("r", this._ikTarget.set(-0.18, baseY + 0.28 - swing * 0.3, 0.18 + swing), this._ikPole.set(-0.32, baseY - 0.05, 0.04));
+        this.op.solveGlbArmIK("l", this._ikTarget.set(0.03, baseY, 0.38), this._ikPole.set(0.28, baseY - 0.22, 0.08));
       } else if (this.reloadLeft > 0) {
         const rp = Math.sin(g.time * 9) * 0.05;
-        this.op.solveGlbArmIK(
-          "r",
-          new T.Vector3(-0.10, baseY - 0.02, 0.20),
-          new T.Vector3(-0.30, baseY - 0.24, 0.04),
-        );
-        this.op.solveGlbArmIK(
-          "l",
-          new T.Vector3(0.02, baseY - 0.14 + rp, 0.28),
-          new T.Vector3(0.26, baseY - 0.30, 0.06),
-        );
+        this.op.solveGlbArmIK("r", this._ikTarget.set(-0.10, baseY - 0.02, 0.20), this._ikPole.set(-0.30, baseY - 0.24, 0.04));
+        this.op.solveGlbArmIK("l", this._ikTarget.set(0.02, baseY - 0.14 + rp, 0.28), this._ikPole.set(0.26, baseY - 0.30, 0.06));
       } else {
-        this.op.solveGlbArmIK(
-          "r",
-          new T.Vector3(-0.10, baseY - 0.01, 0.20 - kick * 0.12),
-          new T.Vector3(-0.30, baseY - 0.24, 0.04),
-        );
-        this.op.solveGlbArmIK(
-          "l",
-          new T.Vector3(0.03, baseY + 0.01, 0.40 - kick * 0.12),
-          new T.Vector3(0.28, baseY - 0.22, 0.08),
-        );
+        this.op.solveGlbArmIK("r", this._ikTarget.set(-0.10, baseY - 0.01, 0.20 - kick * 0.12), this._ikPole.set(-0.30, baseY - 0.24, 0.04));
+        this.op.solveGlbArmIK("l", this._ikTarget.set(0.03, baseY + 0.01, 0.40 - kick * 0.12), this._ikPole.set(0.28, baseY - 0.22, 0.08));
       }
-    } else {
+    } else if (!this.op?.hasGlb) {
       this.rifle.position.set(0.05, 1.18, 0.26 - this.shotKick * 0.08);
       this.rifle.rotation.set(this.shotKick * 0.08 + (this.reloadLeft > 0 ? -0.45 : 0), 0, 0);
     }

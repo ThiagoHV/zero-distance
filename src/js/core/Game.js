@@ -33,6 +33,7 @@ export class Game {
     this.renderer = new T.WebGLRenderer({
       canvas: this.canvas,
       antialias: false,
+      stencil: false,
       powerPreference: "high-performance",
     });
     this.renderer.outputColorSpace = T.SRGBColorSpace;
@@ -213,7 +214,7 @@ void main(){
     const s = this.profile.data.settings;
     const isDefMap = !!this.world?.isRealDefusalMap;
     this.basePixelRatio =
-      Math.min(devicePixelRatio, isDefMap ? 1.0 : 1.15, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
+      Math.min(devicePixelRatio, isDefMap ? 0.92 : 1.1, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight))) *
       s.renderScale;
     this.renderer.setPixelRatio(this.basePixelRatio);
     this.renderer.shadowMap.enabled = s.shadows !== "off" && !isDefMap;

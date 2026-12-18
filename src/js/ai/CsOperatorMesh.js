@@ -211,6 +211,7 @@ export function buildCsOperator({
   tagActor = null,
   hitMeshesOut = null,
   perInstanceBodyMat = false,
+  onGlbAttached = null,
 } = {}) {
   const geo = getGeo();
   const pal = getOperatorPalette(team);
@@ -437,11 +438,12 @@ export function buildCsOperator({
       }
     }
     glbHolder.add(inst.clone);
-    // Natural tactical rifle-ready pose in character space (both hands in front of chest)
-    setGlbBoneDelta("armUR", -0.35, 0.35, 0.50);
-    setGlbBoneDelta("armLR", -0.55, 0.55, 0.15);
-    setGlbBoneDelta("armUL", -0.40, -0.25, -0.55);
-    setGlbBoneDelta("armLL", -0.45, -0.45, -0.15);
+    // Natural tactical rifle-ready pose in character space (right hand on grip, left hand on handguard)
+    setGlbBoneDelta("armUR", -0.22, 0.05, 0.65);
+    setGlbBoneDelta("armLR", -1.05, 0.25, 0.10);
+    setGlbBoneDelta("armUL", -0.50, 0.15, -0.55);
+    setGlbBoneDelta("armLL", -0.88, -0.35, -0.05);
+    if (onGlbAttached) onGlbAttached();
   };
 
   let activeTeam = team === "ct" ? "ct" : "t";

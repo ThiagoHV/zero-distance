@@ -108,6 +108,7 @@ export class AgentShowcase {
       team: this.team,
       facingNegZ: false,
       castShadow: false,
+      onGlbAttached: () => this._syncPoseArms(),
     });
     this.op = rig;
     this.hips = rig.hips;
@@ -160,8 +161,32 @@ export class AgentShowcase {
       this.elbowL.rotation.set(-0.84, 0.20, 0);
       this.armR.rotation.set(-0.36, -0.24, -0.18);
       this.elbowR.rotation.set(-1.14, -0.22, 0);
-      this.weaponSocket.position.set(0.03, 0.21, 0.23);
-      this.weaponSocket.rotation.set(0.06, 0.22, -0.20);
+      this.weaponSocket.position.set(0.03, 0.19, 0.22);
+      this.weaponSocket.rotation.set(0.06, 0.22, -0.22);
+    }
+    if (this.op?.hasGlb) {
+      // CS2 Panorama grounded stance + weapon-matched hands
+      this.op.setGlbBoneDelta("legUL", -0.10, 0.12, 0.04);
+      this.op.setGlbBoneDelta("legUR", 0.12, -0.14, -0.04);
+      this.op.setGlbBoneDelta("legLL", 0.12, 0, 0);
+      this.op.setGlbBoneDelta("legLR", 0.04, 0, 0);
+      this.op.setGlbBoneDelta("spine1", 0.02, -0.10, 0);
+      if (this.pose === "knife") {
+        this.op.setGlbBoneDelta("armUR", -0.30, -0.10, 0.55);
+        this.op.setGlbBoneDelta("armLR", -0.95, 0.15, 0.10);
+        this.op.setGlbBoneDelta("armUL", 0.10, 0.10, -0.75);
+        this.op.setGlbBoneDelta("armLL", -0.35, -0.10, 0);
+      } else if (isPistol) {
+        this.op.setGlbBoneDelta("armUR", -0.35, 0.0, 0.60);
+        this.op.setGlbBoneDelta("armLR", -0.95, 0.10, 0.10);
+        this.op.setGlbBoneDelta("armUL", -0.15, 0.10, -0.70);
+        this.op.setGlbBoneDelta("armLL", -0.60, -0.20, 0);
+      } else {
+        this.op.setGlbBoneDelta("armUR", -0.22, 0.05, 0.65);
+        this.op.setGlbBoneDelta("armLR", -1.05, 0.25, 0.10);
+        this.op.setGlbBoneDelta("armUL", -0.50, 0.15, -0.55);
+        this.op.setGlbBoneDelta("armLL", -0.88, -0.35, -0.05);
+      }
     }
   }
 

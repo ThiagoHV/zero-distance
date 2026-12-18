@@ -527,8 +527,12 @@ test("All 12 real CS Surf & Bhop maps decode cleanly with textures, lightmaps, t
       assert.ok(pinkStart && Math.abs(pinkStart.point.y - 96.01) < 0.05, "bhop_badges Stage 7 pink-strip start pad must be solid at Y=96.01");
       const pinkRamp = world.physics.raycast(new Vector3(-11.65, 100.5, -75.8), new Vector3(0, -1, 0), 3.5);
       assert.ok(pinkRamp && pinkRamp.normal.y > 0.9 && pinkRamp.point.y > 98.0 && pinkRamp.point.y < 99.0, "bhop_badges Stage 7 pink-strip ramp must be walkable");
-      const pinkTop = world.physics.raycast(new Vector3(-13.5, 102.0, -85.85), new Vector3(0, -1, 0), 2.0);
+      const pinkTop = world.physics.raycast(new Vector3(-12.5, 102.0, -85.85), new Vector3(0, -1, 0), 2.0);
       assert.ok(pinkTop && Math.abs(pinkTop.point.y - 100.89) < 0.05, "bhop_badges Stage 7 pink-strip upper flat ledge must be solid at Y=100.89");
+      assert.ok(
+        !world.physics.raycast(new Vector3(-14.2, 102.0, -85.85), new Vector3(0, -1, 0), 2.0),
+        "bhop_badges Stage 7 upper flat ledge must end at X=-13.20 leaving a jump gap",
+      );
       assert.equal(world.csMiniCheckpoints.length, 2, "bhop_badges Stage 1 must expose 2 mini-checkpoints (Middle & Bottom floors)");
       // Verify Middle floor respawn returns to Middle white platform (~Y=8.48, Z=-78.6) instead of Top floor (Y=14.6)
       const midTp = world.csTeleports.find((tp) => tp.isRespawnZone && tp.minX <= -134 && tp.maxX >= -122 && tp.minY >= 3.5 && tp.maxY <= 8.2);

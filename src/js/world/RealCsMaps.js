@@ -461,8 +461,8 @@ export function attachRealCsMap(w, id, preloaded = null) {
             (si === 3 || si === 4) && cx >= -13.60 && cx <= -10.90 && cy >= 92.60 && cy <= 94.25 && cz >= -71.05 && cz <= -70.38;
           const isS7BlueSquare =
             si === 6 && cx >= -13.65 && cx <= -11.95 && cy >= 92.60 && cy <= 94.25 && cz >= -71.15 && cz <= -70.90;
-          const isS7PinkBanner =
-            si === 13 && cx >= -14.20 && cx <= -12.60 && cy >= 88.20 && cy <= 95.00 && cz >= -66.00 && cz <= -65.70;
+          const isS7PinkStrip =
+            si === 13 && cx >= -16.0 && cx <= -10.5 && cy >= 88.0 && cy <= 103.0 && cz >= -87.0 && cz <= -64.5;
           if (
             isS6Yellow1 ||
             isS6Yellow2 ||
@@ -473,7 +473,7 @@ export function attachRealCsMap(w, id, preloaded = null) {
             isS7HorizBlocks ||
             isS7MidVertBlock ||
             isS7BlueSquare ||
-            isS7PinkBanner
+            isS7PinkStrip
           ) {
             continue;
           }
@@ -1065,12 +1065,12 @@ export function attachRealCsMap(w, id, preloaded = null) {
         collisionGeos.push(sqCol);
       }
       // Walkable ramp + flat upper ledge following the base of the Stage 7 upper pink strip (X=-12.32..-10.97)
-      // Start pad (Z=-66.45..-65.23, Y=96.01) -> Ramp (Z=-66.45..-85.18, Y=96.01->100.89) -> Upper flat ledge (X=-15.24..-10.97, Z=-86.53..-85.18, Y=100.89)
+      // Start pad (Z=-66.45..-65.23, Y=96.01) -> Ramp (Z=-66.45..-85.18, Y=96.01->100.89) -> Upper flat ledge (X=-13.20..-10.97, Z=-86.53..-85.18, Y=100.89)
       for (const [x0, x1, y0, y1, z0, z1, mat, uvScale] of [
         [-12.32, -10.97, 95.69, 95.95, -66.45, -65.23, pillarMat, 1 / 1.2192],
         [-12.32, -10.97, 95.95, 96.01, -66.45, -65.23, topBlackMat, 1 / 1.2192],
-        [-15.24, -10.97, 100.57, 100.83, -86.53, -85.18, pillarMat, 1 / 1.2192],
-        [-15.24, -10.97, 100.83, 100.89, -86.53, -85.18, topBlackMat, 1 / 1.2192],
+        [-13.20, -10.97, 100.57, 100.83, -86.53, -85.18, pillarMat, 1 / 1.2192],
+        [-13.20, -10.97, 100.83, 100.89, -86.53, -85.18, topBlackMat, 1 / 1.2192],
       ]) {
         const gBox = makeWorldBoxGeo(x0, x1, y0, y1, z0, z1, uvScale);
         const mBox = new T.Mesh(gBox, mat);

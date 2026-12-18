@@ -111,6 +111,7 @@ function cloneSkinnedOperator(entry) {
     armUR: findBone("arm_upper_R_0"),
     armLL: findBone("arm_lower_L_0"),
     armLR: findBone("arm_lower_R_0"),
+    handL: findBone("hand_L_0"),
     handR: findBone("hand_R_0"),
   };
   const fingers = [];
@@ -429,6 +430,87 @@ export function buildCsOperator({
     bone.quaternion.copy(_tmpParentQ.invert().multiply(_tmpQuat));
   };
 
+  const _ikA = new T.Vector3();
+  const _ikB = new T.Vector3();
+  const _ikC = new T.Vector3();
+  const _ikU1 = new T.Vector3();
+  const _ikU2 = new T.Vector3();
+  const _ikToT = new T.Vector3();
+  const _ikNorm = new T.Vector3();
+  const _ikBend = new T.Vector3();
+  const _ikBDes = new T.Vector3();
+  const _ikQ = new T.Quaternion();
+  const _ikInvBodyQ = new T.Quaternion();
+
+  const applyBodySpaceDeltaToBone = (bone, deltaBodyQ) => {
+    bone.parent.updateMatrixWorld(true);
+    bone.parent.getWorldQuaternion(_tmpParentQ);
+    body.getWorldQuaternion(_tmpBodyQ);
+    _ikInvBodyQ.copy(_tmpBodyQ).invert();
+    _tmpQuat.copy(_tmpBodyQ).multiply(deltaBodyQ).multiply(_ikInvBodyQ);
+    bone.getWorldQuaternion(_tmpRestWorldQ);
+    _tmpQuat.multiply(_tmpRestWorldQ);
+    bone.quaternion.copy(_tmpParentQ.invert().multiply(_tmpQuat));
+  };
+
+  const solveGlbArmIK = (side, targetBody, poleBody) => {
+    if (!glbData) return;
+    const isR = side === "r";
+    const uKey = isR ? "armUR" : "armUL";
+    const lKey = isR ? "armLR" : "armLL";
+    const hKey = isR ? "handR" : "handL";
+    const upper = glbData.bones[uKey];
+    const lower = glbData.bones[lKey];
+    const hand = glbData.bones[hKey];
+    const restU = glbData.restQuats[uKey];
+    const restL = glbData.restQuats[lKey];
+    if (!upper || !lower || !hand || !restU || !restL || !upper.parent) return;
+
+    upper.quaternion.copy(restU);
+    lower.quaternion.copy(restL);
+    body.updateMatrixWorld(true);
+
+    upper.getWorldPosition(_ikA);
+    lower.getWorldPosition(_ikB);
+    hand.getWorldPosition(_ikC);
+    body.worldToLocal(_ikA);
+    body.worldToLocal(_ikB);
+    body.worldToLocal(_ikC);
+
+    const len1 = _ikA.distanceTo(_ikB);
+    const len2 = _ikB.distanceTo(_ikC);
+    if (len1 < 0.01 || len2 < 0.01) return;
+
+    const rawDist = _ikA.distanceTo(targetBody);
+    const dist = Math.max(Math.abs(len1 - len2) + 0.01, Math.min(len1 + len2 - 0.005, rawDist));
+
+    _ikToT.subVectors(targetBody, _ikA).normalize();
+    _ikNorm.subVectors(poleBody, _ikA).cross(_ikToT);
+    if (_ikNorm.lengthSq() < 1e-6) _ikNorm.set(0, 1, 0);
+    _ikNorm.normalize();
+    _ikBend.crossVectors(_ikToT, _ikNorm).normalize();
+
+    const cosA = Math.max(-1, Math.min(1, (len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist)));
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    _ikBDes.copy(_ikA).addScaledVector(_ikToT, len1 * cosA).addScaledVector(_ikBend, len1 * sinA);
+
+    _ikU1.subVectors(_ikB, _ikA).normalize();
+    _ikU2.subVectors(_ikBDes, _ikA).normalize();
+    _ikQ.setFromUnitVectors(_ikU1, _ikU2);
+    applyBodySpaceDeltaToBone(upper, _ikQ);
+
+    body.updateMatrixWorld(true);
+    lower.getWorldPosition(_ikB);
+    hand.getWorldPosition(_ikC);
+    body.worldToLocal(_ikB);
+    body.worldToLocal(_ikC);
+
+    _ikU1.subVectors(_ikC, _ikB).normalize();
+    _ikU2.subVectors(targetBody, _ikBDes).normalize();
+    _ikQ.setFromUnitVectors(_ikU1, _ikU2);
+    applyBodySpaceDeltaToBone(lower, _ikQ);
+  };
+
   const setGlbGrip = (amount = 0.55) => {
     if (!glbData?.fingers) return;
     for (const f of glbData.fingers) {
@@ -535,6 +617,7 @@ export function buildCsOperator({
       return !!glbData;
     },
     setGlbBoneDelta,
+    solveGlbArmIK,
     setGlbGrip,
     applyGlbVisualState,
     glbHolder,

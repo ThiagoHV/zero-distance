@@ -91,9 +91,8 @@ export class Bot {
     rig.elbowR.rotation.set(-0.78, -0.25, 0);
 
     this.rifle = new T.Group();
-    this.rifle.position.set(0.06, 0.30, 0.26);
-    this.rifle.rotation.y = 0.08;
-    this.torso.add(this.rifle);
+    this.rifle.position.set(-0.04, 1.24, 0.30);
+    rig.body.add(this.rifle);
     const part = (parent, x, y, z, w, h, d, material = this.dark) => {
       const m = new T.Mesh(g.botGeometry, material);
       m.position.set(x, y, z);
@@ -261,40 +260,54 @@ export class Bot {
     ));
     const slot = this.index % 5;
 
+    // Human-brain mid-round adaptation:
+    const roundLeft = g.match?.roundTimeLeft ?? 115;
+    const aliveT = g.actors.filter((a) => a.alive && a.team === "t").length;
+    const aliveCT = g.actors.filter((a) => a.alive && a.team === "ct").length;
+    const contact = g.aiAdaptive?.lastContact;
+    const recentContact = contact && g.time - contact.at < 5.5 ? contact : null;
+
     if (this.team === "t") {
       // Pick up dropped C4 if closest alive T
       if (c4Drop && !c4Planted && !this.hasC4) {
-        const aliveT = g.actors.filter((a) => a.alive && a.team === "t" && a.isBot);
+        const ts = g.actors.filter((a) => a.alive && a.team === "t" && a.isBot);
         let closest = null, bestD = Infinity;
-        for (const a of aliveT) {
+        for (const a of ts) {
           const d = a.pos.distanceTo(c4Drop.pos);
           if (d < bestD) { bestD = d; closest = a; }
         }
         if (closest === this) return c4Drop.pos;
       }
       if (c4Planted) {
-        // Post-plant: rotate between crossfire nav spots around bomb site (never freeze on a wall)
-        const phaseSlot = Math.floor(g.time / 5.5) + this.index;
+        // Post-plant: rotate between crossfire nav spots around bomb site
+        const phaseSlot = Math.floor(g.time / 5.0) + this.index;
         const ang = (phaseSlot * 2.1) % (Math.PI * 2);
         return this._snapToNav(new T.Vector3(
-          c4Planted.pos.x + Math.cos(ang) * 6.8,
+          c4Planted.pos.x + Math.cos(ang) * 6.5,
           c4Planted.pos.y,
-          c4Planted.pos.z + Math.sin(ang) * 6.8,
+          c4Planted.pos.z + Math.sin(ang) * 6.5,
         ));
+      }
+      // Trade-fragging: if teammate just fought nearby (< 16m), swing to trade
+      if (recentContact && recentContact.team === "ct" && !this.hasC4 && this.pos.distanceTo(recentContact.pos) < 16) {
+        return this._snapToNav(recentContact.pos);
       }
       const mainSite = sites[g.match?.teamSiteChoice ?? 0] || siteA;
       const altSite = mainSite === siteA ? siteB : siteA;
 
-      if (strat === "DEFAULT_HOLD" && roundAge < 16 && !this.hasC4) {
-        if (slot === 0 || slot === 1) return this._snapToNav(siteA.center);
-        if (slot === 2) return midPos;
-        return this._snapToNav(siteB.center);
-      }
-      if ((strat === "SPLIT_A" || strat === "SPLIT_B") && roundAge < 12 && (slot === 1 || slot === 3) && !this.hasC4) {
-        return midPos;
-      }
-      if (slot === 4 && !this.hasC4 && roundAge < 18) {
-        return roundAge < 9 ? midPos : this._snapToNav(altSite.center);
+      // Late-round or low-numbers commit: everyone pushes together
+      if (roundLeft > 38 && aliveT > 2) {
+        if (strat === "DEFAULT_HOLD" && roundAge < 15 && !this.hasC4) {
+          if (slot === 0 || slot === 1) return this._snapToNav(siteA.center);
+          if (slot === 2) return midPos;
+          return this._snapToNav(siteB.center);
+        }
+        if ((strat === "SPLIT_A" || strat === "SPLIT_B") && roundAge < 12 && (slot === 1 || slot === 3) && !this.hasC4) {
+          return midPos;
+        }
+        if (slot === 4 && !this.hasC4 && roundAge < 17) {
+          return roundAge < 9 ? midPos : this._snapToNav(altSite.center);
+        }
       }
       if (this.hasC4) return mainSite.center;
       const spreadAng = ((this.index % 5) - 2) * 0.55;
@@ -310,10 +323,13 @@ export class Bot {
       return c4Planted.pos;
     }
 
-    // Rotate toward spotted enemy / teammate contact if we are mid/rotator or after 10s
-    const contact = g.aiAdaptive?.lastContact;
-    if (contact && g.time - contact.at < 8 && (slot === 2 || roundAge > 12)) {
-      return this._snapToNav(contact.pos);
+    // Fast trade/rotate toward spotted enemy / teammate contact
+    if (recentContact && recentContact.team === "t" && (slot === 2 || roundAge > 10 || this.pos.distanceTo(recentContact.pos) < 18)) {
+      return this._snapToNav(recentContact.pos);
+    }
+    // Late round with no contact at weak site: weak anchor rotates toward mid to support
+    if (roundLeft < 35 && aliveCT <= 3 && slot === 2) {
+      return midPos;
     }
 
     let assign = this.siteAssign % sites.length;
@@ -543,7 +559,7 @@ export class Bot {
       }
       this.plantClock = 0;
 
-      if (this.team === "ct" && c4 && !c4.exploded && this.pos.distanceTo(c4.pos) < 2.35) {
+      if (this.team === "ct" && c4 && !c4.exploded && this.pos.distanceTo(c4.pos) < 2.65) {
         const canIgnoreEnemy = !this.target || c4.timer < 12.5 || this.pos.distanceTo(this.target.pos) > 14;
         if (canIgnoreEnemy) {
           this.vel.x *= 0.4;
@@ -860,9 +876,13 @@ export class Bot {
     const walk = Math.min(1, speed / 6) * (this.grounded ? 1 : 0.2);
     const yaw = this.target
       ? Math.atan2(this.pos.x - this.target.pos.x, this.pos.z - this.target.pos.z)
-      : this.dir.lengthSq()
-        ? Math.atan2(-this.dir.x, -this.dir.z)
-        : this.group.rotation.y;
+      : this.holdingAngle && g.utility?.c4Planted
+        ? Math.atan2(this.pos.x - g.utility.c4Planted.pos.x, this.pos.z - g.utility.c4Planted.pos.z)
+        : this.holdingAngle && g.aiAdaptive?.lastContact
+          ? Math.atan2(this.pos.x - g.aiAdaptive.lastContact.pos.x, this.pos.z - g.aiAdaptive.lastContact.pos.z)
+          : this.dir.lengthSq()
+            ? Math.atan2(-this.dir.x, -this.dir.z)
+            : this.group.rotation.y;
     const difference = Math.atan2(Math.sin(yaw - this.group.rotation.y), Math.cos(yaw - this.group.rotation.y));
     this.group.rotation.y += difference * (1 - Math.exp(-dt * 10));
     this.group.rotation.z = 0;
@@ -875,13 +895,11 @@ export class Bot {
     this.limbs[2].rotation.x = -Math.sin(phase) * walk * 0.65;
     this.limbs[1].rotation.x = -0.62 + (this.target ? -0.1 : Math.sin(phase) * walk * 0.15);
     this.limbs[3].rotation.x = -0.55 + (this.target ? -0.1 : -Math.sin(phase) * walk * 0.15);
-    this.rifle.position.z = 0.24 - this.shotKick * 0.08;
-    this.rifle.rotation.x = this.shotKick * 0.08 + (this.reloadLeft > 0 ? -0.45 : 0);
     this.head.rotation.x = this.target
       ? Math.max(-0.5, Math.min(0.5, (this.pos.y - this.target.pos.y) / Math.max(4, this.pos.distanceTo(this.target.pos))))
       : 0;
     if (this.op?.hasGlb) {
-      const wantCrouch = !!(this.grounded && this.state === "AIM" && (this.index % 2 === 0 || this.hp < 55));
+      const wantCrouch = !!(this.grounded && (this.state === "AIM" || this.holdingAngle) && (this.index % 2 === 0 || this.hp < 55));
       this.crouched = wantCrouch;
       this.crouchBlend = (this.crouchBlend || 0) + ((wantCrouch ? 1 : 0) - (this.crouchBlend || 0)) * Math.min(1, dt * 12);
       this.airBlend = (this.airBlend || 0) + ((!this.grounded ? 1 : 0) - (this.airBlend || 0)) * Math.min(1, dt * 14);
@@ -892,33 +910,59 @@ export class Bot {
 
       const stride = Math.sin(phase) * walk * 0.52 * (1 - cb * 0.45);
       const kick = this.shotKick * 0.24;
+      const bobY = Math.abs(Math.sin(phase)) * walk * 0.025;
       this.op.setGlbBoneDelta("legUL", stride - cb * 0.82 - ab * 0.55, 0, 0);
       this.op.setGlbBoneDelta("legUR", -stride - cb * 0.72 - ab * 0.35, 0, 0);
       this.op.setGlbBoneDelta("legLL", Math.max(0, -stride) * 0.7 + cb * 1.35 + ab * 0.95, 0, 0);
       this.op.setGlbBoneDelta("legLR", Math.max(0, stride) * 0.7 + cb * 1.20 + ab * 0.65, 0, 0);
-      this.op.setGlbBoneDelta("spine1", cb * 0.14 - kick * 0.45, 0, Math.sin(phase) * walk * 0.03);
+      this.op.setGlbBoneDelta("spine1", cb * 0.14 - kick * 0.35, 0, Math.sin(phase) * walk * 0.025);
       this.op.setGlbBoneDelta("head", this.head.rotation.x * 0.75 - cb * 0.08, 0, 0);
+
+      const baseY = 1.22 - cb * 0.34 + bobY;
+      this.rifle.position.set(-0.04, baseY + 0.02, 0.30 - kick * 0.12);
+      this.rifle.rotation.set(-kick * 0.18 + (this.reloadLeft > 0 ? -0.35 : 0), 0.12, 0);
 
       if (this.throwAnimLeft > 0) {
         this.throwAnimLeft = Math.max(0, this.throwAnimLeft - dt);
         const tp = 1 - this.throwAnimLeft / 0.48;
-        const swing = tp < 0.35 ? -0.9 * (tp / 0.35) : -0.9 + 1.65 * ((tp - 0.35) / 0.65);
-        this.op.setGlbBoneDelta("armUR", -0.95 + swing, -0.25, -0.28);
-        this.op.setGlbBoneDelta("armLR", -0.55 + swing * 0.4, 0.45, 0.05);
-        this.op.setGlbBoneDelta("armUL", -0.85, 0.35, 0.26);
-        this.op.setGlbBoneDelta("armLL", -0.50, -0.40, -0.05);
+        const swing = tp < 0.35 ? -0.18 * (tp / 0.35) : -0.18 + 0.45 * ((tp - 0.35) / 0.65);
+        this.op.solveGlbArmIK(
+          "r",
+          new T.Vector3(-0.18, baseY + 0.28 - swing * 0.3, 0.18 + swing),
+          new T.Vector3(-0.32, baseY - 0.05, 0.04),
+        );
+        this.op.solveGlbArmIK(
+          "l",
+          new T.Vector3(0.03, baseY, 0.38),
+          new T.Vector3(0.28, baseY - 0.22, 0.08),
+        );
       } else if (this.reloadLeft > 0) {
-        const rp = Math.sin(g.time * 9) * 0.16;
-        this.op.setGlbBoneDelta("armUR", -0.82, -0.28, -0.28);
-        this.op.setGlbBoneDelta("armLR", -0.68, 0.55, 0.08);
-        this.op.setGlbBoneDelta("armUL", -0.75 + rp, 0.38, 0.26);
-        this.op.setGlbBoneDelta("armLL", -0.70 + rp, -0.42, 0.0);
+        const rp = Math.sin(g.time * 9) * 0.05;
+        this.op.solveGlbArmIK(
+          "r",
+          new T.Vector3(-0.10, baseY - 0.02, 0.20),
+          new T.Vector3(-0.30, baseY - 0.24, 0.04),
+        );
+        this.op.solveGlbArmIK(
+          "l",
+          new T.Vector3(0.02, baseY - 0.14 + rp, 0.28),
+          new T.Vector3(0.26, baseY - 0.30, 0.06),
+        );
       } else {
-        this.op.setGlbBoneDelta("armUR", -0.95 - kick * 0.8 - ab * 0.14, -0.32, -0.28);
-        this.op.setGlbBoneDelta("armLR", -0.48 - kick * 0.4, 0.55, 0.05);
-        this.op.setGlbBoneDelta("armUL", -0.90 - kick * 0.7 - ab * 0.14, 0.42, 0.26);
-        this.op.setGlbBoneDelta("armLL", -0.55 - kick * 0.3, -0.45, -0.05);
+        this.op.solveGlbArmIK(
+          "r",
+          new T.Vector3(-0.10, baseY - 0.01, 0.20 - kick * 0.12),
+          new T.Vector3(-0.30, baseY - 0.24, 0.04),
+        );
+        this.op.solveGlbArmIK(
+          "l",
+          new T.Vector3(0.03, baseY + 0.01, 0.40 - kick * 0.12),
+          new T.Vector3(0.28, baseY - 0.22, 0.08),
+        );
       }
+    } else {
+      this.rifle.position.set(0.05, 1.18, 0.26 - this.shotKick * 0.08);
+      this.rifle.rotation.set(this.shotKick * 0.08 + (this.reloadLeft > 0 ? -0.45 : 0), 0, 0);
     }
     this.glint.visible = false;
   }
